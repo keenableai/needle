@@ -200,7 +200,7 @@ async def test_judge_skips_money_fields_only():
         {
             income_q.text: (
                 [
-                    _r("https://a.com", "NVIDIA Q1", "net income of about $18.8 billion"),
+                    _r("https://a.com", "NVIDIA Q1", "net income of about $19 billion"),
                     _r("https://b.com", "Statement", "Net income 18,775 14,881"),
                 ],
                 None,

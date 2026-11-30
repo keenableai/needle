@@ -22,15 +22,41 @@ JUSTIA_US_RE = re.compile(
     r"supreme\.justia\.com/cases/federal/us/(\d{1,4})/(\d{1,5})", re.IGNORECASE
 )
 CITE_RE = re.compile(r"(\d{1,4})\s+([A-Za-z][\w.'’]*(?:\s[A-Za-z][\w.'’]*){0,3}?)\s+(\d{1,5})")
-DOCKET_RE = re.compile(r"\b(\d{2})\s*[-–]\s*(\d{1,5})\b|\b(\d{2})([aA])(\d{1,4})\b")
+DOCKET_RE = re.compile(
+    r"\b(?:19|20)(\d{2})\s*[-–]\s*0*(\d{3,5})(?:[PU]\d?)?(?![A-Za-z0-9])"
+    r"|\b(\d{2})\s*[-–]\s*0*(\d{1,5})(?:[PU]\d?)?(?![A-Za-z0-9])"
+    r"|\b(\d{2})([aA])(\d{1,4})\b"
+)
 CFR_TEXT_RE = re.compile(
     r"(\d{1,2})\s*C\.?\s?F\.?\s?R\.?\s*(?:part\s*)?(?:§+\s*)?(\d+\.[\w.\-]+)", re.IGNORECASE
 )
 CFR_URL_RES = [
-    re.compile(r"law\.cornell\.edu/cfr/text/(\d{1,2})/(\d+\.[\w.\-]+)", re.IGNORECASE),
-    re.compile(r"ecfr\.gov/[^\s]*title-(\d{1,2})/[^\s]*section-(\d+\.[\w.\-]+)", re.IGNORECASE),
-    re.compile(r"title-(\d{1,2})[^\s]*/section-(\d+\.[\w.\-]+)", re.IGNORECASE),
+    re.compile(
+        r"law\.cornell\.edu/cfr/text/(?P<title>\d{1,2})/(?P<section>\d+\.[\w.\-]+)", re.IGNORECASE
+    ),
+    re.compile(
+        r"ecfr\.gov/[^\s]*title-(?P<title>\d{1,2})/[^\s]*section-(?P<section>\d+\.[\w.\-]+)",
+        re.IGNORECASE,
+    ),
+    re.compile(r"title-(?P<title>\d{1,2})[^\s]*/section-(?P<section>\d+\.[\w.\-]+)", re.IGNORECASE),
+    re.compile(
+        r"govinfo\.gov/link/cfr/(?P<title>\d{1,2})/(?P<part>\d+)\?\S*?sectionnum=(?P<sec>[\w.\-]+)",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"/CFR-\d{4}-title(?P<title>\d{1,2})-vol\d+-sec(?P<part>\d+)-(?P<sec>[\w.\-]+?)\.(?:pdf|xml|html?)",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"codes\.findlaw\.com/cfr/title-(?P<title>\d{1,2})-[^/\s]*/cfr-sect-\d{1,2}-(?P<part>\d+)-(?P<sec>[\w\-]+)",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"accessdata\.fda\.gov/\S*CFRSearch\.cfm\?fr=(?P<section>\d+\.[\w.\-]+)", re.IGNORECASE
+    ),
 ]
+FDA_CFR_TITLE = "21"
+FILE_EXT_RE = re.compile(r"\.(?:html?|pdf|xml|aspx?)$", re.IGNORECASE)
 
 REPORTER_ALLOWED = frozenset(
     "us sct led led2d f f2d f3d f4th fsupp fsupp2d fsupp3d fappx fedappx wl"
@@ -54,10 +80,26 @@ def norm_citation(raw: str) -> str | None:
 
 
 def extract_dockets(text: str) -> set[str]:
-    return {
-        f"{m.group(1)}-{m.group(2)}" if m.group(1) else f"{m.group(3)}a{m.group(5)}".lower()
-        for m in DOCKET_RE.finditer(text)
-    }
+    out = set()
+    for m in DOCKET_RE.finditer(text):
+        if m.group(1):
+            out.add(f"{m.group(1)}-{int(m.group(2))}")
+        elif m.group(3):
+            out.add(f"{m.group(3)}-{int(m.group(4))}")
+        else:
+            out.add(f"{m.group(5)}a{m.group(7)}".lower())
+    return out
+
+
+def cfr_ids_from_url(url: str) -> set[str]:
+    out = set()
+    for pat in CFR_URL_RES:
+        for m in pat.finditer(url):
+            parts = m.groupdict()
+            section = parts.get("section") or f"{parts['part']}.{parts['sec']}"
+            section = FILE_EXT_RE.sub("", section).rstrip(".")
+            out.add(f"{int(parts.get('title') or FDA_CFR_TITLE)}:{section}")
+    return out
 
 
 @dataclass
@@ -95,9 +137,7 @@ def extract_legal_ids(result: SearchResult, *, snippet_chars: int) -> LegalIds:
     ids.dockets |= extract_dockets(f"{text} {url}")
     for m in CFR_TEXT_RE.finditer(text):
         ids.cfr.add(f"{int(m.group(1))}:{m.group(2).rstrip('.')}")
-    for pat in CFR_URL_RES:
-        for m in pat.finditer(url):
-            ids.cfr.add(f"{int(m.group(1))}:{m.group(2).rstrip('.')}")
+    ids.cfr |= cfr_ids_from_url(url)
     return ids
 
 
@@ -115,13 +155,31 @@ class GoldLegal:
     court: str = ""
 
 
+def cfr_in_url(cfr: str, url: str) -> bool:
+    title, _, section = cfr.partition(":")
+    part, _, rest = section.partition(".")
+    if not (title and part and rest) or cfr_ids_from_url(url):
+        return False
+    names_title = re.search(rf"(?:title|cfr)[\W_]{{0,2}}0*{title}(?!\d)", url, re.IGNORECASE)
+    if names_title is None:
+        return False
+    start, end = names_title.span()
+    without_title = f"{url[:start]}{' ' * (end - start)}{url[end:]}"
+    names_section = re.search(
+        rf"(?<![\d.]){re.escape(part)}[._\-/]{re.escape(rest)}(?![\w-]|\.\d)",
+        without_title,
+        re.IGNORECASE,
+    )
+    return names_section is not None
+
+
 def ids_match(gold: GoldLegal, found: LegalIds, *, result_text: str) -> bool:
     if gold.cluster and gold.cluster in found.clusters:
         return True
     gold_cites = {c for c in (norm_citation(raw) for raw in gold.cites) if c}
     if gold_cites & found.cites:
         return True
-    if gold.cfr and gold.cfr in found.cfr:
+    if gold.cfr and gold.cfr.lower() in {c.lower() for c in found.cfr}:
         return True
     if extract_dockets(gold.docket) & found.dockets:
         if any(
@@ -171,6 +229,9 @@ async def run_legal(
         results = results or []
         pq["n_results"] = len(results)
         found = [extract_legal_ids(r, snippet_chars=snippet_chars) for r in results]
+        for r, f in zip(results, found, strict=True):
+            if query.cfr and cfr_in_url(query.cfr, r.url or ""):
+                f.cfr.add(query.cfr)
         matches = [
             ids_match(query, f, result_text=f"{titled_snippet(r, snippet_chars)} {r.url or ''}")
             for r, f in zip(results, found, strict=True)

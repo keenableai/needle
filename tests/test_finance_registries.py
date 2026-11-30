@@ -1,10 +1,13 @@
+from datetime import date
+
 from needle.finance.registries import (
     GleifClient,
     SecClient,
     WikidataClient,
+    _in_effect,
     current_ceo,
     employees,
-    founded_year,
+    founded_years,
     lei,
     website,
 )
@@ -58,6 +61,98 @@ def test_current_ceo_skips_deprecated_rank():
     assert current_ceo(claims) == ("Q_RIGHT", 2020)
 
 
+def test_current_ceo_needs_start_dates_without_preferred_rank():
+    assert current_ceo({"P169": [_stmt({"id": "Q_NIXON"})]}) == (None, None)
+    claims = {
+        "P169": [
+            _stmt({"id": "Q_OLD"}, qualifiers=_time_qual("P580", "+2001-01-01T00:00:00Z")),
+            _stmt({"id": "Q_UNDATED"}),
+        ]
+    }
+    assert current_ceo(claims) == (None, None)
+
+
+def test_scalar_extractors_skip_deprecated_and_ended_and_prefer_preferred():
+    claims = {
+        "P571": [
+            _stmt({"time": "+2008-07-17T00:00:00Z"}),
+            _stmt({"time": "+1935-00-00T00:00:00Z"}),
+            _stmt({"time": "+1935-00-00T00:00:00Z"}),
+            _stmt({"time": "+1900-00-00T00:00:00Z"}, rank="deprecated"),
+        ],
+        "P856": [
+            _stmt("http://www.bhpbilliton.com", rank="deprecated"),
+            _stmt("http://old.example.com", qualifiers=_time_qual("P582", "+2020-01-01T00:00:00Z")),
+            _stmt("https://www.bhp.com/"),
+        ],
+        "P1278": [_stmt("8945002PAZHZLBGKGF02"), _stmt("5299003QR1WT0EF88V51", rank="preferred")],
+    }
+    assert founded_years(claims) == [2008, 1935]
+    assert website(claims) == "https://www.bhp.com/"
+    assert lei(claims) == "5299003QR1WT0EF88V51"
+
+
+def test_future_end_date_keeps_statement_current():
+    claims = {
+        "P856": [
+            _stmt("https://www.other.com/"),
+            _stmt(
+                "https://www.current.com/",
+                qualifiers=_time_qual("P582", "+2999-01-00T00:00:00Z"),
+                rank="preferred",
+            ),
+        ]
+    }
+    assert website(claims) == "https://www.current.com/"
+
+
+def test_current_ceo_skips_successor_before_start():
+    claims = {
+        "P169": [
+            _stmt({"id": "Q_INCUMBENT"}, qualifiers=_time_qual("P580", "+2022-01-01T00:00:00Z")),
+            _stmt(
+                {"id": "Q_SUCCESSOR"},
+                qualifiers={
+                    **_time_qual("P580", "+2999-01-01T00:00:00Z"),
+                    **_time_qual("P582", "+3005-01-01T00:00:00Z"),
+                },
+            ),
+        ]
+    }
+    assert current_ceo(claims) == ("Q_INCUMBENT", 2022)
+
+
+def test_imprecise_end_date_lasts_to_end_of_period():
+    def ends(time, precision):
+        q = {"datavalue": {"value": {"time": time, "precision": precision}}}
+        return _stmt("x", qualifiers={"P582": [q]})
+
+    month_end = ends("+2027-06-00T00:00:00Z", 10)
+    assert _in_effect(month_end, date(2027, 6, 30))
+    assert not _in_effect(month_end, date(2027, 7, 1))
+    year_end = ends("+2027-00-00T00:00:00Z", 9)
+    assert _in_effect(year_end, date(2027, 12, 31))
+    assert not _in_effect(year_end, date(2028, 1, 1))
+    decade_end = ends("+2020-00-00T00:00:00Z", 8)
+    assert _in_effect(decade_end, date(2029, 12, 31))
+    assert not _in_effect(decade_end, date(2030, 1, 1))
+    assert not _in_effect(_stmt("x", qualifiers={"P582": [{}]}), date(2027, 1, 1))
+    unknown_end = _stmt("x", qualifiers={"P582": [{"snaktype": "somevalue"}]})
+    assert not _in_effect(unknown_end, date(2027, 1, 1))
+    open_end = _stmt("x", qualifiers={"P582": [{"snaktype": "novalue"}]})
+    assert _in_effect(open_end, date(2027, 1, 1))
+
+
+def test_malformed_end_date_does_not_block_alternatives():
+    claims = {
+        "P856": [
+            _stmt("https://www.bad.com/", qualifiers=_time_qual("P582", "+2023-02-29T00:00:00Z")),
+            _stmt("https://www.good.com/"),
+        ]
+    }
+    assert website(claims) == "https://www.good.com/"
+
+
 def test_scalar_extractors():
     claims = {
         "P571": [_stmt({"time": "+1993-04-05T00:00:00Z"})],
@@ -68,7 +163,7 @@ def test_scalar_extractors():
             _stmt({"amount": "+36000"}, qualifiers=_time_qual("P585", "+2026-01-26T00:00:00Z")),
         ],
     }
-    assert founded_year(claims) == 1993
+    assert founded_years(claims) == [1993]
     assert website(claims) == "https://www.nvidia.com/"
     assert lei(claims) == "549300MLUDYVRQOOXS22"
     assert employees(claims) == (36000, 2026)

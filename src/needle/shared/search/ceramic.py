@@ -22,7 +22,8 @@ class CeramicClient(HttpSearchClient):
         self, query: str, *, num_results: int = 10
     ) -> tuple[list[SearchResult] | None, dict[str, str] | None]:
         ops = parse_ops(query)
-        body: dict[str, Any] = {"query": " ".join(ops.text.split()[:MAX_QUERY_WORDS])}
+        words = [*(f"site:{site}" for site in ops.sites), *ops.text.split()]
+        body: dict[str, Any] = {"query": " ".join(words[:MAX_QUERY_WORDS])}
         if (
             n := clamped_chars(self.description_chars, MIN_DESCRIPTION_CHARS, MAX_DESCRIPTION_CHARS)
         ) is not None:
