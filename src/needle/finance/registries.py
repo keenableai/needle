@@ -66,31 +66,36 @@ def _qual_year(stmt: dict, pcode: str) -> int | None:
     return None
 
 
+def _current_statements(claims: dict, pcode: str) -> list[dict]:
+    live = [
+        stmt
+        for stmt in claims.get(pcode, [])
+        if stmt.get("rank") != "deprecated" and "P582" not in (stmt.get("qualifiers") or {})
+    ]
+    return sorted(live, key=lambda stmt: stmt.get("rank") != "preferred")
+
+
 def current_ceo(claims: dict) -> tuple[str | None, int | None]:
-    candidates = []
-    for stmt in claims.get("P169", []):
-        if stmt.get("rank") == "deprecated" or "P582" in (stmt.get("qualifiers") or {}):
-            continue
-        pid = _entity_id(stmt)
-        if not pid:
-            continue
-        candidates.append((stmt.get("rank") == "preferred", _qual_year(stmt, "P580") or 0, pid))
-    if not candidates:
+    candidates = [
+        (stmt.get("rank") == "preferred", _qual_year(stmt, "P580"), pid)
+        for stmt in _current_statements(claims, "P169")
+        if (pid := _entity_id(stmt))
+    ]
+    preferred = [c for c in candidates if c[0]]
+    pool = preferred or candidates
+    if not pool or (not preferred and any(year is None for _, year, _ in pool)):
         return None, None
-    _, year, pid = max(candidates)
-    return pid, year or None
+    _, year, pid = max(pool, key=lambda c: (c[1] or 0, c[2]))
+    return pid, year
 
 
-def founded_year(claims: dict) -> int | None:
-    for stmt in claims.get("P571", []):
-        y = _time_year(stmt)
-        if y:
-            return y
-    return None
+def founded_years(claims: dict) -> list[int]:
+    years = (_time_year(stmt) for stmt in _current_statements(claims, "P571"))
+    return list(dict.fromkeys(y for y in years if y))
 
 
 def website(claims: dict) -> str | None:
-    for stmt in claims.get("P856", []):
+    for stmt in _current_statements(claims, "P856"):
         url = _string(stmt)
         if url:
             return url
@@ -110,7 +115,7 @@ def employees(claims: dict) -> tuple[int | None, int | None]:
 
 
 def lei(claims: dict) -> str | None:
-    for stmt in claims.get("P1278", []):
+    for stmt in _current_statements(claims, "P1278"):
         value = _string(stmt)
         if value:
             return value

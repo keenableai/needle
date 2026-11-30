@@ -78,6 +78,34 @@ def test_money_tenth_percent_band():
     assert gold_in_text("money", 416161000000, text="reported $416.2B revenue")
     assert not gold_in_text("money", 416161000000, text="about $390 billion")
     assert not gold_in_text("money", 29_500_000, text="net income of $30 million")
+
+
+def test_money_accepts_three_digit_rounding_only():
+    assert gold_in_text("money", 28_857_000, text="net income of $28.9 million")
+    assert not gold_in_text("money", 28_857_000, text="net income of $28.8 million")
+    assert gold_in_text("money", 3_516_000_000, text="operating profit of $3.52 billion")
+    assert not gold_in_text("money", 1_229_189_000, text="net income was $1.2 billion")
+    assert not gold_in_text("money", 28_260_000, text="net income of $28 million")
+    assert not gold_in_text("money", 28_857_000, text="net income of 28.9 thousand")
+
+
+def test_money_currency_before_parenthesized_loss():
+    eps = cues_for("eps_diluted")
+    assert text_amounts("EPS of $(0.07)") == [-0.07]
+    assert text_amounts("EPS $ (0.07) 0.44") == [-0.07, 0.44]
+    assert gold_in_text("money", -0.07, text="GAAP diluted earnings per share of $(0.07)", cues=eps)
+    assert not gold_in_text(
+        "money", 0.07, text="GAAP diluted earnings per share of $(0.07)", cues=eps
+    )
+
+
+def test_text_amounts_survives_long_space_runs():
+    assert text_amounts("(" + " " * 400 + "-" + " " * 400 + "x $5") == [5.0]
+
+
+def test_eps_cues_accept_per_common_share():
+    text = "Diluted net earnings (loss) attributable to stockholders per\ncommon share $ 0.15 0.47"
+    assert gold_in_text("money", 0.15, text=text, cues=cues_for("eps_diluted"))
     assert not gold_in_text("money", 416161000000, text="revenue of $410 billion")
 
 

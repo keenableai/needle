@@ -31,7 +31,7 @@ from needle.finance.registries import (
     WikidataClient,
     current_ceo,
     employees,
-    founded_year,
+    founded_years,
     lei,
     website,
 )
@@ -105,9 +105,9 @@ def _grounded_fields(
         if qid in labels:
             company_label, company_aliases = labels[qid]
             fields.append(("ceo_company", company_label, company_aliases))
-    founded = founded_year(claims)
-    if founded is not None:
-        fields.append(("founded_year", founded, []))
+    founded = founded_years(claims)
+    if founded:
+        fields.append(("founded_year", founded[0], [str(y) for y in founded[1:]]))
     if country and country in labels:
         label, aliases = labels[country]
         fields.append(("hq_country", label, aliases))

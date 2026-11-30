@@ -76,7 +76,10 @@ QUARTERLY_FIELDS = {
     "net_income": FieldSpec("money", "1y", "{name} {quarter} net income"),
     "operating_income": FieldSpec("money", "1y", "{name} {quarter} operating income"),
     "eps_diluted": FieldSpec(
-        "money", "1y", "{name} {quarter} diluted eps", ("eps", "per share", "earnings per")
+        "money",
+        "1y",
+        "{name} {quarter} diluted eps",
+        ("eps", "per share", "earnings per", "per common share", "per diluted share"),
     ),
 }
 

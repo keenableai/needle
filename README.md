@@ -148,12 +148,18 @@ known-item filing retrieval, gold = the accession number. ~50% of
 `filings`/`filingdoc` queries carry operator syntax (`"quoted"`, `site:`,
 `after:`/`before:`), tagged in `query_origin.syntax`.
 
+Registry gold skips deprecated and ended Wikidata statements and prefers
+preferred rank; a CEO without preferred rank needs a start date, and every
+listed founding year counts.
+
 A deterministic matcher scores each field: nickname-tolerant person names,
-a 0.1% band for money, 15% for employee counts, country aliases,
+a 0.1% band for money, or the source's own rounding when it gives at least
+three significant digits and a scale word (`$28.9 million` for $28.857M),
+15% for employee counts, country aliases,
 registrable-domain match for websites, and required cue words for
 low-entropy fields so a stray number cannot score. Money also matches a
 bare table figure in thousands or millions (`801` for $801M, `185,808` for
-$185.8M) and a parenthesized loss (`(458)`, `$(3.98)`); a year or a
+$185.8M) and a parenthesized loss (`(458)`, `$(3.98)`, `$(0.07)`); a year or a
 percentage never counts. `--judge` adds an LLM backstop for non-money
 fields, consulted only for rejected results ranked ahead of the first
 deterministic hit — it can upgrade a miss but never revoke a hit. The report
@@ -208,8 +214,10 @@ eCFR sections; an LLM projects each into a query about the section's
 substance with one verbatim quoted span, and the bench rejects it if it
 leaks the citation (gold: the `title CFR section` citation). `run` scans
 result URLs and snippets for reporter citations, docket numbers (scored only
-next to a gold party token), CourtListener/Justia URLs, and CFR citations;
-it breaks down by suite, syntax, and court.
+next to a gold party token; `2025-1075`, `25-01075`, and `25-1075P` all read
+as `25-1075`), CourtListener/Justia URLs, CFR citations, and CFR section URLs
+on Cornell, eCFR, GovInfo, FDA, and FindLaw; it breaks down by suite, syntax,
+and court.
 
 ## agentic_rare
 
