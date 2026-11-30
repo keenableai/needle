@@ -104,6 +104,7 @@ def test_extract_dockets_normalizes_year_padding_and_suffix():
     assert extract_dockets("decided 2025-01-27") == {"01-27"}
     assert extract_dockets("No. 25-9490") == {"25-9490"}
     assert extract_dockets("No. 2024-00042") == extract_dockets("No. 24-42") == {"24-42"}
+    assert extract_dockets("Smith, No. 2024-001958") == {"24-1958"}
     assert extract_dockets("Smith exhibit 24-1350B2") == set()
 
 

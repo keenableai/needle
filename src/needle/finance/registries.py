@@ -1,3 +1,4 @@
+import calendar
 import re
 from datetime import UTC, date, datetime
 from typing import Any
@@ -22,6 +23,8 @@ COMPANY_CLASSES = {
 
 TIME_YEAR_RE = re.compile(r"([+-]?\d{1,4})-")
 TIME_YMD_RE = re.compile(r"\+?(\d{1,4})-(\d{2})-(\d{2})")
+MONTH_PRECISION = 10
+DAY_PRECISION = 11
 
 
 def _datavalue(stmt: dict) -> Any:
@@ -68,13 +71,33 @@ def _qual_year(stmt: dict, pcode: str) -> int | None:
     return None
 
 
-def _ended(stmt: dict, today: date) -> bool:
-    for q in (stmt.get("qualifiers") or {}).get("P582", []):
-        value = (q.get("datavalue") or {}).get("value")
-        m = TIME_YMD_RE.search(value.get("time") or "") if isinstance(value, dict) else None
-        if m is None or tuple(map(int, m.groups())) <= (today.year, today.month, today.day):
-            return True
-    return False
+def _time_span(qualifier: dict) -> tuple[date, date] | None:
+    value = (qualifier.get("datavalue") or {}).get("value")
+    if not isinstance(value, dict):
+        return None
+    m = TIME_YMD_RE.search(value.get("time") or "")
+    if m is None or int(m.group(1)) < 1:
+        return None
+    year, month, day = map(int, m.groups())
+    precision = value.get("precision", DAY_PRECISION)
+    if precision < MONTH_PRECISION or month == 0:
+        return date(year, 1, 1), date(year, 12, 31)
+    if precision < DAY_PRECISION or day == 0:
+        return date(year, month, 1), date(year, month, calendar.monthrange(year, month)[1])
+    return date(year, month, day), date(year, month, day)
+
+
+def _in_effect(stmt: dict, today: date) -> bool:
+    qualifiers = stmt.get("qualifiers") or {}
+    for q in qualifiers.get("P580", []):
+        span = _time_span(q)
+        if span is not None and span[0] > today:
+            return False
+    for q in qualifiers.get("P582", []):
+        span = _time_span(q)
+        if span is None or span[1] < today:
+            return False
+    return True
 
 
 def _current_statements(claims: dict, pcode: str) -> list[dict]:
@@ -82,7 +105,7 @@ def _current_statements(claims: dict, pcode: str) -> list[dict]:
     live = [
         stmt
         for stmt in claims.get(pcode, [])
-        if stmt.get("rank") != "deprecated" and not _ended(stmt, today)
+        if stmt.get("rank") != "deprecated" and _in_effect(stmt, today)
     ]
     return sorted(live, key=lambda stmt: stmt.get("rank") != "preferred")
 

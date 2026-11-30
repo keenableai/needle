@@ -63,7 +63,7 @@ AMOUNT_SCALES = {
     "k": 1e3,
 }
 TABLE_FIGURE_RE = re.compile(
-    r"(?<![\w.])(\()?\s*+\$?\s*+(-)?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s*(\))?"
+    r"(?=\S)(?<![\w.])(\()?\s*+\$?\s*+(-)?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s*(\))?"
     rf"(?:\s*({'|'.join(sorted(AMOUNT_SCALES, key=len, reverse=True))})\b|(?![\w.]))"
     r"(?!\s*(?:%|percent\b|per cent\b|x\b|times\b))",
     re.IGNORECASE,

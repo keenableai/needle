@@ -1,7 +1,10 @@
+from datetime import date
+
 from needle.finance.registries import (
     GleifClient,
     SecClient,
     WikidataClient,
+    _in_effect,
     current_ceo,
     employees,
     founded_years,
@@ -101,6 +104,36 @@ def test_future_end_date_keeps_statement_current():
         ]
     }
     assert website(claims) == "https://www.current.com/"
+
+
+def test_current_ceo_skips_successor_before_start():
+    claims = {
+        "P169": [
+            _stmt({"id": "Q_INCUMBENT"}, qualifiers=_time_qual("P580", "+2022-01-01T00:00:00Z")),
+            _stmt(
+                {"id": "Q_SUCCESSOR"},
+                qualifiers={
+                    **_time_qual("P580", "+2999-01-01T00:00:00Z"),
+                    **_time_qual("P582", "+3005-01-01T00:00:00Z"),
+                },
+            ),
+        ]
+    }
+    assert current_ceo(claims) == ("Q_INCUMBENT", 2022)
+
+
+def test_imprecise_end_date_lasts_to_end_of_period():
+    def ends(time, precision):
+        q = {"datavalue": {"value": {"time": time, "precision": precision}}}
+        return _stmt("x", qualifiers={"P582": [q]})
+
+    month_end = ends("+2027-06-00T00:00:00Z", 10)
+    assert _in_effect(month_end, date(2027, 6, 30))
+    assert not _in_effect(month_end, date(2027, 7, 1))
+    year_end = ends("+2027-00-00T00:00:00Z", 9)
+    assert _in_effect(year_end, date(2027, 12, 31))
+    assert not _in_effect(year_end, date(2028, 1, 1))
+    assert not _in_effect(_stmt("x", qualifiers={"P582": [{}]}), date(2027, 1, 1))
 
 
 def test_scalar_extractors():
