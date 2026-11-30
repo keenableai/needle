@@ -56,6 +56,7 @@ CFR_URL_RES = [
     ),
 ]
 FDA_CFR_TITLE = "21"
+FILE_EXT_RE = re.compile(r"\.(?:html?|pdf|xml|aspx?)$", re.IGNORECASE)
 
 REPORTER_ALLOWED = frozenset(
     "us sct led led2d f f2d f3d f4th fsupp fsupp2d fsupp3d fappx fedappx wl"
@@ -96,7 +97,8 @@ def cfr_ids_from_url(url: str) -> set[str]:
         for m in pat.finditer(url):
             parts = m.groupdict()
             section = parts.get("section") or f"{parts['part']}.{parts['sec']}"
-            out.add(f"{int(parts.get('title') or FDA_CFR_TITLE)}:{section.rstrip('.')}")
+            section = FILE_EXT_RE.sub("", section).rstrip(".")
+            out.add(f"{int(parts.get('title') or FDA_CFR_TITLE)}:{section}")
     return out
 
 
@@ -156,22 +158,28 @@ class GoldLegal:
 def cfr_in_url(cfr: str, url: str) -> bool:
     title, _, section = cfr.partition(":")
     part, _, rest = section.partition(".")
-    if not (title and part and rest):
+    if not (title and part and rest) or cfr_ids_from_url(url):
         return False
     names_title = re.search(rf"(?:title|cfr)[\W_]{{0,2}}0*{title}(?!\d)", url, re.IGNORECASE)
+    if names_title is None:
+        return False
+    start, end = names_title.span()
+    without_title = f"{url[:start]}{' ' * (end - start)}{url[end:]}"
     names_section = re.search(
-        rf"(?<![\d.]){re.escape(part)}[._\-/]{re.escape(rest)}(?![\w-]|\.\d)", url, re.IGNORECASE
+        rf"(?<![\d.]){re.escape(part)}[._\-/]{re.escape(rest)}(?![\w-]|\.\d)",
+        without_title,
+        re.IGNORECASE,
     )
-    return bool(names_title and names_section)
+    return names_section is not None
 
 
-def ids_match(gold: GoldLegal, found: LegalIds, *, result_text: str, url: str = "") -> bool:
+def ids_match(gold: GoldLegal, found: LegalIds, *, result_text: str) -> bool:
     if gold.cluster and gold.cluster in found.clusters:
         return True
     gold_cites = {c for c in (norm_citation(raw) for raw in gold.cites) if c}
     if gold_cites & found.cites:
         return True
-    if gold.cfr and (gold.cfr in found.cfr or cfr_in_url(gold.cfr, url)):
+    if gold.cfr and gold.cfr.lower() in {c.lower() for c in found.cfr}:
         return True
     if extract_dockets(gold.docket) & found.dockets:
         if any(
@@ -221,13 +229,11 @@ async def run_legal(
         results = results or []
         pq["n_results"] = len(results)
         found = [extract_legal_ids(r, snippet_chars=snippet_chars) for r in results]
+        for r, f in zip(results, found, strict=True):
+            if query.cfr and cfr_in_url(query.cfr, r.url or ""):
+                f.cfr.add(query.cfr)
         matches = [
-            ids_match(
-                query,
-                f,
-                result_text=f"{titled_snippet(r, snippet_chars)} {r.url or ''}",
-                url=r.url or "",
-            )
+            ids_match(query, f, result_text=f"{titled_snippet(r, snippet_chars)} {r.url or ''}")
             for r, f in zip(results, found, strict=True)
         ]
         pq["results"] = build_match_rows(results, found, matches, snippet_chars=snippet_chars)

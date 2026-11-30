@@ -88,6 +88,7 @@ def test_extract_cfr_from_govinfo_fda_and_findlaw_urls():
             "https://www.govinfo.gov/content/pkg/CFR-1996-title21-vol8/html/CFR-1996-title21-vol8-sec872-4130.htm",
             "21:872.4130",
         ),
+        ("https://faraim.org/faa/far/cfr/title-14/part-65/section-65.70.html", "14:65.70"),
     ]:
         assert extract_legal_ids(_r(url), snippet_chars=500).cfr == {expected}, url
     ids = extract_legal_ids(
@@ -98,7 +99,6 @@ def test_extract_cfr_from_govinfo_fda_and_findlaw_urls():
 
 def test_cfr_in_url_reads_mirror_sites():
     for cfr, url in [
-        ("14:65.70", "https://faraim.org/faa/far/cfr/title-14/part-65/section-65.70.html"),
         ("26:1.892-4", "https://www.taxnotes.com/research/federal/cfr26/1.892-4"),
         ("26:1.936-10", "https://decipher.legal/cfr/26/1.936-10"),
         ("40:180.455", "https://uscodex.org/cfr/40/180.455"),
@@ -111,18 +111,34 @@ def test_cfr_in_url_reads_mirror_sites():
     ]:
         assert cfr_in_url(cfr, url), url
     for cfr, url in [
-        ("14:65.70", "https://faraim.org/faa/far/cfr/title-14/part-65/section-65.700.html"),
-        ("14:65.70", "https://faraim.org/faa/far/cfr/title-14/part-65/section-65.70-1.html"),
-        ("14:65.70", "https://faraim.org/faa/far/cfr/title-49/part-65/section-65.70.html"),
+        ("40:180.455", "https://uscodex.org/cfr/40/180.4550"),
+        ("40:180.455", "https://uscodex.org/cfr/40/180.455-1"),
+        ("40:180.455", "https://uscodex.org/cfr/49/180.455"),
         ("26:1.457-4", "https://www.taxnotes.com/research/federal/cfr26/1.457-4T"),
         ("40:98.65", "http://www.laws9.com/text/40/98/65"),
     ]:
         assert not cfr_in_url(cfr, url), url
-    gold = GoldLegal(text="q", case_key="1", bucket="code", syntax="plain", cfr="40:180.455")
-    url = "https://uscodex.org/cfr/40/180.455"
-    found = extract_legal_ids(_r(url), snippet_chars=500)
-    assert ids_match(gold, found, result_text="", url=url)
-    assert not ids_match(gold, found, result_text=url)
+    assert not cfr_in_url("21:21.1", "https://www.govinfo.gov/link/cfr/21/1?sectionnum=4")
+    assert not cfr_in_url("21:21.1", "https://example.org/cfr/21/1")
+    gold = GoldLegal(text="q", case_key="1", bucket="code", syntax="plain", cfr="26:1.613A-4")
+    url = "https://codes.findlaw.com/cfr/title-26-internal-revenue/cfr-sect-26-1-613a-4/"
+    assert ids_match(gold, extract_legal_ids(_r(url), snippet_chars=500), result_text="")
+
+
+async def test_run_legal_credits_and_records_mirror_cfr():
+    gold = [GoldLegal(text="q", case_key="1", bucket="code", syntax="plain", cfr="40:180.455")]
+    mirror = _r("https://uscodex.org/cfr/40/180.455")
+    report = await run_legal(gold, {"e": FakeEngine([mirror])})
+    pq = report["engines"]["e"]["per_query"][0]
+    assert pq["hit_rank"] == 1
+    assert pq["results"][0]["ids"] == {"cfr": ["40:180.455"]}
+
+    gold = [GoldLegal(text="q", case_key="1", bucket="code", syntax="plain", cfr="21:21.1")]
+    govinfo = _r("https://www.govinfo.gov/link/cfr/21/1?sectionnum=4")
+    report = await run_legal(gold, {"e": FakeEngine([govinfo])})
+    pq = report["engines"]["e"]["per_query"][0]
+    assert pq["hit_rank"] is None
+    assert pq["results"][0]["ids"] == {"cfr": ["21:1.4"]}
 
 
 def test_extract_dockets_normalizes_year_padding_and_suffix():

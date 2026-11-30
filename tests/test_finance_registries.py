@@ -133,7 +133,14 @@ def test_imprecise_end_date_lasts_to_end_of_period():
     year_end = ends("+2027-00-00T00:00:00Z", 9)
     assert _in_effect(year_end, date(2027, 12, 31))
     assert not _in_effect(year_end, date(2028, 1, 1))
+    decade_end = ends("+2020-00-00T00:00:00Z", 8)
+    assert _in_effect(decade_end, date(2029, 12, 31))
+    assert not _in_effect(decade_end, date(2030, 1, 1))
     assert not _in_effect(_stmt("x", qualifiers={"P582": [{}]}), date(2027, 1, 1))
+    unknown_end = _stmt("x", qualifiers={"P582": [{"snaktype": "somevalue"}]})
+    assert not _in_effect(unknown_end, date(2027, 1, 1))
+    open_end = _stmt("x", qualifiers={"P582": [{"snaktype": "novalue"}]})
+    assert _in_effect(open_end, date(2027, 1, 1))
 
 
 def test_malformed_end_date_does_not_block_alternatives():

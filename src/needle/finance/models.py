@@ -84,7 +84,9 @@ QUARTERLY_FIELDS = {
             "per share",
             "earnings per",
             "per diluted share",
-            ("diluted", "per common share"),
+            ("diluted", "per common share", "income"),
+            ("diluted", "per common share", "earnings"),
+            ("diluted", "per common share", "loss"),
         ),
     ),
 }

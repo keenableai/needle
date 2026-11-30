@@ -60,6 +60,7 @@ def test_malformed_auth_token_is_account_side():
     )
     assert account_side(error)
     assert not account_side(_http('400: {"error":{"message":"max_tokens: 64000 > 32000"}}'))
+    assert not account_side(_http('400: {"error":"invalid query syntax","query":"bearer bonds ("}'))
 
 
 @pytest.mark.parametrize(

@@ -23,6 +23,7 @@ COMPANY_CLASSES = {
 
 TIME_YEAR_RE = re.compile(r"([+-]?\d{1,4})-")
 TIME_YMD_RE = re.compile(r"\+?(\d{1,4})-(\d{2})-(\d{2})")
+YEAR_PRECISION = 9
 MONTH_PRECISION = 10
 DAY_PRECISION = 11
 
@@ -81,6 +82,10 @@ def _time_span(qualifier: dict) -> tuple[date, date] | None:
     year, month, day = map(int, m.groups())
     precision = value.get("precision", DAY_PRECISION)
     try:
+        if precision < YEAR_PRECISION:
+            years = 10 ** (YEAR_PRECISION - precision)
+            first = year // years * years
+            return date(max(first, 1), 1, 1), date(min(first + years - 1, 9999), 12, 31)
         if precision < MONTH_PRECISION or month == 0:
             return date(year, 1, 1), date(year, 12, 31)
         if precision < DAY_PRECISION or day == 0:
@@ -97,6 +102,8 @@ def _in_effect(stmt: dict, today: date) -> bool:
         if span is not None and span[0] > today:
             return False
     for q in qualifiers.get("P582", []):
+        if q.get("snaktype") == "novalue":
+            continue
         span = _time_span(q)
         if span is None or span[1] < today:
             return False

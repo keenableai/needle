@@ -125,6 +125,8 @@ def test_eps_cues_need_earnings_context_for_common_share():
     assert gold_in_text("money", 1.7, text=text, cues=eps)
     text = "The board declared a quarterly cash dividend of $0.15 per common share"
     assert not gold_in_text("money", 0.15, text=text, cues=eps)
+    text = "Weighted-average diluted shares: 120 million. Cash dividend per common share: $0.15."
+    assert not gold_in_text("money", 0.15, text=text, cues=eps)
 
 
 def test_numeric_band_keeps_fifteen_percent():
