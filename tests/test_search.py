@@ -607,7 +607,7 @@ async def test_kagi_maps_fields_and_builds_body(monkeypatch):
         "lens": {"sites_included": ["sec.gov"]},
         "filters": {"after": "2026-06-01", "before": "2026-06-30"},
     }
-    assert calls["headers"] == {"Authorization": "Bot k"}
+    assert calls["headers"] == {"Authorization": "Bearer k"}
 
 
 async def test_kagi_truncates_and_tolerates_null_data(monkeypatch):
