@@ -44,7 +44,7 @@ CFR_URL_RES = [
         re.IGNORECASE,
     ),
     re.compile(
-        r"/CFR-\d{4}-title(?P<title>\d{1,2})-vol\d+-sec(?P<part>\d+)-(?P<sec>[\w.\-]+?)\.(?:pdf|xml)",
+        r"/CFR-\d{4}-title(?P<title>\d{1,2})-vol\d+-sec(?P<part>\d+)-(?P<sec>[\w.\-]+?)\.(?:pdf|xml|html?)",
         re.IGNORECASE,
     ),
     re.compile(
@@ -153,13 +153,25 @@ class GoldLegal:
     court: str = ""
 
 
-def ids_match(gold: GoldLegal, found: LegalIds, *, result_text: str) -> bool:
+def cfr_in_url(cfr: str, url: str) -> bool:
+    title, _, section = cfr.partition(":")
+    part, _, rest = section.partition(".")
+    if not (title and part and rest):
+        return False
+    names_title = re.search(rf"(?:title|cfr)[\W_]{{0,2}}0*{title}(?!\d)", url, re.IGNORECASE)
+    names_section = re.search(
+        rf"(?<![\d.]){re.escape(part)}[._\-/]{re.escape(rest)}(?![\w-]|\.\d)", url, re.IGNORECASE
+    )
+    return bool(names_title and names_section)
+
+
+def ids_match(gold: GoldLegal, found: LegalIds, *, result_text: str, url: str = "") -> bool:
     if gold.cluster and gold.cluster in found.clusters:
         return True
     gold_cites = {c for c in (norm_citation(raw) for raw in gold.cites) if c}
     if gold_cites & found.cites:
         return True
-    if gold.cfr and gold.cfr in found.cfr:
+    if gold.cfr and (gold.cfr in found.cfr or cfr_in_url(gold.cfr, url)):
         return True
     if extract_dockets(gold.docket) & found.dockets:
         if any(
@@ -210,7 +222,12 @@ async def run_legal(
         pq["n_results"] = len(results)
         found = [extract_legal_ids(r, snippet_chars=snippet_chars) for r in results]
         matches = [
-            ids_match(query, f, result_text=f"{titled_snippet(r, snippet_chars)} {r.url or ''}")
+            ids_match(
+                query,
+                f,
+                result_text=f"{titled_snippet(r, snippet_chars)} {r.url or ''}",
+                url=r.url or "",
+            )
             for r, f in zip(results, found, strict=True)
         ]
         pq["results"] = build_match_rows(results, found, matches, snippet_chars=snippet_chars)

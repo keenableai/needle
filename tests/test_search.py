@@ -1112,6 +1112,28 @@ async def test_ceramic_clamps_query_words_and_description_chars(monkeypatch):
     assert calls["json"]["maxDescriptionLength"] == 8000
 
 
+async def test_ceramic_keeps_site_and_drops_dates(monkeypatch):
+    c = CeramicClient(api_key="k")
+    fake, calls = _canned({"result": {"results": []}})
+    monkeypatch.setattr(c, "_request_json", fake)
+
+    await c.search("AMD 10-Q site:sec.gov after:2026-01-01 before:2026-03-31")
+    assert calls["json"]["query"] == "site:sec.gov AMD 10-Q"
+
+
+def test_llm_rows_match_hits_with_utm_params():
+    hits = [SearchResult(url="https://a?utm_source=x"), SearchResult(url="https://b")]
+    rows = llmsearch.parse_rows(
+        '[{"url": "https://a?utm_source=x", "title": "A", "snippet": "sa"},'
+        ' {"url": "https://b", "snippet": "sb"}]'
+    )
+    results = llmsearch.hits_with_rows(hits, rows, 5)
+    assert [(r.url, r.snippet) for r in results] == [
+        ("https://a?utm_source=x", "sa"),
+        ("https://b", "sb"),
+    ]
+
+
 async def test_you_merges_web_and_news_and_builds_params(monkeypatch):
     payload = {
         "results": {
@@ -2042,7 +2064,7 @@ async def test_brave_freshness_fills_open_ends(monkeypatch):
             lambda: CeramicClient(api_key="k"),
             {"result": {"results": []}},
             "json",
-            {"query": "acme filing"},
+            {"query": "site:sec.gov acme filing"},
         ),
         (
             lambda: DeepSeekClient(api_key="k"),

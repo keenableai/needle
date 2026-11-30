@@ -1,5 +1,6 @@
 from needle.legal.score import (
     GoldLegal,
+    cfr_in_url,
     extract_dockets,
     extract_legal_ids,
     ids_match,
@@ -83,12 +84,45 @@ def test_extract_cfr_from_govinfo_fda_and_findlaw_urls():
             "26:1.522-1",
         ),
         ("https://codes.findlaw.com/cfr/title-29-labor/cfr-sect-29-4-118", "29:4.118"),
+        (
+            "https://www.govinfo.gov/content/pkg/CFR-1996-title21-vol8/html/CFR-1996-title21-vol8-sec872-4130.htm",
+            "21:872.4130",
+        ),
     ]:
         assert extract_legal_ids(_r(url), snippet_chars=500).cfr == {expected}, url
     ids = extract_legal_ids(
         _r("https://govinfo.gov/link/cfr/26/514?link-type=pdf"), snippet_chars=500
     )
     assert ids.cfr == set()
+
+
+def test_cfr_in_url_reads_mirror_sites():
+    for cfr, url in [
+        ("14:65.70", "https://faraim.org/faa/far/cfr/title-14/part-65/section-65.70.html"),
+        ("26:1.892-4", "https://www.taxnotes.com/research/federal/cfr26/1.892-4"),
+        ("26:1.936-10", "https://decipher.legal/cfr/26/1.936-10"),
+        ("40:180.455", "https://uscodex.org/cfr/40/180.455"),
+        ("40:180.455", "https://lexfed.com/cfr/40/i/e/180/c/180-455"),
+        ("29:1926.910", "https://federal.elaws.us/cfr/title29.part1926.section1926.910"),
+        (
+            "47:87.285",
+            "https://www.aerospace.consulting/section/?part=87&section=87.285&title=47",
+        ),
+    ]:
+        assert cfr_in_url(cfr, url), url
+    for cfr, url in [
+        ("14:65.70", "https://faraim.org/faa/far/cfr/title-14/part-65/section-65.700.html"),
+        ("14:65.70", "https://faraim.org/faa/far/cfr/title-14/part-65/section-65.70-1.html"),
+        ("14:65.70", "https://faraim.org/faa/far/cfr/title-49/part-65/section-65.70.html"),
+        ("26:1.457-4", "https://www.taxnotes.com/research/federal/cfr26/1.457-4T"),
+        ("40:98.65", "http://www.laws9.com/text/40/98/65"),
+    ]:
+        assert not cfr_in_url(cfr, url), url
+    gold = GoldLegal(text="q", case_key="1", bucket="code", syntax="plain", cfr="40:180.455")
+    url = "https://uscodex.org/cfr/40/180.455"
+    found = extract_legal_ids(_r(url), snippet_chars=500)
+    assert ids_match(gold, found, result_text="", url=url)
+    assert not ids_match(gold, found, result_text=url)
 
 
 def test_extract_dockets_normalizes_year_padding_and_suffix():
