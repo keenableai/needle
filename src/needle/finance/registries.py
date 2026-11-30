@@ -80,11 +80,14 @@ def _time_span(qualifier: dict) -> tuple[date, date] | None:
         return None
     year, month, day = map(int, m.groups())
     precision = value.get("precision", DAY_PRECISION)
-    if precision < MONTH_PRECISION or month == 0:
-        return date(year, 1, 1), date(year, 12, 31)
-    if precision < DAY_PRECISION or day == 0:
-        return date(year, month, 1), date(year, month, calendar.monthrange(year, month)[1])
-    return date(year, month, day), date(year, month, day)
+    try:
+        if precision < MONTH_PRECISION or month == 0:
+            return date(year, 1, 1), date(year, 12, 31)
+        if precision < DAY_PRECISION or day == 0:
+            return date(year, month, 1), date(year, month, calendar.monthrange(year, month)[1])
+        return date(year, month, day), date(year, month, day)
+    except ValueError:
+        return None
 
 
 def _in_effect(stmt: dict, today: date) -> bool:

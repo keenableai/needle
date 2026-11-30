@@ -298,6 +298,7 @@ def _match_amount(value: Any, aliases: tuple[str, ...], raw_text: str, *, rel_to
 
 
 def _table_amounts(raw_text: str) -> Iterator[float]:
+    raw_text = SPACE_RUN_RE.sub(" ", raw_text)
     for match in TABLE_FIGURE_RE.finditer(raw_text):
         paren_open, minus, digits, decimals, paren_close, unit = match.groups()
         figure = float(digits.replace(",", "") + (decimals or ""))

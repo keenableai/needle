@@ -111,6 +111,7 @@ def test_money_matchers_survive_long_space_runs():
     assert text_amounts("(" + " " * 400 + "-" + " " * 400 + "x $5") == [5.0]
     assert not gold_in_text("money", 5e6, text="Revenue |" + " " * 1500 + "N/A")
     assert not gold_in_text("money", 5e6, text="Revenue |" + " \n" * 800 + "N/A")
+    assert gold_in_text("money", 801e6, text="Net income |" + " " * 250 + "801")
 
 
 def test_eps_cues_need_earnings_context_for_common_share():

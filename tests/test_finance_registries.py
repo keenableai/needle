@@ -136,6 +136,16 @@ def test_imprecise_end_date_lasts_to_end_of_period():
     assert not _in_effect(_stmt("x", qualifiers={"P582": [{}]}), date(2027, 1, 1))
 
 
+def test_malformed_end_date_does_not_block_alternatives():
+    claims = {
+        "P856": [
+            _stmt("https://www.bad.com/", qualifiers=_time_qual("P582", "+2023-02-29T00:00:00Z")),
+            _stmt("https://www.good.com/"),
+        ]
+    }
+    assert website(claims) == "https://www.good.com/"
+
+
 def test_scalar_extractors():
     claims = {
         "P571": [_stmt({"time": "+1993-04-05T00:00:00Z"})],
