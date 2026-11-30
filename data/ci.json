@@ -2,7 +2,7 @@
   "confidence": 0.95,
   "resamples": 10000,
   "window_days": 7,
-  "window_end": "2026-11-30T12:34Z",
+  "window_end": "2026-11-30T12:43Z",
   "method": "percentile cluster bootstrap, wider of query and run clustering",
   "runs": {
     "agentic_rare": [
@@ -218,7 +218,8 @@
       "2026-11-30T09:15Z",
       "2026-11-30T10:10Z",
       "2026-11-30T11:18Z",
-      "2026-11-30T12:19Z"
+      "2026-11-30T12:19Z",
+      "2026-11-30T12:43Z"
     ],
     "scholar": [
       "2026-11-23T21:21Z",
