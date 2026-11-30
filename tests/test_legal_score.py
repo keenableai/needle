@@ -97,10 +97,14 @@ def test_extract_dockets_normalizes_year_padding_and_suffix():
         ("CAUSAM ENTERPRISES v. ECOBEE 2024-1958.", "24-1958"),
         ("No. 24-01958 (Fed. Cir. 2025)", "24-1958"),
         ("https://ca1.uscourts.gov/sites/ca1/files/opnfiles/24-1350P-01A.pdf", "24-1350"),
+        ("https://www.ca1.uscourts.gov/sites/ca1/files/opnfiles/23-2011P2-01A.pdf", "23-2011"),
+        ("https://ww3.ca2.uscourts.gov/decisions/OPN/22-1600_opn.pdf", "22-1600"),
     ]:
         assert expected in extract_dockets(text), text
     assert extract_dockets("decided 2025-01-27") == {"01-27"}
     assert extract_dockets("No. 25-9490") == {"25-9490"}
+    assert extract_dockets("No. 2024-00042") == extract_dockets("No. 24-42") == {"24-42"}
+    assert extract_dockets("Smith exhibit 24-1350B2") == set()
 
 
 def test_docket_match_requires_party_token():

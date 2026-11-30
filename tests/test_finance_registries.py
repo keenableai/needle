@@ -89,6 +89,20 @@ def test_scalar_extractors_skip_deprecated_and_ended_and_prefer_preferred():
     assert lei(claims) == "5299003QR1WT0EF88V51"
 
 
+def test_future_end_date_keeps_statement_current():
+    claims = {
+        "P856": [
+            _stmt("https://www.other.com/"),
+            _stmt(
+                "https://www.current.com/",
+                qualifiers=_time_qual("P582", "+2999-01-00T00:00:00Z"),
+                rank="preferred",
+            ),
+        ]
+    }
+    assert website(claims) == "https://www.current.com/"
+
+
 def test_scalar_extractors():
     claims = {
         "P571": [_stmt({"time": "+1993-04-05T00:00:00Z"})],

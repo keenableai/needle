@@ -1,4 +1,5 @@
 import re
+from datetime import UTC, date, datetime
 from typing import Any
 
 from needle.shared.search.base import USER_AGENT, HttpSearchClient
@@ -20,6 +21,7 @@ COMPANY_CLASSES = {
 }
 
 TIME_YEAR_RE = re.compile(r"([+-]?\d{1,4})-")
+TIME_YMD_RE = re.compile(r"\+?(\d{1,4})-(\d{2})-(\d{2})")
 
 
 def _datavalue(stmt: dict) -> Any:
@@ -66,11 +68,21 @@ def _qual_year(stmt: dict, pcode: str) -> int | None:
     return None
 
 
+def _ended(stmt: dict, today: date) -> bool:
+    for q in (stmt.get("qualifiers") or {}).get("P582", []):
+        value = (q.get("datavalue") or {}).get("value")
+        m = TIME_YMD_RE.search(value.get("time") or "") if isinstance(value, dict) else None
+        if m is None or tuple(map(int, m.groups())) <= (today.year, today.month, today.day):
+            return True
+    return False
+
+
 def _current_statements(claims: dict, pcode: str) -> list[dict]:
+    today = datetime.now(UTC).date()
     live = [
         stmt
         for stmt in claims.get(pcode, [])
-        if stmt.get("rank") != "deprecated" and "P582" not in (stmt.get("qualifiers") or {})
+        if stmt.get("rank") != "deprecated" and not _ended(stmt, today)
     ]
     return sorted(live, key=lambda stmt: stmt.get("rank") != "preferred")
 

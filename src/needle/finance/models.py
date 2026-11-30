@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from needle.finance.canon import LEGAL_SUFFIXES
+from needle.finance.canon import LEGAL_SUFFIXES, Cue
 from needle.shared.identity import query_hash, query_id
 
 FINANCE_PRODUCER_ID = "finance"
@@ -15,7 +15,7 @@ class FieldSpec:
     field_type: str
     freshness_window: str
     template: str
-    cues: tuple[str, ...] = ()
+    cues: tuple[Cue, ...] = ()
     nl_template: str | None = None
 
 
@@ -79,7 +79,13 @@ QUARTERLY_FIELDS = {
         "money",
         "1y",
         "{name} {quarter} diluted eps",
-        ("eps", "per share", "earnings per", "per common share", "per diluted share"),
+        (
+            "eps",
+            "per share",
+            "earnings per",
+            "per diluted share",
+            ("diluted", "per common share"),
+        ),
     ),
 }
 
@@ -136,7 +142,7 @@ def display_name(title: str) -> str:
     return name or title.strip().lower()
 
 
-def cues_for(field: str) -> tuple[str, ...]:
+def cues_for(field: str) -> tuple[Cue, ...]:
     spec = FIELD_SPECS.get(field)
     return spec.cues if spec else ()
 

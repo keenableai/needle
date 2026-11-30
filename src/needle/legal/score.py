@@ -23,8 +23,8 @@ JUSTIA_US_RE = re.compile(
 )
 CITE_RE = re.compile(r"(\d{1,4})\s+([A-Za-z][\w.'’]*(?:\s[A-Za-z][\w.'’]*){0,3}?)\s+(\d{1,5})")
 DOCKET_RE = re.compile(
-    r"\b(?:19|20)(\d{2})\s*[-–]\s*0*(\d{3,5})(?!\d)"
-    r"|\b(\d{2})\s*[-–]\s*0*(\d{1,5})(?!\d)"
+    r"\b(?:19|20)(\d{2})\s*[-–]\s*(\d{3,5})(?:[PU]\d?)?(?![A-Za-z0-9])"
+    r"|\b(\d{2})\s*[-–]\s*0*(\d{1,5})(?:[PU]\d?)?(?![A-Za-z0-9])"
     r"|\b(\d{2})([aA])(\d{1,4})\b"
 )
 CFR_TEXT_RE = re.compile(
@@ -82,9 +82,9 @@ def extract_dockets(text: str) -> set[str]:
     out = set()
     for m in DOCKET_RE.finditer(text):
         if m.group(1):
-            out.add(f"{m.group(1)}-{m.group(2)}")
+            out.add(f"{m.group(1)}-{int(m.group(2))}")
         elif m.group(3):
-            out.add(f"{m.group(3)}-{m.group(4)}")
+            out.add(f"{m.group(3)}-{int(m.group(4))}")
         else:
             out.add(f"{m.group(5)}a{m.group(7)}".lower())
     return out
