@@ -452,6 +452,7 @@
     color: var(--text-secondary); font-size: 12px;
   }
   .overlap-pair b { color: var(--text-primary); font-weight: 500; }
+  .overlap-pair-entry { display: inline-block; }
   .bar-table td, .bar-table th { white-space: nowrap; padding: 6px 8px; }
   .bar-table .bar-track {
     display: inline-block; width: 100px; height: 8px; border-radius: 0;
@@ -2391,6 +2392,8 @@ const RATING_BG = ["#EAF2FF", "#C7E0FF", "#74A6FF", "#005CFF", "#0D2C6A"];
 const RATING_INK = ["#2A2A2A", "#2A2A2A", "#2A2A2A", "#ffffff", "#ffffff"];
 
 let ENGINE_FAMILY = new Map();
+const engineFamily = (engine) => ENGINE_FAMILY.get(engine) ?? engine;
+const pairKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 const OVERLAP_BG = ["#62BB78", "#C3EAC9", "#F7EFB5", "#FCA68E", "#D34517"];
 const OVERLAP_INK = ["#2A2A2A", "#2A2A2A", "#2A2A2A", "#2A2A2A", "#ffffff"];
 const LOWSHARED_STEPS = [0.05, 0.12, 0.25, 0.5];
@@ -2434,7 +2437,9 @@ function overlapMatrix(holder, engines, cellFor, pairNote = "of queries share su
         td.style.background = OVERLAP_BG[cell.step];
         td.style.color = OVERLAP_INK[cell.step];
         td.title = cell.title;
-        if (j > i) scored.push({ a, b, text: cell.text, step: cell.step });
+        if (j > i && engineFamily(a) !== engineFamily(b)) {
+          scored.push({ a, b, text: cell.text, value: cell.value });
+        }
       }
       td.addEventListener("pointerenter", () => highlightOverlap(i, j, cell));
       td.addEventListener("pointerleave", () => highlightOverlap(-1, -1, null));
@@ -2449,20 +2454,30 @@ function overlapMatrix(holder, engines, cellFor, pairNote = "of queries share su
     cells.push(rowCells);
   }
   const pairEl = holder.parentElement?.querySelector(".overlap-pair");
+  const top = [];
+  const seenFamilies = new Set();
+  for (const pair of scored.sort((x, y) => y.value - x.value)) {
+    const key = pairKey(engineFamily(pair.a), engineFamily(pair.b));
+    if (seenFamilies.has(key)) continue;
+    seenFamilies.add(key);
+    top.push(pair);
+    if (top.length === 5) break;
+  }
   const showDefaultPair = () => {
     if (!pairEl) return;
     pairEl.replaceChildren();
-    const top = scored.sort((x, y) => parseFloat(y.text) - parseFloat(x.text)).slice(0, 3);
     if (!top.length) return;
-    pairEl.append(document.createTextNode("highest: "));
+    pairEl.append(document.createTextNode("highest across providers · "));
     top.forEach((p, i) => {
-      if (i) pairEl.append(document.createTextNode(", "));
-      pairEl.append(
+      if (i) pairEl.append(document.createTextNode(" "));
+      const entry = el("span", { class: "overlap-pair-entry" });
+      entry.append(
         el("b", {}, displayName(p.a)),
         document.createTextNode(" × "),
         el("b", {}, displayName(p.b)),
-        document.createTextNode(` ${p.text}`),
+        document.createTextNode(` ${p.text}${i === top.length - 1 ? "" : ","}`),
       );
+      pairEl.append(entry);
     });
   };
   const highlightOverlap = (ri, cj, cell) => {
@@ -2496,17 +2511,18 @@ function renderOverlap(rows, uniqAgg) {
   lowHolder.replaceChildren();
   shareHolder.replaceChildren();
   graphHolder.replaceChildren();
-  const pairKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
   const pairs = new Map(rows.map((r) => [pairKey(r.a, r.b), {
     low2: r.num_suspect, lowUrls: r.low_shared_urls, nLow: r.num_queries, shared: r.shared_urls, union: r.union_urls,
   }]));
   const seen = new Set(rows.flatMap((r) => [r.a, r.b]));
   const engines = ENGINES.filter((e) => seen.has(e));
   const rank = new Map(engines.map((e, i) => [e, i]));
-  const famRank = (e) => rank.get(ENGINE_FAMILY.get(e) ?? e) ?? rank.get(e);
+  const famRank = (e) => rank.get(engineFamily(e)) ?? rank.get(e);
   engines.sort((a, b) => famRank(a) - famRank(b));
   const emptyMsg = "No overlap data yet.";
   if (engines.length < 2) {
+    document.getElementById("lowshared-pair").replaceChildren();
+    document.getElementById("urlshare-pair").replaceChildren();
     lowHolder.appendChild(el("div", { class: "empty" }, emptyMsg));
     shareHolder.appendChild(el("div", { class: "empty" }, emptyMsg));
     graphHolder.appendChild(el("div", { class: "empty" }, emptyMsg));
@@ -2519,6 +2535,7 @@ function renderOverlap(rows, uniqAgg) {
     if (!agg || !agg.nLow) return null;
     const v = agg.low2 / agg.nLow;
     return {
+      value: v,
       text: `${Math.round(v * 100)}%`,
       step: overlapStep(v),
       title: `${displayName(a)} ∩ ${displayName(b)}: ${agg.low2} of ${agg.nLow} queries share a low-relevance URL or 3+ URLs (${agg.lowUrls} junk URLs total)`,
@@ -2531,6 +2548,7 @@ function renderOverlap(rows, uniqAgg) {
     if (!agg || !agg.union) return null;
     const v = agg.shared / agg.union;
     return {
+      value: v,
       text: `${Math.round(v * 100)}%`,
       step: overlapStep(v),
       title: `${displayName(a)} ∩ ${displayName(b)}: ${agg.shared} shared of ${agg.union} pooled URLs`,
