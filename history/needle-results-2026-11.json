@@ -1,0 +1,1425 @@
+{
+  "name": "NEEDLE: web search API benchmark results",
+  "url": "https://keenableai.github.io/needle/results/",
+  "updated": "2026-11-30T23:07:00.000Z",
+  "window": {
+    "start": "2026-11-24T00:00Z",
+    "end": "2026-11-30T23:07Z"
+  },
+  "score": "Share of the ceiling: a synthetic engine that pools every engine's results per query. 100% is the best result list the whole field found together.",
+  "prices_as_of": "2026-08-21",
+  "verticals": [
+    {
+      "id": "scholar",
+      "name": "Scholar",
+      "runs": 14,
+      "last_run": "2026-11-30T21:16Z"
+    },
+    {
+      "id": "news",
+      "name": "News",
+      "runs": 165,
+      "last_run": "2026-11-30T23:07Z"
+    },
+    {
+      "id": "finance",
+      "name": "Finance",
+      "runs": 13,
+      "last_run": "2026-11-30T16:05Z"
+    },
+    {
+      "id": "agentic_rare",
+      "name": "AgenticRare",
+      "runs": 14,
+      "last_run": "2026-11-30T16:30Z"
+    },
+    {
+      "id": "legal",
+      "name": "Legal",
+      "runs": 14,
+      "last_run": "2026-11-30T12:34Z"
+    }
+  ],
+  "engines": [
+    {
+      "engine": "perplexity",
+      "engine_id": "perplexity",
+      "overall": 0.7887,
+      "overall_ci": [
+        0.7792,
+        0.7973
+      ],
+      "verticals": {
+        "scholar": {
+          "share": 0.8378,
+          "ci": [
+            0.7989,
+            0.8681
+          ]
+        },
+        "news": {
+          "share": 0.7118,
+          "ci": [
+            0.7037,
+            0.7197
+          ]
+        },
+        "finance": {
+          "share": 0.9486,
+          "ci": [
+            0.9347,
+            0.962
+          ]
+        },
+        "agentic_rare": {
+          "share": 0.5016,
+          "ci": [
+            0.4863,
+            0.5182
+          ]
+        },
+        "legal": {
+          "share": 0.9439,
+          "ci": [
+            0.9276,
+            0.959
+          ]
+        }
+      },
+      "price_usd_per_1k": 5,
+      "price_plan": "flat rate",
+      "latency_ms": {
+        "p50": 170,
+        "p95": 266
+      },
+      "unique_urls_share": 0.0659
+    },
+    {
+      "engine": "perplexity-fast",
+      "engine_id": "perplexity-fast",
+      "overall": 0.7881,
+      "overall_ci": [
+        0.7785,
+        0.7965
+      ],
+      "verticals": {
+        "scholar": {
+          "share": 0.8405,
+          "ci": [
+            0.8011,
+            0.8711
+          ]
+        },
+        "news": {
+          "share": 0.7105,
+          "ci": [
+            0.7026,
+            0.7182
+          ]
+        },
+        "finance": {
+          "share": 0.9467,
+          "ci": [
+            0.9325,
+            0.96
+          ]
+        },
+        "agentic_rare": {
+          "share": 0.4987,
+          "ci": [
+            0.4843,
+            0.5147
+          ]
+        },
+        "legal": {
+          "share": 0.9439,
+          "ci": [
+            0.9276,
+            0.959
+          ]
+        }
+      },
+      "price_usd_per_1k": 1,
+      "price_plan": "fast search — $1 / 1k requests",
+      "latency_ms": {
+        "p50": 152,
+        "p95": 224
+      },
+      "unique_urls_share": 0.065
+    },
+    {
+      "engine": "Keenable",
+      "engine_id": "keenable-realtime",
+      "overall": 0.771,
+      "overall_ci": [
+        0.762,
+        0.7787
+      ],
+      "verticals": {
+        "scholar": {
+          "share": 0.8216,
+          "ci": [
+            0.7916,
+            0.8442
+          ]
+        },
+        "news": {
+          "share": 0.6645,
+          "ci": [
+            0.651,
+            0.677
+          ]
+        },
+        "finance": {
+          "share": 0.9408,
+          "ci": [
+            0.9261,
+            0.9529
+          ]
+        },
+        "agentic_rare": {
+          "share": 0.5033,
+          "ci": [
+            0.4834,
+            0.5224
+          ]
+        },
+        "legal": {
+          "share": 0.925,
+          "ci": [
+            0.9067,
+            0.9415
+          ]
+        }
+      },
+      "price_usd_per_1k": 1,
+      "price_plan": "Dedicated capacity — at 100+ RPS",
+      "latency_ms": {
+        "p50": 153,
+        "p95": 252
+      },
+      "unique_urls_share": 0.0429
+    },
+    {
+      "engine": "exa",
+      "engine_id": "exa",
+      "overall": 0.7635,
+      "overall_ci": [
+        0.7566,
+        0.7698
+      ],
+      "verticals": {
+        "scholar": {
+          "share": 0.8178,
+          "ci": [
+            0.7936,
+            0.8351
+          ]
+        },
+        "news": {
+          "share": 0.6645,
+          "ci": [
+            0.656,
+            0.673
+          ]
+        },
+        "finance": {
+          "share": 0.953,
+          "ci": [
+            0.9404,
+            0.9647
+          ]
+        },
+        "agentic_rare": {
+          "share": 0.4816,
+          "ci": [
+            0.473,
+            0.4913
+          ]
+        },
+        "legal": {
+          "share": 0.9008,
+          "ci": [
+            0.8839,
+            0.9194
+          ]
+        }
+      },
+      "price_usd_per_1k": 7,
+      "price_plan": "pay-as-you-go",
+      "latency_ms": {
+        "p50": 1450,
+        "p95": 3554
+      },
+      "unique_urls_share": 0.0453
+    },
+    {
+      "engine": "exa-lite",
+      "engine_id": "exa-lite",
+      "overall": 0.7615,
+      "overall_ci": [
+        0.7542,
+        0.7681
+      ],
+      "verticals": {
+        "scholar": {
+          "share": 0.8044,
+          "ci": [
+            0.781,
+            0.8213
+          ]
+        },
+        "news": {
+          "share": 0.6657,
+          "ci": [
+            0.6524,
+            0.6774
+          ]
+        },
+        "finance": {
+          "share": 0.9531,
+          "ci": [
+            0.9375,
+            0.9676
+          ]
+        },
+        "agentic_rare": {
+          "share": 0.4926,
+          "ci": [
+            0.4786,
+            0.5052
+          ]
+        },
+        "legal": {
+          "share": 0.8917,
+          "ci": [
+            0.8757,
+            0.9089
+          ]
+        }
+      },
+      "price_usd_per_1k": 4,
+      "price_plan": "pay-as-you-go",
+      "latency_ms": {
+        "p50": 323,
+        "p95": 483
+      },
+      "unique_urls_share": 0.0533
+    },
+    {
+      "engine": "brave-llmcontext",
+      "engine_id": "brave-llmcontext",
+      "overall": 0.7267,
+      "overall_ci": [
+        0.7175,
+        0.7359
+      ],
+      "verticals": {
+        "scholar": {
+          "share": 0.7776,
+          "ci": [
+            0.7453,
+            0.8065
+          ]
+        },
+        "news": {
+          "share": 0.6754,
+          "ci": [
+            0.6672,
+            0.6835
+          ]
+        },
+        "finance": {
+          "share": 0.8875,
+          "ci": [
+            0.8673,
+            0.9093
+          ]
+        },
+        "agentic_rare": {
+          "share": 0.4414,
+          "ci": [
+            0.4282,
+            0.4544
+          ]
+        },
+        "legal": {
+          "share": 0.8515,
+          "ci": [
+            0.833,
+            0.8723
+          ]
+        }
+      },
+      "price_usd_per_1k": 5,
+      "price_plan": "flat rate",
+      "latency_ms": {
+        "p50": 713,
+        "p95": 1191
+      },
+      "unique_urls_share": 0.0138
+    },
+    {
+      "engine": "parallel-advanced",
+      "engine_id": "parallel",
+      "overall": 0.713,
+      "overall_ci": [
+        0.706,
+        0.7195
+      ],
+      "verticals": {
+        "scholar": {
+          "share": 0.6392,
+          "ci": [
+            0.6173,
+            0.6569
+          ]
+        },
+        "news": {
+          "share": 0.6056,
+          "ci": [
+            0.5955,
+            0.6159
+          ]
+        },
+        "finance": {
+          "share": 0.9511,
+          "ci": [
+            0.9365,
+            0.9637
+          ]
+        },
+        "agentic_rare": {
+          "share": 0.4421,
+          "ci": [
+            0.4306,
+            0.4547
+          ]
+        },
+        "legal": {
+          "share": 0.9273,
+          "ci": [
+            0.905,
+            0.9454
+          ]
+        }
+      },
+      "price_usd_per_1k": 5,
+      "price_plan": "pay-as-you-go",
+      "latency_ms": {
+        "p50": 1888,
+        "p95": 3579
+      },
+      "unique_urls_share": 0.0497
+    },
+    {
+      "engine": "kagi",
+      "engine_id": "kagi",
+      "overall": 0.6875,
+      "overall_ci": [
+        0.5802,
+        0.7655
+      ],
+      "verticals": {
+        "scholar": {
+          "share": 0.7429,
+          "ci": [
+            0.6711,
+            0.8128
+          ]
+        },
+        "news": {
+          "share": 0.5192,
+          "ci": [
+            0.4986,
+            0.5407
+          ]
+        },
+        "finance": {
+          "share": 0.9429,
+          "ci": [
+            0.9184,
+            0.9705
+          ]
+        },
+        "agentic_rare": {
+          "share": 0.4505,
+          "ci": [
+            0.4505,
+            0.4505
+          ]
+        },
+        "legal": {
+          "share": 0.7819,
+          "ci": [
+            0.7778,
+            0.7862
+          ]
+        }
+      },
+      "price_usd_per_1k": 12,
+      "price_plan": "pay-as-you-go",
+      "latency_ms": {
+        "p50": 1470,
+        "p95": 2215
+      },
+      "unique_urls_share": 0.0092
+    },
+    {
+      "engine": "brave",
+      "engine_id": "brave",
+      "overall": 0.6722,
+      "overall_ci": [
+        0.6629,
+        0.6814
+      ],
+      "verticals": {
+        "scholar": {
+          "share": 0.7478,
+          "ci": [
+            0.7185,
+            0.7734
+          ]
+        },
+        "news": {
+          "share": 0.6126,
+          "ci": [
+            0.6036,
+            0.6218
+          ]
+        },
+        "finance": {
+          "share": 0.8127,
+          "ci": [
+            0.7858,
+            0.8411
+          ]
+        },
+        "agentic_rare": {
+          "share": 0.3419,
+          "ci": [
+            0.3292,
+            0.355
+          ]
+        },
+        "legal": {
+          "share": 0.8462,
+          "ci": [
+            0.8235,
+            0.8678
+          ]
+        }
+      },
+      "price_usd_per_1k": 5,
+      "price_plan": "flat rate",
+      "latency_ms": {
+        "p50": 526,
+        "p95": 758
+      },
+      "unique_urls_share": 0.0088
+    },
+    {
+      "engine": "parallel-fast",
+      "engine_id": "parallel-fast",
+      "overall": 0.653,
+      "overall_ci": [
+        0.6456,
+        0.6594
+      ],
+      "verticals": {
+        "scholar": {
+          "share": 0.5049,
+          "ci": [
+            0.4832,
+            0.5214
+          ]
+        },
+        "news": {
+          "share": 0.5457,
+          "ci": [
+            0.534,
+            0.5566
+          ]
+        },
+        "finance": {
+          "share": 0.9229,
+          "ci": [
+            0.9044,
+            0.9392
+          ]
+        },
+        "agentic_rare": {
+          "share": 0.3923,
+          "ci": [
+            0.3806,
+            0.4041
+          ]
+        },
+        "legal": {
+          "share": 0.8992,
+          "ci": [
+            0.8784,
+            0.9148
+          ]
+        }
+      },
+      "price_usd_per_1k": 1,
+      "price_plan": "pay-as-you-go",
+      "latency_ms": {
+        "p50": 510,
+        "p95": 788
+      },
+      "unique_urls_share": 0.0528
+    },
+    {
+      "engine": "webiq",
+      "engine_id": "webiq",
+      "overall": 0.6504,
+      "overall_ci": [
+        0.6424,
+        0.6582
+      ],
+      "verticals": {
+        "scholar": {
+          "share": 0.4944,
+          "ci": [
+            0.4793,
+            0.5068
+          ]
+        },
+        "news": {
+          "share": 0.6649,
+          "ci": [
+            0.6556,
+            0.6745
+          ]
+        },
+        "finance": {
+          "share": 0.8889,
+          "ci": [
+            0.8642,
+            0.9131
+          ]
+        },
+        "agentic_rare": {
+          "share": 0.3873,
+          "ci": [
+            0.3737,
+            0.4015
+          ]
+        },
+        "legal": {
+          "share": 0.8167,
+          "ci": [
+            0.792,
+            0.8385
+          ]
+        }
+      },
+      "price_usd_per_1k": 7,
+      "price_plan": "pay-as-you-go — $7 / 1k requests",
+      "latency_ms": {
+        "p50": 170,
+        "p95": 267
+      },
+      "unique_urls_share": 0.052
+    },
+    {
+      "engine": "you",
+      "engine_id": "you",
+      "overall": 0.6443,
+      "overall_ci": [
+        0.6357,
+        0.6531
+      ],
+      "verticals": {
+        "scholar": {
+          "share": 0.6669,
+          "ci": [
+            0.6433,
+            0.688
+          ]
+        },
+        "news": {
+          "share": 0.6103,
+          "ci": [
+            0.6013,
+            0.6198
+          ]
+        },
+        "finance": {
+          "share": 0.7869,
+          "ci": [
+            0.7626,
+            0.8142
+          ]
+        },
+        "agentic_rare": {
+          "share": 0.3301,
+          "ci": [
+            0.3164,
+            0.344
+          ]
+        },
+        "legal": {
+          "share": 0.8273,
+          "ci": [
+            0.8068,
+            0.8474
+          ]
+        }
+      },
+      "price_usd_per_1k": 5,
+      "price_plan": "Web Search API plan",
+      "latency_ms": {
+        "p50": 517,
+        "p95": 660
+      },
+      "unique_urls_share": 0.0058
+    },
+    {
+      "engine": "linkup",
+      "engine_id": "linkup",
+      "overall": 0.641,
+      "overall_ci": [
+        0.6312,
+        0.6505
+      ],
+      "verticals": {
+        "scholar": {
+          "share": 0.6779,
+          "ci": [
+            0.6474,
+            0.7067
+          ]
+        },
+        "news": {
+          "share": 0.5763,
+          "ci": [
+            0.5683,
+            0.5842
+          ]
+        },
+        "finance": {
+          "share": 0.8281,
+          "ci": [
+            0.8084,
+            0.8533
+          ]
+        },
+        "agentic_rare": {
+          "share": 0.3845,
+          "ci": [
+            0.3646,
+            0.4009
+          ]
+        },
+        "legal": {
+          "share": 0.7379,
+          "ci": [
+            0.7141,
+            0.7624
+          ]
+        }
+      },
+      "price_usd_per_1k": 5,
+      "price_plan": "pay-as-you-go — standard depth, searchResults",
+      "latency_ms": {
+        "p50": 1535,
+        "p95": 2291
+      },
+      "unique_urls_share": 0.0648
+    },
+    {
+      "engine": "context.dev",
+      "engine_id": "context",
+      "overall": 0.6321,
+      "overall_ci": [
+        0.6237,
+        0.6406
+      ],
+      "verticals": {
+        "scholar": {
+          "share": 0.8389,
+          "ci": [
+            0.8253,
+            0.8515
+          ]
+        },
+        "news": {
+          "share": 0.5138,
+          "ci": [
+            0.5028,
+            0.5238
+          ]
+        },
+        "finance": {
+          "share": 0.7931,
+          "ci": [
+            0.7628,
+            0.8226
+          ]
+        },
+        "agentic_rare": {
+          "share": 0.3187,
+          "ci": [
+            0.3055,
+            0.3307
+          ]
+        },
+        "legal": {
+          "share": 0.6962,
+          "ci": [
+            0.6762,
+            0.715
+          ]
+        }
+      },
+      "price_usd_per_1k": 0.5,
+      "price_plan": "Scale — $499/mo / 1M credits, 1 credit per 10 results",
+      "latency_ms": {
+        "p50": 1220,
+        "p95": 3343
+      },
+      "unique_urls_share": 0.0699
+    },
+    {
+      "engine": "octen",
+      "engine_id": "octen",
+      "overall": 0.6306,
+      "overall_ci": [
+        0.6216,
+        0.6391
+      ],
+      "verticals": {
+        "scholar": {
+          "share": 0.6304,
+          "ci": [
+            0.6111,
+            0.6456
+          ]
+        },
+        "news": {
+          "share": 0.5761,
+          "ci": [
+            0.5636,
+            0.5883
+          ]
+        },
+        "finance": {
+          "share": 0.8221,
+          "ci": [
+            0.796,
+            0.8486
+          ]
+        },
+        "agentic_rare": {
+          "share": 0.3799,
+          "ci": [
+            0.3635,
+            0.3968
+          ]
+        },
+        "legal": {
+          "share": 0.7447,
+          "ci": [
+            0.7256,
+            0.7657
+          ]
+        }
+      },
+      "price_usd_per_1k": 1,
+      "price_plan": "pay-as-you-go",
+      "latency_ms": {
+        "p50": 211,
+        "p95": 378
+      },
+      "unique_urls_share": 0.0552
+    },
+    {
+      "engine": "tinyfish",
+      "engine_id": "tinyfish",
+      "overall": 0.6291,
+      "overall_ci": [
+        0.6211,
+        0.6365
+      ],
+      "verticals": {
+        "scholar": {
+          "share": 0.7488,
+          "ci": [
+            0.7254,
+            0.7662
+          ]
+        },
+        "news": {
+          "share": 0.4203,
+          "ci": [
+            0.4107,
+            0.4293
+          ]
+        },
+        "finance": {
+          "share": 0.8401,
+          "ci": [
+            0.8151,
+            0.8638
+          ]
+        },
+        "agentic_rare": {
+          "share": 0.3266,
+          "ci": [
+            0.3147,
+            0.3371
+          ]
+        },
+        "legal": {
+          "share": 0.8098,
+          "ci": [
+            0.7964,
+            0.823
+          ]
+        }
+      },
+      "price_usd_per_1k": 0,
+      "price_plan": "free",
+      "latency_ms": {
+        "p50": 1514,
+        "p95": 3577
+      },
+      "unique_urls_share": 0.0242
+    },
+    {
+      "engine": "parallel-turbo",
+      "engine_id": "parallel-turbo",
+      "overall": 0.6238,
+      "overall_ci": [
+        0.6154,
+        0.6317
+      ],
+      "verticals": {
+        "scholar": {
+          "share": 0.472,
+          "ci": [
+            0.4496,
+            0.4888
+          ]
+        },
+        "news": {
+          "share": 0.4819,
+          "ci": [
+            0.4705,
+            0.4926
+          ]
+        },
+        "finance": {
+          "share": 0.9077,
+          "ci": [
+            0.8866,
+            0.9263
+          ]
+        },
+        "agentic_rare": {
+          "share": 0.369,
+          "ci": [
+            0.3538,
+            0.3858
+          ]
+        },
+        "legal": {
+          "share": 0.8886,
+          "ci": [
+            0.8667,
+            0.9071
+          ]
+        }
+      },
+      "price_usd_per_1k": 1,
+      "price_plan": "pay-as-you-go",
+      "latency_ms": {
+        "p50": 360,
+        "p95": 493
+      },
+      "unique_urls_share": 0.0549
+    },
+    {
+      "engine": "claude-search",
+      "engine_id": "claude-search",
+      "overall": 0.603,
+      "overall_ci": [
+        0.5895,
+        0.6173
+      ],
+      "verticals": {
+        "scholar": {
+          "share": 0.711,
+          "ci": [
+            0.6636,
+            0.7674
+          ]
+        },
+        "news": {
+          "share": 0.4893,
+          "ci": [
+            0.4753,
+            0.5033
+          ]
+        },
+        "finance": {
+          "share": 0.7458,
+          "ci": [
+            0.7231,
+            0.7711
+          ]
+        },
+        "agentic_rare": {
+          "share": 0.2919,
+          "ci": [
+            0.2728,
+            0.3019
+          ]
+        },
+        "legal": {
+          "share": 0.7768,
+          "ci": [
+            0.7441,
+            0.8012
+          ]
+        }
+      },
+      "price_usd_per_1k": 10,
+      "price_plan": "web search tool — $10 / 1k searches, plus tokens",
+      "latency_ms": {
+        "p50": 28683,
+        "p95": 48766
+      },
+      "unique_urls_share": 0.0268
+    },
+    {
+      "engine": "deepseek",
+      "engine_id": "deepseek",
+      "overall": 0.5983,
+      "overall_ci": [
+        0.5873,
+        0.6081
+      ],
+      "verticals": {
+        "scholar": {
+          "share": 0.3999,
+          "ci": [
+            0.3745,
+            0.425
+          ]
+        },
+        "news": {
+          "share": 0.6196,
+          "ci": [
+            0.6093,
+            0.6293
+          ]
+        },
+        "finance": {
+          "share": 0.8441,
+          "ci": [
+            0.8127,
+            0.8784
+          ]
+        },
+        "agentic_rare": {
+          "share": 0.3537,
+          "ci": [
+            0.339,
+            0.3701
+          ]
+        },
+        "legal": {
+          "share": 0.7742,
+          "ci": [
+            0.7523,
+            0.7936
+          ]
+        }
+      },
+      "price_usd_per_1k": 0.75,
+      "price_plan": "pay-as-you-go — $0.75 / 1k requests",
+      "latency_ms": {
+        "p50": 626,
+        "p95": 748
+      },
+      "unique_urls_share": 0.0996
+    },
+    {
+      "engine": "firecrawl",
+      "engine_id": "firecrawl",
+      "overall": 0.4936,
+      "overall_ci": [
+        0.4839,
+        0.5033
+      ],
+      "verticals": {
+        "scholar": {
+          "share": 0.4168,
+          "ci": [
+            0.3794,
+            0.4426
+          ]
+        },
+        "news": {
+          "share": 0.3248,
+          "ci": [
+            0.3146,
+            0.3351
+          ]
+        },
+        "finance": {
+          "share": 0.7841,
+          "ci": [
+            0.7594,
+            0.8136
+          ]
+        },
+        "agentic_rare": {
+          "share": 0.2523,
+          "ci": [
+            0.2394,
+            0.2641
+          ]
+        },
+        "legal": {
+          "share": 0.6902,
+          "ci": [
+            0.6715,
+            0.708
+          ]
+        }
+      },
+      "price_usd_per_1k": 1.2,
+      "price_plan": "Scale — $599/mo / 1M credits, 2 credits per search",
+      "latency_ms": {
+        "p50": 2367,
+        "p95": 5802
+      },
+      "unique_urls_share": 0.0117
+    },
+    {
+      "engine": "chatgpt-search",
+      "engine_id": "chatgpt-search",
+      "overall": 0.4869,
+      "overall_ci": [
+        0.4775,
+        0.4962
+      ],
+      "verticals": {
+        "scholar": {
+          "share": 0.3338,
+          "ci": [
+            0.3224,
+            0.3456
+          ]
+        },
+        "news": {
+          "share": 0.3106,
+          "ci": [
+            0.3013,
+            0.3205
+          ]
+        },
+        "finance": {
+          "share": 0.7212,
+          "ci": [
+            0.6876,
+            0.7567
+          ]
+        },
+        "agentic_rare": {
+          "share": 0.3598,
+          "ci": [
+            0.3404,
+            0.3774
+          ]
+        },
+        "legal": {
+          "share": 0.7091,
+          "ci": [
+            0.6898,
+            0.7267
+          ]
+        }
+      },
+      "price_usd_per_1k": 10,
+      "price_plan": "web_search tool — $10 / 1k calls, plus tokens",
+      "latency_ms": {
+        "p50": 41532,
+        "p95": 52373
+      },
+      "unique_urls_share": 0.0442
+    },
+    {
+      "engine": "google/serper",
+      "engine_id": "google",
+      "overall": 0.4827,
+      "overall_ci": [
+        0.4752,
+        0.4901
+      ],
+      "verticals": {
+        "scholar": {
+          "share": 0.428,
+          "ci": [
+            0.4094,
+            0.4446
+          ]
+        },
+        "news": {
+          "share": 0.3137,
+          "ci": [
+            0.3053,
+            0.3224
+          ]
+        },
+        "finance": {
+          "share": 0.7473,
+          "ci": [
+            0.7289,
+            0.7679
+          ]
+        },
+        "agentic_rare": {
+          "share": 0.2509,
+          "ci": [
+            0.2344,
+            0.2666
+          ]
+        },
+        "legal": {
+          "share": 0.6735,
+          "ci": [
+            0.6533,
+            0.69
+          ]
+        }
+      },
+      "price_usd_per_1k": 0.3,
+      "price_plan": "Serper Ultimate — $3,750 / 12.5M credits",
+      "latency_ms": {
+        "p50": 1168,
+        "p95": 3009
+      },
+      "unique_urls_share": 0.0099
+    },
+    {
+      "engine": "bing/searchapi",
+      "engine_id": "bing",
+      "overall": 0.4787,
+      "overall_ci": [
+        0.4713,
+        0.486
+      ],
+      "verticals": {
+        "scholar": {
+          "share": 0.4364,
+          "ci": [
+            0.4235,
+            0.4476
+          ]
+        },
+        "news": {
+          "share": 0.3122,
+          "ci": [
+            0.3041,
+            0.3204
+          ]
+        },
+        "finance": {
+          "share": 0.7228,
+          "ci": [
+            0.7064,
+            0.7385
+          ]
+        },
+        "agentic_rare": {
+          "share": 0.1783,
+          "ci": [
+            0.1673,
+            0.1902
+          ]
+        },
+        "legal": {
+          "share": 0.7439,
+          "ci": [
+            0.7149,
+            0.7713
+          ]
+        }
+      },
+      "price_usd_per_1k": 1,
+      "price_plan": "SearchApi.io Octo 5M — $5,000/mo",
+      "latency_ms": {
+        "p50": 2378,
+        "p95": 8577
+      },
+      "unique_urls_share": 0.0148
+    },
+    {
+      "engine": "tavily",
+      "engine_id": "tavily",
+      "overall": 0.4663,
+      "overall_ci": [
+        0.4568,
+        0.4754
+      ],
+      "verticals": {
+        "scholar": {
+          "share": 0.343,
+          "ci": [
+            0.3222,
+            0.3648
+          ]
+        },
+        "news": {
+          "share": 0.3174,
+          "ci": [
+            0.3068,
+            0.328
+          ]
+        },
+        "finance": {
+          "share": 0.8589,
+          "ci": [
+            0.8366,
+            0.8847
+          ]
+        },
+        "agentic_rare": {
+          "share": 0.2887,
+          "ci": [
+            0.2721,
+            0.3068
+          ]
+        },
+        "legal": {
+          "share": 0.5235,
+          "ci": [
+            0.4962,
+            0.5503
+          ]
+        }
+      },
+      "price_usd_per_1k": 5,
+      "price_plan": "Growth — $500/mo / 100k credits",
+      "latency_ms": {
+        "p50": 1235,
+        "p95": 2967
+      },
+      "unique_urls_share": 0.0259
+    },
+    {
+      "engine": "jina",
+      "engine_id": "jina",
+      "overall": 0.4337,
+      "overall_ci": [
+        0.4251,
+        0.4422
+      ],
+      "verticals": {
+        "scholar": {
+          "share": 0.4399,
+          "ci": [
+            0.4243,
+            0.4544
+          ]
+        },
+        "news": {
+          "share": 0.2311,
+          "ci": [
+            0.2232,
+            0.2392
+          ]
+        },
+        "finance": {
+          "share": 0.7322,
+          "ci": [
+            0.7101,
+            0.7575
+          ]
+        },
+        "agentic_rare": {
+          "share": 0.1535,
+          "ci": [
+            0.1415,
+            0.1662
+          ]
+        },
+        "legal": {
+          "share": 0.6121,
+          "ci": [
+            0.5855,
+            0.6373
+          ]
+        }
+      },
+      "price_usd_per_1k": 3.4,
+      "price_plan": "$0.05 / 1M tokens, ≈68k tokens per search",
+      "latency_ms": {
+        "p50": 15337,
+        "p95": 24792
+      },
+      "unique_urls_share": 0.0106
+    },
+    {
+      "engine": "seltz",
+      "engine_id": "seltz",
+      "overall": 0.4053,
+      "overall_ci": [
+        0.3887,
+        0.4208
+      ],
+      "verticals": {
+        "scholar": {
+          "share": 0.2657,
+          "ci": [
+            0.2366,
+            0.3015
+          ]
+        },
+        "news": {
+          "share": 0.3578,
+          "ci": [
+            0.3443,
+            0.3718
+          ]
+        },
+        "finance": {
+          "share": 0.7088,
+          "ci": [
+            0.6435,
+            0.7669
+          ]
+        },
+        "agentic_rare": {
+          "share": 0.2343,
+          "ci": [
+            0.218,
+            0.2482
+          ]
+        },
+        "legal": {
+          "share": 0.4598,
+          "ci": [
+            0.4219,
+            0.4913
+          ]
+        }
+      },
+      "price_usd_per_1k": 5,
+      "price_plan": "pay-as-you-go — $5 / 1k requests",
+      "latency_ms": {
+        "p50": 356,
+        "p95": 1061
+      },
+      "unique_urls_share": 0.0643
+    }
+  ],
+  "license": "https://creativecommons.org/licenses/by/4.0/",
+  "citation": "Styskin, A., Petri, M., & Gusev, I. (2026). NEEDLE: A live open-source search benchmark for AI agents (results as of November 2026). Keenable. https://keenableai.github.io/needle/results/ , https://doi.org/10.5281/zenodo.22095155"
+}

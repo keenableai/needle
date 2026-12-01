@@ -1,0 +1,27 @@
+engine,engine_id,overall,overall_ci_low,overall_ci_high,scholar,news,finance,agentic_rare,legal,price_usd_per_1k,price_plan,p50_latency_ms,p95_latency_ms,unique_urls_share
+perplexity,perplexity,0.7887,0.7792,0.7973,0.8378,0.7118,0.9486,0.5016,0.9439,5,flat rate,170,266,0.0659
+perplexity-fast,perplexity-fast,0.7881,0.7785,0.7965,0.8405,0.7105,0.9467,0.4987,0.9439,1,fast search — $1 / 1k requests,152,224,0.065
+Keenable,keenable-realtime,0.771,0.762,0.7787,0.8216,0.6645,0.9408,0.5033,0.925,1,Dedicated capacity — at 100+ RPS,153,252,0.0429
+exa,exa,0.7635,0.7566,0.7698,0.8178,0.6645,0.953,0.4816,0.9008,7,pay-as-you-go,1450,3554,0.0453
+exa-lite,exa-lite,0.7615,0.7542,0.7681,0.8044,0.6657,0.9531,0.4926,0.8917,4,pay-as-you-go,323,483,0.0533
+brave-llmcontext,brave-llmcontext,0.7267,0.7175,0.7359,0.7776,0.6754,0.8875,0.4414,0.8515,5,flat rate,713,1191,0.0138
+parallel-advanced,parallel,0.713,0.706,0.7195,0.6392,0.6056,0.9511,0.4421,0.9273,5,pay-as-you-go,1888,3579,0.0497
+kagi,kagi,0.6875,0.5802,0.7655,0.7429,0.5192,0.9429,0.4505,0.7819,12,pay-as-you-go,1470,2215,0.0092
+brave,brave,0.6722,0.6629,0.6814,0.7478,0.6126,0.8127,0.3419,0.8462,5,flat rate,526,758,0.0088
+parallel-fast,parallel-fast,0.653,0.6456,0.6594,0.5049,0.5457,0.9229,0.3923,0.8992,1,pay-as-you-go,510,788,0.0528
+webiq,webiq,0.6504,0.6424,0.6582,0.4944,0.6649,0.8889,0.3873,0.8167,7,pay-as-you-go — $7 / 1k requests,170,267,0.052
+you,you,0.6443,0.6357,0.6531,0.6669,0.6103,0.7869,0.3301,0.8273,5,Web Search API plan,517,660,0.0058
+linkup,linkup,0.641,0.6312,0.6505,0.6779,0.5763,0.8281,0.3845,0.7379,5,"pay-as-you-go — standard depth, searchResults",1535,2291,0.0648
+context.dev,context,0.6321,0.6237,0.6406,0.8389,0.5138,0.7931,0.3187,0.6962,0.5,"Scale — $499/mo / 1M credits, 1 credit per 10 results",1220,3343,0.0699
+octen,octen,0.6306,0.6216,0.6391,0.6304,0.5761,0.8221,0.3799,0.7447,1,pay-as-you-go,211,378,0.0552
+tinyfish,tinyfish,0.6291,0.6211,0.6365,0.7488,0.4203,0.8401,0.3266,0.8098,0,free,1514,3577,0.0242
+parallel-turbo,parallel-turbo,0.6238,0.6154,0.6317,0.472,0.4819,0.9077,0.369,0.8886,1,pay-as-you-go,360,493,0.0549
+claude-search,claude-search,0.603,0.5895,0.6173,0.711,0.4893,0.7458,0.2919,0.7768,10,"web search tool — $10 / 1k searches, plus tokens",28683,48766,0.0268
+deepseek,deepseek,0.5983,0.5873,0.6081,0.3999,0.6196,0.8441,0.3537,0.7742,0.75,pay-as-you-go — $0.75 / 1k requests,626,748,0.0996
+firecrawl,firecrawl,0.4936,0.4839,0.5033,0.4168,0.3248,0.7841,0.2523,0.6902,1.2,"Scale — $599/mo / 1M credits, 2 credits per search",2367,5802,0.0117
+chatgpt-search,chatgpt-search,0.4869,0.4775,0.4962,0.3338,0.3106,0.7212,0.3598,0.7091,10,"web_search tool — $10 / 1k calls, plus tokens",41532,52373,0.0442
+google/serper,google,0.4827,0.4752,0.4901,0.428,0.3137,0.7473,0.2509,0.6735,0.3,"Serper Ultimate — $3,750 / 12.5M credits",1168,3009,0.0099
+bing/searchapi,bing,0.4787,0.4713,0.486,0.4364,0.3122,0.7228,0.1783,0.7439,1,"SearchApi.io Octo 5M — $5,000/mo",2378,8577,0.0148
+tavily,tavily,0.4663,0.4568,0.4754,0.343,0.3174,0.8589,0.2887,0.5235,5,Growth — $500/mo / 100k credits,1235,2967,0.0259
+jina,jina,0.4337,0.4251,0.4422,0.4399,0.2311,0.7322,0.1535,0.6121,3.4,"$0.05 / 1M tokens, ≈68k tokens per search",15337,24792,0.0106
+seltz,seltz,0.4053,0.3887,0.4208,0.2657,0.3578,0.7088,0.2343,0.4598,5,pay-as-you-go — $5 / 1k requests,356,1061,0.0643
