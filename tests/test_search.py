@@ -33,6 +33,7 @@ from needle.shared.search import (
     TavilyClient,
     TinyFishClient,
     WebIqClient,
+    YepClient,
     YouClient,
     build_search_clients,
     latency_stats,
@@ -960,6 +961,84 @@ async def test_seltz_tolerates_null_documents(monkeypatch):
     assert calls["json"]["fields"] == {"content": {"max_characters_per_result": 100}}
 
 
+async def test_yep_maps_projected_fields_and_query_filters(monkeypatch):
+    c = YepClient(api_key="k")
+    fake, calls = _canned(
+        {
+            "results": [
+                {
+                    "rank": 1,
+                    "fields": {
+                        "url": "https://a",
+                        "title": "A",
+                        "highlights": ["one", "", "two"],
+                        "publish_time": "2026-06-18",
+                    },
+                },
+                {"rank": 2, "fields": {"url": "https://b", "description": "B", "highlights": None}},
+                {"rank": 3, "fields": {"title": "no URL"}},
+            ]
+        }
+    )
+    monkeypatch.setattr(c, "_request_json", fake)
+
+    results, err = await c.search(OPS_QUERY + " site:www.sec.gov site:example.co.uk", num_results=5)
+    assert err is None
+    assert results == [
+        SearchResult(url="https://a", title="A", snippet="one\ntwo", published_date="2026-06-18"),
+        SearchResult(url="https://b", snippet="B"),
+    ]
+    assert calls["method"] == "POST"
+    assert calls["url"] == "https://platform.yep.com/api/v1/search"
+    assert calls["headers"] == {"Authorization": "Bearer k"}
+    assert calls["json"] == {
+        "query": "acme filing",
+        "limit": 5,
+        "lang": "en",
+        "select": ["url", "title", "description", "highlights", "publish_time"],
+        "filter": '(@domain IN ["sec.gov", "example.co.uk"] AND @publish_time >= "2026-06-01" AND @publish_time <= "2026-06-30")',
+    }
+
+
+@pytest.mark.parametrize(
+    "operator,expected",
+    [
+        ("site:docs.example.org", '@domain IN ["example.org"]'),
+        ("after:2026-06-01", '@publish_time >= "2026-06-01"'),
+        ("before:2026-06-30", '@publish_time <= "2026-06-30"'),
+    ],
+)
+async def test_yep_single_filter(monkeypatch, operator, expected):
+    c = YepClient(api_key="k")
+    fake, calls = _canned({"results": []})
+    monkeypatch.setattr(c, "_request_json", fake)
+    await c.search(f"acme filing {operator}")
+    assert calls["json"]["filter"] == expected
+
+
+async def test_yep_request_limits_and_empty_results(monkeypatch):
+    c = YepClient(api_key="k")
+    fake, calls = _canned({"results": []})
+    monkeypatch.setattr(c, "_request_json", fake)
+    assert await c.search("hi", num_results=0) == ([], None)
+    assert await c.search("hi", num_results=-1) == ([], None)
+    assert calls == {}
+    assert await c.search("words " * 200, num_results=200) == ([], None)
+    assert calls["json"]["limit"] == 50
+    assert 0 < len(calls["json"]["query"]) <= 512
+    assert "filter" not in calls["json"]
+
+
+@pytest.mark.parametrize("payload", [None, {}, {"results": None}, {"results": {}}])
+async def test_yep_reports_malformed_responses(monkeypatch, payload):
+    c = YepClient(api_key="k")
+    fake, _ = _canned(payload)
+    monkeypatch.setattr(c, "_request_json", fake)
+    results, err = await c.search("hi")
+    assert results is None
+    assert err["error_type"] == "bad_response"
+
+
 async def test_webiq_maps_fields_and_builds_body(monkeypatch):
     payload = {
         "webResults": [
@@ -1471,6 +1550,7 @@ def test_factory_builds_new_engines(monkeypatch):
     monkeypatch.setenv("DEEPSEEK_API_KEY", "dk")
     monkeypatch.setenv("SELTZ_API_KEY", "slk")
     monkeypatch.setenv("WEBIQ_API_TOKEN", "wk")
+    monkeypatch.setenv("YEP_API_KEY", "yk")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "ak")
     monkeypatch.setenv("OPENAI_API_KEY", "oak")
     clients = build_search_clients(
@@ -1496,6 +1576,7 @@ def test_factory_builds_new_engines(monkeypatch):
             "deepseek",
             "seltz",
             "webiq",
+            "yep",
         ]
     )
     assert isinstance(clients["google"], SerperClient)
@@ -1543,6 +1624,8 @@ def test_factory_builds_new_engines(monkeypatch):
     assert clients["seltz"].api_key == "slk"
     assert isinstance(clients["webiq"], WebIqClient)
     assert clients["webiq"].api_key == "wk"
+    assert isinstance(clients["yep"], YepClient)
+    assert clients["yep"].api_key == "yk"
 
 
 def test_factory_builds_engine_variants(monkeypatch):
