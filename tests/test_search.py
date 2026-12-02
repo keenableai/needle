@@ -1016,6 +1016,24 @@ async def test_yep_single_filter(monkeypatch, operator, expected):
     assert calls["json"]["filter"] == expected
 
 
+@pytest.mark.parametrize("with_dates", [False, True])
+async def test_yep_filter_accepts_50_distinct_domains(monkeypatch, with_dates):
+    c = YepClient(api_key="k")
+    fake, calls = _canned({"results": []})
+    monkeypatch.setattr(c, "_request_json", fake)
+    domains = [f"d{i}.com" for i in range(1, 51)]
+    query = "filing " + " ".join(f"site:{d}" for d in domains) + " site:www.d1.com"
+    expected = f"@domain IN {json.dumps(domains)}"
+    if with_dates:
+        query += " after:2026-06-01 before:2026-06-30"
+        expected = (
+            f'({expected} AND @publish_time >= "2026-06-01" AND @publish_time <= "2026-06-30")'
+        )
+    assert await c.search(query) == ([], None)
+    assert calls["json"]["query"] == "filing"
+    assert calls["json"]["filter"] == expected
+
+
 @pytest.mark.parametrize(
     "query,native_query,expected_filter",
     [
@@ -1037,6 +1055,38 @@ async def test_yep_returns_pages_for_site_only_query(
     assert await c.search(query, num_results=2) == ([SearchResult(url=url) for url in urls], None)
     assert calls["json"]["query"] == native_query
     assert calls["json"].get("filter") == expected_filter
+
+
+async def test_yep_site_only_query_accepts_50_distinct_domains(monkeypatch):
+    c = YepClient(api_key="k")
+    fake, calls = _canned({"results": []})
+    monkeypatch.setattr(c, "_request_json", fake)
+    sites = [
+        f"site:{letter}.{tld}" for tld in ("de", "fr") for letter in "abcdefghijklmnopqrstuvwxyz"
+    ]
+    query = "site:www.a.de " + " ".join(sites[:50]) + " before:2026-06-30"
+    assert await c.search(query) == ([], None)
+    assert calls["json"]["query"].split() == ["site:www.a.de", *sites[1:50]]
+    assert calls["json"]["filter"] == '@publish_time <= "2026-06-30"'
+
+
+@pytest.mark.parametrize("text", ["", "filing "])
+@pytest.mark.parametrize("dates", ["", " after:2026-06-01 before:2026-06-30"])
+async def test_yep_rejects_51_distinct_domains_before_request(monkeypatch, text, dates):
+    c = YepClient(api_key="k")
+    fake, calls = _canned({"results": []})
+    monkeypatch.setattr(c, "_request_json", fake)
+    sites = [
+        f"site:{letter}.{tld}" for tld in ("de", "fr") for letter in "abcdefghijklmnopqrstuvwxyz"
+    ]
+    query = text + " ".join(sites[:51]) + dates
+    results, err = await c.search(query)
+    assert results is None
+    assert err == {
+        "error_type": "invalid_query",
+        "error_message": "Yep allows at most 50 distinct domains per query",
+    }
+    assert calls == {}
 
 
 @pytest.mark.parametrize(

@@ -7,15 +7,14 @@ from needle.shared.search.queryops import QueryOps, clipped_text, parse_ops
 
 MAX_QUERY_CHARS = 512
 MAX_RESULTS = 50
+MAX_DOMAINS = 50
 TLD_EXTRACT = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None)
 
 
-def _filter(ops: QueryOps) -> str:
+def _filter(ops: QueryOps, domains: list[str]) -> str:
     clauses = []
-    if ops.text and ops.sites:
-        roots = [TLD_EXTRACT(site).top_domain_under_public_suffix or site for site in ops.sites]
-        domains = list(dict.fromkeys(roots))
-        clauses.append(f"@domain IN {json.dumps(domains)}")
+    if ops.text and domains:
+        clauses.append(f"@domain IN {json.dumps(domains, ensure_ascii=False)}")
     if ops.after:
         clauses.append(f'@publish_time >= "{ops.after.isoformat()}"')
     if ops.before:
@@ -26,8 +25,17 @@ def _filter(ops: QueryOps) -> str:
 
 def _request_body(query: str, limit: int) -> dict[str, object]:
     ops = parse_ops(query)
-    # Yep selects pages by domain when only native site: operators remain in the query.
-    text = clipped_text(ops.text, MAX_QUERY_CHARS) if ops.text else ops.text_with_sites()
+    sites_by_domain: dict[str, str] = {}
+    for site in ops.sites:
+        domain = TLD_EXTRACT(site).top_domain_under_public_suffix or site
+        sites_by_domain.setdefault(domain, site)
+        if len(sites_by_domain) > MAX_DOMAINS:
+            raise ValueError(f"Yep allows at most {MAX_DOMAINS} distinct domains per query")
+    if ops.text:
+        text = clipped_text(ops.text, MAX_QUERY_CHARS)
+    else:
+        # Yep selects pages by domain when only native site: operators remain in the query.
+        text = " ".join(f"site:{site}" for site in sites_by_domain.values())
     if not text:
         raise ValueError("Yep requires search text or a site: operator")
     if len(text) > MAX_QUERY_CHARS:
@@ -38,7 +46,7 @@ def _request_body(query: str, limit: int) -> dict[str, object]:
         "limit": limit,
         "select": ["url", "title", "description", "highlights", "publish_time"],
     }
-    if filters := _filter(ops):
+    if filters := _filter(ops, list(sites_by_domain)):
         body["filter"] = filters
     return body
 
