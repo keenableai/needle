@@ -1016,6 +1016,43 @@ async def test_yep_single_filter(monkeypatch, operator, expected):
     assert calls["json"]["filter"] == expected
 
 
+@pytest.mark.parametrize(
+    "query,native_query,expected_filter",
+    [
+        ("site:sec.gov", "site:sec.gov", None),
+        (
+            "site:sec.gov after:2026-06-01 site:nasa.gov",
+            "site:sec.gov site:nasa.gov",
+            '@publish_time >= "2026-06-01"',
+        ),
+    ],
+)
+async def test_yep_returns_pages_for_site_only_query(
+    monkeypatch, query, native_query, expected_filter
+):
+    c = YepClient(api_key="k")
+    urls = ["https://www.sec.gov/about", "https://www.sec.gov/edgar"]
+    fake, calls = _canned({"results": [{"fields": {"url": url}} for url in urls]})
+    monkeypatch.setattr(c, "_request_json", fake)
+    assert await c.search(query, num_results=2) == ([SearchResult(url=url) for url in urls], None)
+    assert calls["json"]["query"] == native_query
+    assert calls["json"].get("filter") == expected_filter
+
+
+@pytest.mark.parametrize(
+    "query",
+    [" ", "after:2026-06-01 before:2026-06-30", " ".join(f"site:domain{i}.org" for i in range(40))],
+)
+async def test_yep_rejects_unrepresentable_query_locally(monkeypatch, query):
+    c = YepClient(api_key="k")
+    fake, calls = _canned({"results": []})
+    monkeypatch.setattr(c, "_request_json", fake)
+    results, err = await c.search(query)
+    assert results is None
+    assert err["error_type"] == "invalid_query"
+    assert calls == {}
+
+
 async def test_yep_request_limits_and_empty_results(monkeypatch):
     c = YepClient(api_key="k")
     fake, calls = _canned({"results": []})

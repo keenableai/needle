@@ -12,7 +12,7 @@ TLD_EXTRACT = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None)
 
 def _filter(ops: QueryOps) -> str:
     clauses = []
-    if ops.sites:
+    if ops.text and ops.sites:
         roots = [TLD_EXTRACT(site).top_domain_under_public_suffix or site for site in ops.sites]
         domains = list(dict.fromkeys(roots))
         clauses.append(f"@domain IN {json.dumps(domains)}")
@@ -24,6 +24,25 @@ def _filter(ops: QueryOps) -> str:
     return f"({expression})" if len(clauses) > 1 else expression
 
 
+def _request_body(query: str, limit: int) -> dict[str, object]:
+    ops = parse_ops(query)
+    # Yep selects pages by domain when only native site: operators remain in the query.
+    text = clipped_text(ops.text, MAX_QUERY_CHARS) if ops.text else ops.text_with_sites()
+    if not text:
+        raise ValueError("Yep requires search text or a site: operator")
+    if len(text) > MAX_QUERY_CHARS:
+        raise ValueError(f"Site-only query exceeds {MAX_QUERY_CHARS} characters")
+    body: dict[str, object] = {
+        "query": text,
+        "lang": "en",
+        "limit": limit,
+        "select": ["url", "title", "description", "highlights", "publish_time"],
+    }
+    if filters := _filter(ops):
+        body["filter"] = filters
+    return body
+
+
 class YepClient(HttpSearchClient):
     engine = "yep"
     base_url = "https://platform.yep.com"
@@ -33,16 +52,11 @@ class YepClient(HttpSearchClient):
     ) -> tuple[list[SearchResult] | None, dict[str, str] | None]:
         if num_results <= 0:
             return [], None
-        ops = parse_ops(query)
         limit = min(num_results, MAX_RESULTS)
-        body = {
-            "query": clipped_text(ops.text, MAX_QUERY_CHARS),
-            "lang": "en",
-            "limit": limit,
-            "select": ["url", "title", "description", "highlights", "publish_time"],
-        }
-        if filters := _filter(ops):
-            body["filter"] = filters
+        try:
+            body = _request_body(query, limit)
+        except ValueError as exc:
+            return None, {"error_type": "invalid_query", "error_message": str(exc)}
         payload, err = await self._request_json(
             "POST",
             f"{self.base_url}/api/v1/search",
