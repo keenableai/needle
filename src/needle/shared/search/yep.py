@@ -13,7 +13,7 @@ TLD_EXTRACT = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None)
 
 def _filter(ops: QueryOps, domains: list[str]) -> str:
     clauses = []
-    if ops.text and domains:
+    if domains:
         clauses.append(f"@domain IN {json.dumps(domains, ensure_ascii=False)}")
     if ops.after:
         clauses.append(f'@publish_time >= "{ops.after.isoformat()}"')
@@ -23,30 +23,53 @@ def _filter(ops: QueryOps, domains: list[str]) -> str:
     return f"({expression})" if len(clauses) > 1 else expression
 
 
+def _short_site_operand(site: str, domain: str) -> str:
+    # Yep searches malformed operands as words, so shortening them could change the query.
+    for label in site.split("."):
+        if not label.replace("-", "").isalnum():
+            return site
+    return domain
+
+
+def _site_only_query(domain_by_site: dict[str, str]) -> str:
+    if not domain_by_site:
+        raise ValueError("Yep requires search text or a site: operator")
+
+    original_by_short_form: dict[str, str] = {}
+    for site, domain in domain_by_site.items():
+        original_by_short_form.setdefault(_short_site_operand(site, domain), site)
+
+    # Prefer the original hostnames. Try their shorter spellings only if needed.
+    for sites in (original_by_short_form.values(), original_by_short_form.keys()):
+        query = " ".join(f"site:{site}" for site in sites)
+        if len(query) <= MAX_QUERY_CHARS:
+            return query
+    raise ValueError(f"Site-only query exceeds {MAX_QUERY_CHARS} characters")
+
+
 def _request_body(query: str, limit: int) -> dict[str, object]:
     ops = parse_ops(query)
-    sites_by_domain: dict[str, str] = {}
-    for site in ops.sites:
-        domain = TLD_EXTRACT(site).top_domain_under_public_suffix or site
-        sites_by_domain.setdefault(domain, site)
-        if len(sites_by_domain) > MAX_DOMAINS:
-            raise ValueError(f"Yep allows at most {MAX_DOMAINS} distinct domains per query")
+    domain_by_site = {
+        site: TLD_EXTRACT(site).top_domain_under_public_suffix or site for site in ops.sites
+    }
+    domains = list(dict.fromkeys(domain_by_site.values()))
+    if len(domains) > MAX_DOMAINS:
+        raise ValueError(f"Yep allows at most {MAX_DOMAINS} distinct domains per query")
+
     if ops.text:
         text = clipped_text(ops.text, MAX_QUERY_CHARS)
+        filter_domains = domains
     else:
-        # Yep selects pages by domain when only native site: operators remain in the query.
-        text = " ".join(f"site:{site}" for site in sites_by_domain.values())
-    if not text:
-        raise ValueError("Yep requires search text or a site: operator")
-    if len(text) > MAX_QUERY_CHARS:
-        raise ValueError(f"Site-only query exceeds {MAX_QUERY_CHARS} characters")
+        text = _site_only_query(domain_by_site)
+        filter_domains = []
+
     body: dict[str, object] = {
         "query": text,
         "lang": "en",
         "limit": limit,
         "select": ["url", "title", "description", "highlights", "publish_time"],
     }
-    if filters := _filter(ops, list(sites_by_domain)):
+    if filters := _filter(ops, filter_domains):
         body["filter"] = filters
     return body
 

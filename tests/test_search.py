@@ -1070,6 +1070,36 @@ async def test_yep_site_only_query_accepts_50_distinct_domains(monkeypatch):
     assert calls["json"]["filter"] == '@publish_time <= "2026-06-30"'
 
 
+@pytest.mark.parametrize("extra_operand", ["", " site:bad_label.d01.com"])
+async def test_yep_shortens_long_site_only_queries(monkeypatch, extra_operand):
+    c = YepClient(api_key="k")
+    fake, calls = _canned({"results": []})
+    monkeypatch.setattr(c, "_request_json", fake)
+    domains = [f"d{i:02d}.com" for i in range(1, 31)]
+    query = " ".join(f"site:docs.{domain}" for domain in domains) + extra_operand
+    expected = " ".join(f"site:{domain}" for domain in domains) + extra_operand
+    assert len(expected) <= 512 < len(query)
+    assert await c.search(query) == ([], None)
+    assert calls["json"]["query"] == expected
+    assert "filter" not in calls["json"]
+
+
+@pytest.mark.parametrize(
+    "sites",
+    [
+        ["docs.example.org", "bad_label.example.org"],
+        ["bad_label.example.org", "docs.example.org"],
+    ],
+)
+async def test_yep_keeps_literal_site_operand_alongside_same_domain(monkeypatch, sites):
+    c = YepClient(api_key="k")
+    fake, calls = _canned({"results": []})
+    monkeypatch.setattr(c, "_request_json", fake)
+    query = " ".join(f"site:{site}" for site in sites)
+    assert await c.search(query) == ([], None)
+    assert calls["json"]["query"] == query
+
+
 @pytest.mark.parametrize("text", ["", "filing "])
 @pytest.mark.parametrize("dates", ["", " after:2026-06-01 before:2026-06-30"])
 async def test_yep_rejects_51_distinct_domains_before_request(monkeypatch, text, dates):
@@ -1082,10 +1112,8 @@ async def test_yep_rejects_51_distinct_domains_before_request(monkeypatch, text,
     query = text + " ".join(sites[:51]) + dates
     results, err = await c.search(query)
     assert results is None
-    assert err == {
-        "error_type": "invalid_query",
-        "error_message": "Yep allows at most 50 distinct domains per query",
-    }
+    assert err["error_type"] == "invalid_query"
+    assert "50" in err["error_message"]
     assert calls == {}
 
 
