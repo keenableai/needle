@@ -151,8 +151,13 @@ class GoldLegal:
     docket: str = ""
     cites: tuple[str, ...] = ()
     cfr: str = ""
+    cfr_copies: tuple[str, ...] = ()
     party_tokens: tuple[str, ...] = ()
     court: str = ""
+
+    @property
+    def cfr_ids(self) -> tuple[str, ...]:
+        return tuple(c for c in (self.cfr, *self.cfr_copies) if c)
 
 
 def cfr_in_url(cfr: str, url: str) -> bool:
@@ -179,7 +184,7 @@ def ids_match(gold: GoldLegal, found: LegalIds, *, result_text: str) -> bool:
     gold_cites = {c for c in (norm_citation(raw) for raw in gold.cites) if c}
     if gold_cites & found.cites:
         return True
-    if gold.cfr and gold.cfr.lower() in {c.lower() for c in found.cfr}:
+    if {c.lower() for c in gold.cfr_ids} & {c.lower() for c in found.cfr}:
         return True
     if extract_dockets(gold.docket) & found.dockets:
         if any(
@@ -230,10 +235,10 @@ async def run_legal(
         pq["n_results"] = len(results)
         found = [extract_legal_ids(r, snippet_chars=snippet_chars) for r in results]
         for r, f in zip(results, found, strict=True):
-            if query.cfr and cfr_in_url(query.cfr, r.url or ""):
-                f.cfr.add(query.cfr)
+            f.cfr.update(c for c in query.cfr_ids if cfr_in_url(c, r.url or ""))
         matches = [
-            ids_match(query, f, result_text=f"{titled_snippet(r, snippet_chars)} {r.url or ''}")
+            not r.archive
+            and ids_match(query, f, result_text=f"{titled_snippet(r, snippet_chars)} {r.url or ''}")
             for r, f in zip(results, found, strict=True)
         ]
         pq["results"] = build_match_rows(results, found, matches, snippet_chars=snippet_chars)

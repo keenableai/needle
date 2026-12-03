@@ -4,12 +4,14 @@ import math
 import ssl
 import time
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any, Protocol
+from urllib.parse import urlsplit
 
 import httpx
 
+from needle.shared.hf import DEFAULT_DATASET
 from needle.shared.retry import (
     MAX_ERROR_CHARS,
     RETRY_ATTEMPTS,
@@ -18,6 +20,13 @@ from needle.shared.retry import (
 )
 
 USER_AGENT = "needle/0.1 (contact@keenable.ai)"
+ARCHIVE_ROOTS = (
+    ("huggingface.co", f"/datasets/{DEFAULT_DATASET}"),
+    ("hf.co", f"/datasets/{DEFAULT_DATASET}"),
+    ("keenableai.github.io", "/needle"),
+    ("github.com", "/keenableai/needle"),
+    ("raw.githubusercontent.com", "/keenableai/needle"),
+)
 
 
 KEEPALIVE_EXPIRY_S = 300.0
@@ -63,6 +72,7 @@ class SearchResult:
     title: str | None = None
     snippet: str | None = None
     published_date: str | None = None
+    archive: bool = False
 
 
 DEFAULT_SNIPPET_CHARS = 2000
@@ -75,6 +85,16 @@ def clamped_chars(requested: int, lo: int, hi: int) -> int | None:
 def capped_snippet(result: SearchResult, snippet_chars: int) -> str:
     snippet = result.snippet or ""
     return snippet[:snippet_chars] if snippet_chars > 0 else snippet
+
+
+def is_archive_url(url: str) -> bool:
+    try:
+        parts = urlsplit(url if "//" in url else f"//{url}")
+        host = (parts.hostname or "").removeprefix("www.")
+    except ValueError:
+        return False
+    path = f"{parts.path.lower()}/"
+    return any(host == h and path.startswith(f"{root}/") for h, root in ARCHIVE_ROOTS)
 
 
 def titled_snippet(result: SearchResult, snippet_chars: int) -> str:
@@ -140,6 +160,8 @@ async def _one_search(client: "SearchClient", text: str, num_results: int) -> Se
         results, error = await client.search(text, num_results=num_results)
     finally:
         _REQUEST_TIMES.reset(token)
+    if results:
+        results = [replace(r, archive=True) if is_archive_url(r.url) else r for r in results]
     return SearchRun(results=results, error=error, queried_at=sink[0] if sink else None)
 
 

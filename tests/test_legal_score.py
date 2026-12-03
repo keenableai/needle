@@ -141,6 +141,25 @@ async def test_run_legal_credits_and_records_mirror_cfr():
     assert pq["results"][0]["ids"] == {"cfr": ["21:1.4"]}
 
 
+async def test_run_legal_credits_copies_of_the_gold_rule():
+    gold = [
+        GoldLegal(
+            text="q",
+            case_key="12:226.46",
+            bucket="code",
+            syntax="plain",
+            cfr="12:226.46",
+            cfr_copies=("12:1026.46",),
+        )
+    ]
+    cornell = _r("https://www.law.cornell.edu/cfr/text/12/1026.46")
+    mirror = _r("https://uscodex.org/cfr/12/1026.46")
+    other = _r("https://www.law.cornell.edu/cfr/text/12/1026.48")
+    report = await run_legal(gold, {"a": FakeEngine([other, cornell]), "b": FakeEngine([mirror])})
+    assert report["engines"]["a"]["per_query"][0]["hit_rank"] == 2
+    assert report["engines"]["b"]["per_query"][0]["hit_rank"] == 1
+
+
 def test_extract_dockets_normalizes_year_padding_and_suffix():
     for text, expected in [
         ("### 2025-1075\n### Decided: December 01, 2025", "25-1075"),

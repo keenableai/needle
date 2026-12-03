@@ -6,6 +6,7 @@ from needle.finance.models import Filing, QuarterFact
 from needle.finance.registries import RegistryClient
 
 SEC_SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK{cik:010d}.json"
+SEC_FULL_TEXT_URL = "https://efts.sec.gov/LATEST/search-index"
 
 QUARTERLY_CONCEPTS = {
     "revenue": [
@@ -21,7 +22,7 @@ QUARTERLY_CONCEPTS = {
 CONCEPT_UNITS = {"eps_diluted": "USD/shares"}
 QUARTER_FPS = frozenset({"Q1", "Q2", "Q3"})
 
-SKIP_TAGS = {"script", "style", "svg", "noscript", "head", "title"}
+SKIP_TAGS = {"script", "style", "svg", "noscript", "head", "title", "ix:header"}
 
 
 class _TextExtractor(HTMLParser):
@@ -104,6 +105,30 @@ class EdgarClient(RegistryClient):
             if adsh and form in forms
         )
         return list(itertools.islice(matched, limit))
+
+    async def full_text_filings(
+        self, terms: str, cik: int, *, start: str, end: str
+    ) -> set[str] | None:
+        params = {
+            "q": terms,
+            "ciks": f"{int(cik):010d}",
+            "dateRange": "custom",
+            "startdt": start,
+            "enddt": end,
+        }
+        found: set[str] = set()
+        offset = 0
+        while True:
+            payload = await self._get(SEC_FULL_TEXT_URL, params={**params, "from": offset})
+            hits = (payload or {}).get("hits")
+            total = (hits or {}).get("total") or {}
+            if hits is None or total.get("relation") == "gte":
+                return None
+            page = [hit.get("_source") or {} for hit in hits.get("hits") or []]
+            found |= {s["adsh"] for s in page if s.get("adsh")}
+            offset += len(page)
+            if not page or offset >= total.get("value", 0):
+                return found
 
     async def document_text(self, filing: Filing) -> str | None:
         if not filing.primary_doc:

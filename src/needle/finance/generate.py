@@ -20,9 +20,11 @@ from needle.finance.projection import (
     MIN_DOC_CHARS,
     build_filingdoc_prompt,
     clean_filingdoc_query,
+    date_window,
     filingdoc_query_ok,
     filingdoc_syntax_query,
     filings_query,
+    full_text_query,
 )
 from needle.finance.registries import (
     SEC_FACTS_URL,
@@ -82,6 +84,8 @@ class GenStats:
     doc_no_query: int = 0
     doc_rejected: int = 0
     doc_surplus: int = 0
+    doc_aliased: int = 0
+    doc_lookup_failed: int = 0
     llm_errors: int = 0
     errors: int = 0
 
@@ -313,6 +317,18 @@ async def _filingdoc_rows(
             return "rejected"
         return filing, query
 
+    async def same_event_filings(item: tuple[Filing, str]) -> list[str] | None:
+        filing, query = item
+        window = date_window(filing.filed)
+        if window is None:
+            return []
+        hits = await edgar.full_text_filings(
+            full_text_query(query, filing.company), filing.cik, start=window[0], end=window[1]
+        )
+        if hits is None:
+            return None
+        return sorted(hits - {filing.adsh}) if filing.adsh in hits else []
+
     projected = await bounded_gather(companies, project, concurrency=doc_concurrency)
 
     drop_stat = {
@@ -322,16 +338,22 @@ async def _filingdoc_rows(
         "no_query": "doc_no_query",
         "rejected": "doc_rejected",
     }
-    rows: list[dict] = []
-    syntax_cycle = itertools.cycle(FILINGDOC_SYNTAX_CYCLE)
+    kept: list[tuple[Filing, str]] = []
     for outcome in projected:
         if isinstance(outcome, str):
             setattr(stats, drop_stat[outcome], getattr(stats, drop_stat[outcome]) + 1)
-            continue
-        if len(rows) >= target:
+        elif len(kept) >= target:
             stats.doc_surplus += 1
-            continue
-        filing, query = outcome
+        else:
+            kept.append(outcome)
+    alias_lists = await bounded_gather(kept, same_event_filings, concurrency=doc_concurrency)
+
+    rows: list[dict] = []
+    syntax_cycle = itertools.cycle(FILINGDOC_SYNTAX_CYCLE)
+    for (filing, query), siblings in zip(kept, alias_lists, strict=True):
+        stats.doc_lookup_failed += siblings is None
+        siblings = siblings or []
+        stats.doc_aliased += bool(siblings)
         syntax = next(syntax_cycle)
         entity_keys = {
             "entity": filing.company,
@@ -345,7 +367,7 @@ async def _filingdoc_rows(
                 field=FILINGDOC_FIELD,
                 spec=FILINGDOC_SPEC,
                 value=filing.adsh_nodash,
-                aliases=[filing.adsh],
+                aliases=[filing.adsh, *siblings],
                 bucket="filingdoc",
                 query_text=filingdoc_syntax_query(query, syntax, filed=filing.filed),
                 entity_keys=entity_keys,

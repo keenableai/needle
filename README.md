@@ -77,7 +77,10 @@ a 429 up to 6 times with exponential backoff, holding their concurrency slot
 while they wait. The mean also
 skips queries whose judging failed. The report lists `search_errors`, split
 into `account_errors` and `service_errors`, and `judge_errors`;
-`num_scored` counts the queries in the mean.
+`num_scored` counts the queries in the mean. A result from the benchmark's
+own archive (the HF results dataset, the dashboard, the repo) holds the
+query text, so it keeps its rank but scores as irrelevant: it never matches
+gold, and both judges rate it a miss without a model call.
 
 `claude-search` and `chatgpt-search` go through a model's server-side web
 search tool, since neither vendor exposes the search index directly. The
@@ -144,7 +147,15 @@ a natural-language variant (bucket `finance_nl`); **`filings`** —
 single-quarter 10-Q facts (default net income, operating income,
 diluted EPS; `--fields` can add revenue) from SEC XBRL, stratified by
 market cap; **`filingdoc`** —
-known-item filing retrieval, gold = the accession number. ~50% of
+known-item filing retrieval, gold = the accession number. The LLM sees the
+filing text without its hidden inline-XBRL header, and the bench rejects a
+query that still names an XBRL element (`lly:MounjaroMember`). EDGAR
+full-text search then looks for
+every query term (the quoted span plus each word outside the company name)
+in the company's filings within 45 days of the gold filing. If the gold
+filing matches, the other matches count as gold too (the earnings 8-K and
+the 10-Q for one quarter, the 424B2 and the 8-K for one note offering).
+~50% of
 `filings`/`filingdoc` queries carry operator syntax (`"quoted"`, `site:`,
 `after:`/`before:`), tagged in `query_origin.syntax`.
 
@@ -188,7 +199,11 @@ needle scholar run --queries gold.jsonl --num-results 10 --search-concurrency 2 
 Gold comes from two suites (`--suites`): `arxiv` and `europepmc`, paired
 and balanced over `(domain × age)` cells. Scoring is deterministic: the scorer scans result
 URLs and snippets for arXiv ids, DOIs, and PMIDs; a query is a hit when an
-id matches the gold paper. The report separates per-bucket recall
+id matches the gold paper. An MDPI article URL
+(`mdpi.com/<issn>/<volume>/<issue>/<article>`) carries no DOI, so `generate`
+resolves each `10.3390/` gold DOI through doi.org and stores its landing
+path as an `mdpi` id; a result URL with that path matches. The report
+separates per-bucket recall
 (`by_bucket`) and splits misses into system-specific vs universal. Pages
 with no inline identifier cannot match, so recall is a lower bound, the
 same for every engine.
@@ -212,7 +227,10 @@ searches `--months-per-court` (default 3) random months of the last
 searches/hour; **`code`** —
 eCFR sections; an LLM projects each into a query about the section's
 substance with one verbatim quoted span, and the bench rejects it if it
-leaks the citation (gold: the `title CFR section` citation). `run` scans
+leaks the citation (gold: the `title CFR section` citation, plus each copy
+of the same rule: a section that eCFR search finds with the span, the same
+heading, and similar text around the span, such as 12 CFR 226.46 and
+12 CFR 1026.46). `run` scans
 result URLs and snippets for reporter citations, docket numbers (scored only
 next to a gold party token; `2025-1075`, `25-01075`, and `25-1075P` all read
 as `25-1075`), CourtListener/Justia URLs, CFR citations, and CFR section URLs

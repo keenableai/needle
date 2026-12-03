@@ -2,6 +2,7 @@ from needle.scholar.ids import (
     extract_arxiv,
     extract_doi,
     extract_ids,
+    extract_mdpi,
     extract_pmcid,
     extract_pmid,
 )
@@ -92,6 +93,20 @@ def test_extract_ids_match_dict():
     result = SearchResult(url="https://arxiv.org/abs/2506.12345", title="T", snippet="")
     ids = extract_ids(result, snippet_chars=500)
     assert ids.as_match_dict() == {"arxiv": ["2506.12345"]}
+
+
+def test_extract_mdpi_landing_path():
+    assert extract_mdpi("https://mdpi.com/1648-9144/62/11/2267") == {"1648-9144/62/11/2267"}
+    assert extract_mdpi("https://www.mdpi.com/1718-7729/33/11/679/htm") == {"1718-7729/33/11/679"}
+    assert extract_mdpi("https://www.mdpi.com/2075-163X/16/1/05/pdf") == {"2075-163x/16/1/5"}
+    assert extract_mdpi("https://www.mdpi.com/journal/plants") == set()
+
+
+def test_extract_ids_match_dict_shows_mdpi_path():
+    result = SearchResult(url="https://mdpi.com/2223-7747/15/22/3625", title="T", snippet="")
+    assert extract_ids(result, snippet_chars=500).as_match_dict() == {
+        "mdpi": ["2223-7747/15/22/3625"]
+    }
 
 
 def test_extract_doi_publisher_path_adds_enclosed_doi():

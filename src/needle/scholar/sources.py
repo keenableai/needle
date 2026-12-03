@@ -12,6 +12,7 @@ import httpx
 from defusedxml.common import DefusedXmlException
 
 from needle.scholar.bodies import html_body_text, jats_body_text
+from needle.scholar.ids import extract_mdpi
 from needle.scholar.models import Paper, coarse_domain
 from needle.shared.search.base import USER_AGENT, HttpSearchClient, SourceError
 
@@ -20,6 +21,8 @@ ARXIV_OAI = "https://oaipmh.arxiv.org/oai"
 ARXIV_HTML = "https://arxiv.org/html/{arxiv_id}"
 EUROPEPMC_XML = "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC{pmcid}/fullTextXML"
 EUROPEPMC_SEARCH = "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
+DOI_RESOLVER = "https://doi.org/{doi}"
+MDPI_DOI_PREFIX = "10.3390/"
 
 ARXIV_NS = {"atom": "http://www.w3.org/2005/Atom", "arxiv": "http://arxiv.org/schemas/atom"}
 OAI_NS = {"oai": "http://www.openarchives.org/OAI/2.0/", "ax": "http://arxiv.org/OAI/arXiv/"}
@@ -198,6 +201,19 @@ class ScholarClient(HttpSearchClient):
             raise self._source_error(err)
         assert text is not None
         return text
+
+    async def mdpi_path(self, doi: str) -> str | None:
+        resp, _, err = await self._send("GET", DOI_RESOLVER.format(doi=doi))
+        if resp is None:
+            assert err is not None
+            raise self._source_error(err)
+        if resp.status_code == 404:
+            return None
+        if not resp.is_redirect:
+            raise self._source_error(
+                {"error_type": "http_error", "error_message": str(resp.status_code)}
+            )
+        return next(iter(extract_mdpi(resp.headers["location"])), None)
 
 
 class ArxivClient(ScholarClient):

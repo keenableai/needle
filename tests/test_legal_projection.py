@@ -9,7 +9,9 @@ from needle.legal.projection import (
     code_query_ok,
     code_syntax_query,
     party_tokens,
+    rule_copies,
 )
+from needle.legal.sources import EcfrClient
 
 
 def _case(name: str, court: str = "ca9") -> Case:
@@ -102,3 +104,115 @@ def test_code_syntax_variants():
     assert code_syntax_query(base, "site") == (
         "securities fraud artifice to defraud rule site:law.cornell.edu"
     )
+
+
+def test_rule_copies_need_same_heading_and_similar_text():
+    gold_text = (
+        "strings, rubber bands, and abnormal amounts of dirt or sand. (see rule 22, § 29.2413.)"
+    )
+    hits = [
+        ("7:29.2270", "Foreign matter.", gold_text),
+        ("7:29.2520", "Foreign matter.", gold_text.replace("29.2413", "29.2638")),
+        ("7:29.9999", "Rule 8.", gold_text),
+        ("49:193.2603", "General.", "if the inadvertent operation of a component taken out"),
+        ("14:23.671", "General.", "possibility of confusion and subsequent inadvertent operation."),
+    ]
+    assert rule_copies("7:29.2270", hits) == ["7:29.2520"]
+    assert rule_copies("49:193.2603", hits) == []
+    assert rule_copies("40:1.1", hits) == []
+
+
+async def test_phrase_sections_reads_current_sections(monkeypatch):
+    client = EcfrClient()
+
+    async def fake_get_json(url, **kwargs):
+        assert kwargs["params"]["query"] == '"covered agreement"'
+        return {
+            "results": [
+                {
+                    "hierarchy": {"title": "12", "section": "346.1"},
+                    "headings": {"section": "Purpose and scope of this part."},
+                    "full_text_excerpt": "make the <strong>covered agreement</strong> available",
+                },
+                {
+                    "hierarchy": {"title": "12", "section": "35.1"},
+                    "headings": {"section": "Purpose and scope of this part."},
+                    "full_text_excerpt": "x",
+                    "removed": True,
+                },
+                {
+                    "hierarchy": {"title": "12", "section": "207.1"},
+                    "headings": {"section": "Purpose and scope of this part."},
+                },
+                {"hierarchy": {"title": "12", "section": None}, "headings": {"section": None}},
+            ]
+        }
+
+    monkeypatch.setattr(client, "_get_json", fake_get_json)
+    assert await client.phrase_sections("covered agreement") == [
+        ("12:346.1", "Purpose and scope of this part.", "make the  covered agreement  available")
+    ]
+
+
+async def test_phrase_sections_pages_through_every_result(monkeypatch):
+    client = EcfrClient()
+    pages = []
+
+    async def fake_get_json(url, **kwargs):
+        page = kwargs["params"]["page"]
+        pages.append(page)
+        section = {1: "226.46", 2: "1026.46"}[page]
+        return {
+            "meta": {"total_pages": 2},
+            "results": [
+                {
+                    "hierarchy": {"title": "12", "section": section},
+                    "headings": {"section": "Special disclosure requirements."},
+                    "full_text_excerpt": "postsecondary educational expenses means",
+                }
+            ],
+        }
+
+    monkeypatch.setattr(client, "_get_json", fake_get_json)
+    hits = await client.phrase_sections("postsecondary educational expenses")
+    assert [key for key, _, _ in hits] == ["12:226.46", "12:1026.46"]
+    assert pages == [1, 2]
+
+
+async def test_phrase_sections_skips_superseded_versions(monkeypatch):
+    client = EcfrClient()
+
+    def rec(section, ends_on):
+        return {
+            "hierarchy": {"title": "12", "section": section},
+            "headings": {"section": "Purpose and scope of this part."},
+            "full_text_excerpt": "make the covered agreement available",
+            "ends_on": ends_on,
+        }
+
+    async def fake_get_json(url, **kwargs):
+        return {"results": [rec("346.1", None), rec("35.1", "2020-03-01")]}
+
+    monkeypatch.setattr(client, "_get_json", fake_get_json)
+    hits = await client.phrase_sections("covered agreement")
+    assert [key for key, _, _ in hits] == ["12:346.1"]
+
+
+async def test_phrase_sections_none_at_the_hit_cap(monkeypatch):
+    client = EcfrClient()
+
+    async def fake_get_json(url, **kwargs):
+        return {"meta": {"total_pages": 10, "total_count": 10_000}, "results": []}
+
+    monkeypatch.setattr(client, "_get_json", fake_get_json)
+    assert await client.phrase_sections("effective date") is None
+
+
+async def test_phrase_sections_none_when_the_search_fails(monkeypatch):
+    client = EcfrClient()
+
+    async def fake_get_json(url, **kwargs):
+        return None
+
+    monkeypatch.setattr(client, "_get_json", fake_get_json)
+    assert await client.phrase_sections("covered agreement") is None
