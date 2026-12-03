@@ -207,7 +207,13 @@ class ScholarClient(HttpSearchClient):
         if resp is None:
             assert err is not None
             raise self._source_error(err)
-        return next(iter(extract_mdpi(resp.headers.get("location", ""))), None)
+        if resp.status_code == 404:
+            return None
+        if not resp.is_redirect:
+            raise self._source_error(
+                {"error_type": "http_error", "error_message": str(resp.status_code)}
+            )
+        return next(iter(extract_mdpi(resp.headers["location"])), None)
 
 
 class ArxivClient(ScholarClient):

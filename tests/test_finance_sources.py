@@ -115,13 +115,20 @@ async def test_full_text_filings_pages_through_every_hit(monkeypatch):
 
 async def test_full_text_filings_none_when_the_search_fails(monkeypatch):
     client = EdgarClient()
-    replies = iter([None, {"error": "rate limited"}, {"hits": {"hits": []}}])
+    capped = {
+        "hits": {
+            "total": {"value": 10_000, "relation": "gte"},
+            "hits": [{"_source": {"adsh": "0000000001-26-000001"}}],
+        }
+    }
+    replies = iter([None, {"error": "rate limited"}, capped, {"hits": {"hits": []}}])
 
     async def fake_get(url, params=None, headers=None):
         return next(replies)
 
     monkeypatch.setattr(client, "_get", fake_get)
     window = {"start": "2026-01-01", "end": "2026-02-01"}
+    assert await client.full_text_filings('"x y"', 1, **window) is None
     assert await client.full_text_filings('"x y"', 1, **window) is None
     assert await client.full_text_filings('"x y"', 1, **window) is None
     assert await client.full_text_filings('"x y"', 1, **window) == set()

@@ -179,6 +179,35 @@ async def test_phrase_sections_pages_through_every_result(monkeypatch):
     assert pages == [1, 2]
 
 
+async def test_phrase_sections_skips_superseded_versions(monkeypatch):
+    client = EcfrClient()
+
+    def rec(section, ends_on):
+        return {
+            "hierarchy": {"title": "12", "section": section},
+            "headings": {"section": "Purpose and scope of this part."},
+            "full_text_excerpt": "make the covered agreement available",
+            "ends_on": ends_on,
+        }
+
+    async def fake_get_json(url, **kwargs):
+        return {"results": [rec("346.1", None), rec("35.1", "2020-03-01")]}
+
+    monkeypatch.setattr(client, "_get_json", fake_get_json)
+    hits = await client.phrase_sections("covered agreement")
+    assert [key for key, _, _ in hits] == ["12:346.1"]
+
+
+async def test_phrase_sections_none_at_the_hit_cap(monkeypatch):
+    client = EcfrClient()
+
+    async def fake_get_json(url, **kwargs):
+        return {"meta": {"total_pages": 10, "total_count": 10_000}, "results": []}
+
+    monkeypatch.setattr(client, "_get_json", fake_get_json)
+    assert await client.phrase_sections("effective date") is None
+
+
 async def test_phrase_sections_none_when_the_search_fails(monkeypatch):
     client = EcfrClient()
 

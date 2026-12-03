@@ -17,6 +17,7 @@ ECFR_STRUCTURE = "https://www.ecfr.gov/api/versioner/v1/structure/{issue_date}/t
 ECFR_SECTION = "https://www.ecfr.gov/api/versioner/v1/full/{issue_date}/title-{title}.xml"
 ECFR_SEARCH = "https://www.ecfr.gov/api/search/v1/results"
 ECFR_SEARCH_PAGE = 1000
+ECFR_SEARCH_MAX_HITS = 10_000
 
 SECTION_ID_RE = re.compile(r"^\d+\.[\w.\-]+$")
 TAG_RE = re.compile(r"<[^>]+>")
@@ -192,18 +193,19 @@ class EcfrClient(HttpSearchClient):
                 params={"query": f'"{phrase}"', "per_page": ECFR_SEARCH_PAGE, "page": page},
             )
             records = (payload or {}).get("results")
-            if records is None:
+            meta = (payload or {}).get("meta") or {}
+            if records is None or (meta.get("total_count") or 0) >= ECFR_SEARCH_MAX_HITS:
                 return None
             for rec in records:
                 hierarchy = rec.get("hierarchy") or {}
                 heading = (rec.get("headings") or {}).get("section")
                 excerpt = TAG_RE.sub(" ", rec.get("full_text_excerpt") or "")
-                if rec.get("removed") or not hierarchy.get("section") or not heading:
+                if rec.get("removed") or rec.get("ends_on") or not hierarchy.get("section"):
                     continue
-                if excerpt.strip():
+                if heading and excerpt.strip():
                     key = f"{int(hierarchy['title'])}:{hierarchy['section']}"
                     out.append((key, heading, excerpt))
-            if page >= ((payload.get("meta") or {}).get("total_pages") or 1):
+            if page >= (meta.get("total_pages") or 1):
                 return out
             page += 1
 

@@ -190,8 +190,13 @@ async def test_mdpi_path_reads_the_doi_redirect():
     location = {"location": "https://www.mdpi.com/1422-0067/25/1/1"}
     client._send = _sending(response=httpx.Response(302, headers=location))
     assert await client.mdpi_path("10.3390/ijms25010001") == "1422-0067/25/1/1"
+    client._send = _sending(response=httpx.Response(302, headers={"location": "https://x.org/a"}))
+    assert await client.mdpi_path("10.3390/ijms25010001") is None
     client._send = _sending(response=httpx.Response(404))
     assert await client.mdpi_path("10.3390/ijms25010001") is None
+    client._send = _sending(response=httpx.Response(403))
+    with pytest.raises(SourceError, match="arxiv: http_error: 403"):
+        await client.mdpi_path("10.3390/ijms25010001")
     client._send = _sending(err={"error_type": "http_error", "error_message": "503: down"})
     with pytest.raises(SourceError, match="arxiv: http_error: 503"):
         await client.mdpi_path("10.3390/ijms25010001")
