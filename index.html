@@ -452,6 +452,7 @@
     color: var(--text-secondary); font-size: 12px;
   }
   .overlap-pair b { color: var(--text-primary); font-weight: 500; }
+  .overlap-pair-entry { display: inline-block; }
   .bar-table td, .bar-table th { white-space: nowrap; padding: 6px 8px; }
   .bar-table .bar-track {
     display: inline-block; width: 100px; height: 8px; border-radius: 0;
@@ -914,13 +915,13 @@
       <tr><td><span class="vert" data-vert="finance"></span></td><td>filings</td>
         <td>single-quarter 10-Q facts (net income, operating income, diluted EPS) from SEC XBRL, companies stratified by market cap; half the queries are quoted phrases</td></tr>
       <tr><td><span class="vert" data-vert="finance"></span></td><td>filingdoc</td>
-        <td>known-item SEC-filing retrieval; the gold answer is the filing's accession number; half the queries carry operator syntax (site:, "quoted", after:/before:)</td></tr>
+        <td>known-item SEC-filing retrieval; the gold answer is the filing's accession number, plus the company's filings from within 45 days that hold every query term (the earnings 8-K and 10-Q for one quarter); the query writer never sees the hidden XBRL header; half the queries carry operator syntax (site:, "quoted", after:/before:)</td></tr>
       <tr><td><span class="vert" data-vert="agentic_rare"></span></td><td>rare-entity</td>
         <td>sampled from the merged DeepResearchGym + OpenResearcher + LRAT-Train query stream, keeping queries where BERT WordPiece splits a word into 5+ subwords or maps it to [UNK]; fastText language ID gates for English, an n-gram cap drops near-copies, and each run samples stratified by query length</td></tr>
       <tr><td><span class="vert" data-vert="legal"></span></td><td>caselaw</td>
         <td>recent published opinions from the CourtListener API across 14 federal courts, one caption-style query per case; gold is the reporter citation, docket number with party tokens, and cluster id</td></tr>
       <tr><td><span class="vert" data-vert="legal"></span></td><td>code</td>
-        <td>eCFR sections; an LLM projects each section into a query about its regulatory substance with one verbatim quoted span, rejected if it leaks the citation; gold is the "title CFR section" citation</td></tr>
+        <td>eCFR sections; an LLM projects each section into a query about its regulatory substance with one verbatim quoted span, rejected if it leaks the citation; gold is the "title CFR section" citation, plus each copy of the same rule that another agency or part holds under the same heading (12 CFR 226.46 and 1026.46)</td></tr>
     </table>
   </div>
 
@@ -930,7 +931,7 @@
     <div class="prose">
       <p>We send each engine in a run the same query text. We pin the per-engine request shapes in git (Appendix F). Each engine has one request in flight at a time, two on <span class="vert" data-vert="scholar"></span>, so the latency percentiles are comparable across engines. On <span class="vert" data-vert="news"></span>, <span class="vert" data-vert="agentic_rare"></span> and <span class="vert" data-vert="scholar"></span> the runner queries all engines in parallel; on <span class="vert" data-vert="finance"></span> and <span class="vert" data-vert="legal"></span> it queries them one after another. We do not time each engine's connection warm-up, the requests that open its first connections in a run: they pay one-time connection setup and, in a parallel run, every engine starting at once. The latency figures therefore show performance on repeated requests. A later request that has to reconnect is timed, and reports count it in <code>latency.reconnects</code>. Engines see the live web minutes apart in a run, not at the same instant.</p>
       <p>We judge an engine on its own ranking, titles, and snippets. We do not fetch pages and we do not re-rank. We cap the evidence at the same snippet length for each engine, so engines that return more content get no extra signal to the judge or the answer matchers. We judge each distinct combination of URL, title, snippet, and date once per query. We use that rating again where the identical result occurs for other engines (Appendix E gives the full judging setup).</p>
-      <p>A failed search scores zero when the engine's side caused it (timeout, server error, content filter, a rejected query); an agent gets nothing back either. We remove a failed search from the mean only when our own account or plan caused it (HTTP 401, 402, 403 or 429, a plan limit, or a message about our credits, quota, billing or API key). We pace each engine to its rate limit and retry a 429 with exponential backoff. We also remove failed judgements. Reports list <code>search_errors</code>, split into <code>account_errors</code> and <code>service_errors</code>, and <code>judge_errors</code>.</p>
+      <p>A failed search scores zero when the engine's side caused it (timeout, server error, content filter, a rejected query); an agent gets nothing back either. We remove a failed search from the mean only when our own account or plan caused it (HTTP 401, 402, 403 or 429, a plan limit, or a message about our credits, quota, billing or API key). We pace each engine to its rate limit and retry a 429 with exponential backoff. We also remove failed judgements. Reports list <code>search_errors</code>, split into <code>account_errors</code> and <code>service_errors</code>, and <code>judge_errors</code>. A result from this benchmark's own archive (the results dataset, this page, the repo) holds the query text, so it keeps its rank but scores as irrelevant: it never matches gold and its judge rating is 0.</p>
       <p>We make fresh <span class="vert" data-vert="news"></span> queries each hour and new known-answer queries each day from public sources (Appendix B), so there is no fixed benchmark set to overfit. We archive the exact queries with each run (Appendix G).</p>
       <p>Each vertical also reports <em>ultimate</em>, a synthetic engine. It pools all engines' results per query and ranks them oracle-style: best judge rating first on the judged verticals, and the gold item first on the known-answer verticals. Its score shows what one engine could get if it always returned the best results that the full field found. This separates "the engine ranked poorly" from "no engine found better results". We do not include <em>ultimate</em> in the overlap and uniqueness statistics.</p>
     </div>
@@ -2390,7 +2391,9 @@ function renderHistoryTable(rows) {
 const RATING_BG = ["#EAF2FF", "#C7E0FF", "#74A6FF", "#005CFF", "#0D2C6A"];
 const RATING_INK = ["#2A2A2A", "#2A2A2A", "#2A2A2A", "#ffffff", "#ffffff"];
 
-let ENGINE_FAMILY = new Map();
+let ENGINE_FAMILY = null;
+const engineFamily = (engine) => ENGINE_FAMILY?.get(engine) ?? engine;
+const pairKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 const OVERLAP_BG = ["#62BB78", "#C3EAC9", "#F7EFB5", "#FCA68E", "#D34517"];
 const OVERLAP_INK = ["#2A2A2A", "#2A2A2A", "#2A2A2A", "#2A2A2A", "#ffffff"];
 const LOWSHARED_STEPS = [0.05, 0.12, 0.25, 0.5];
@@ -2434,7 +2437,9 @@ function overlapMatrix(holder, engines, cellFor, pairNote = "of queries share su
         td.style.background = OVERLAP_BG[cell.step];
         td.style.color = OVERLAP_INK[cell.step];
         td.title = cell.title;
-        if (j > i) scored.push({ a, b, text: cell.text, step: cell.step });
+        if (ENGINE_FAMILY && j > i && engineFamily(a) !== engineFamily(b)) {
+          scored.push({ a, b, text: cell.text, value: cell.value });
+        }
       }
       td.addEventListener("pointerenter", () => highlightOverlap(i, j, cell));
       td.addEventListener("pointerleave", () => highlightOverlap(-1, -1, null));
@@ -2449,20 +2454,30 @@ function overlapMatrix(holder, engines, cellFor, pairNote = "of queries share su
     cells.push(rowCells);
   }
   const pairEl = holder.parentElement?.querySelector(".overlap-pair");
+  const top = [];
+  const seenFamilies = new Set();
+  for (const pair of scored.sort((x, y) => y.value - x.value)) {
+    const key = pairKey(engineFamily(pair.a), engineFamily(pair.b));
+    if (seenFamilies.has(key)) continue;
+    seenFamilies.add(key);
+    top.push(pair);
+    if (top.length === 5) break;
+  }
   const showDefaultPair = () => {
     if (!pairEl) return;
     pairEl.replaceChildren();
-    const top = scored.sort((x, y) => parseFloat(y.text) - parseFloat(x.text)).slice(0, 3);
     if (!top.length) return;
-    pairEl.append(document.createTextNode("highest: "));
+    pairEl.append(document.createTextNode("highest across providers · "));
     top.forEach((p, i) => {
-      if (i) pairEl.append(document.createTextNode(", "));
-      pairEl.append(
+      if (i) pairEl.append(document.createTextNode(" "));
+      const entry = el("span", { class: "overlap-pair-entry" });
+      entry.append(
         el("b", {}, displayName(p.a)),
         document.createTextNode(" × "),
         el("b", {}, displayName(p.b)),
-        document.createTextNode(` ${p.text}`),
+        document.createTextNode(` ${p.text}${i === top.length - 1 ? "" : ","}`),
       );
+      pairEl.append(entry);
     });
   };
   const highlightOverlap = (ri, cj, cell) => {
@@ -2496,17 +2511,18 @@ function renderOverlap(rows, uniqAgg) {
   lowHolder.replaceChildren();
   shareHolder.replaceChildren();
   graphHolder.replaceChildren();
-  const pairKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
   const pairs = new Map(rows.map((r) => [pairKey(r.a, r.b), {
     low2: r.num_suspect, lowUrls: r.low_shared_urls, nLow: r.num_queries, shared: r.shared_urls, union: r.union_urls,
   }]));
   const seen = new Set(rows.flatMap((r) => [r.a, r.b]));
   const engines = ENGINES.filter((e) => seen.has(e));
   const rank = new Map(engines.map((e, i) => [e, i]));
-  const famRank = (e) => rank.get(ENGINE_FAMILY.get(e) ?? e) ?? rank.get(e);
+  const famRank = (e) => rank.get(engineFamily(e)) ?? rank.get(e);
   engines.sort((a, b) => famRank(a) - famRank(b));
   const emptyMsg = "No overlap data yet.";
   if (engines.length < 2) {
+    document.getElementById("lowshared-pair").replaceChildren();
+    document.getElementById("urlshare-pair").replaceChildren();
     lowHolder.appendChild(el("div", { class: "empty" }, emptyMsg));
     shareHolder.appendChild(el("div", { class: "empty" }, emptyMsg));
     graphHolder.appendChild(el("div", { class: "empty" }, emptyMsg));
@@ -2519,6 +2535,7 @@ function renderOverlap(rows, uniqAgg) {
     if (!agg || !agg.nLow) return null;
     const v = agg.low2 / agg.nLow;
     return {
+      value: v,
       text: `${Math.round(v * 100)}%`,
       step: overlapStep(v),
       title: `${displayName(a)} ∩ ${displayName(b)}: ${agg.low2} of ${agg.nLow} queries share a low-relevance URL or 3+ URLs (${agg.lowUrls} junk URLs total)`,
@@ -2531,6 +2548,7 @@ function renderOverlap(rows, uniqAgg) {
     if (!agg || !agg.union) return null;
     const v = agg.shared / agg.union;
     return {
+      value: v,
       text: `${Math.round(v * 100)}%`,
       step: overlapStep(v),
       title: `${displayName(a)} ∩ ${displayName(b)}: ${agg.shared} shared of ${agg.union} pooled URLs`,
@@ -3407,11 +3425,11 @@ async function main() {
   const [histRows, indep, families, ci] = await Promise.all([
     fetchRows("data/history.jsonl"),
     fetchJson("data/independence.json").catch(() => ({})),
-    fetchJson("data/families.json").catch(() => ({})),
+    fetchJson("data/families.json").catch(() => null),
     fetchJson("data/ci.json").catch(() => null),
   ]);
   ciData = ci;
-  ENGINE_FAMILY = new Map(Object.entries(families));
+  ENGINE_FAMILY = families == null ? null : new Map(Object.entries(families));
   for (const r of histRows) r.bench = LEGACY_BENCH[r.bench] || r.bench;
   history = establishedRows(histRows.filter((r) => BENCHES.includes(r.bench) && !HIDDEN_ENGINES.has(r.engine)));
   const established = new Set(history.map((r) => r.engine));
