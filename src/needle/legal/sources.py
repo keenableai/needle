@@ -184,22 +184,28 @@ class EcfrClient(HttpSearchClient):
         )
 
     async def phrase_sections(self, phrase: str) -> list[tuple[str, str, str]] | None:
-        payload = await self._get_json(
-            ECFR_SEARCH, params={"query": f'"{phrase}"', "per_page": ECFR_SEARCH_PAGE}
-        )
-        records = (payload or {}).get("results")
-        if records is None:
-            return None
         out = []
-        for rec in records:
-            hierarchy = rec.get("hierarchy") or {}
-            heading = (rec.get("headings") or {}).get("section")
-            excerpt = TAG_RE.sub(" ", rec.get("full_text_excerpt") or "")
-            if rec.get("removed") or not hierarchy.get("section") or not heading:
-                continue
-            if excerpt.strip():
-                out.append((f"{int(hierarchy['title'])}:{hierarchy['section']}", heading, excerpt))
-        return out
+        page = 1
+        while True:
+            payload = await self._get_json(
+                ECFR_SEARCH,
+                params={"query": f'"{phrase}"', "per_page": ECFR_SEARCH_PAGE, "page": page},
+            )
+            records = (payload or {}).get("results")
+            if records is None:
+                return None
+            for rec in records:
+                hierarchy = rec.get("hierarchy") or {}
+                heading = (rec.get("headings") or {}).get("section")
+                excerpt = TAG_RE.sub(" ", rec.get("full_text_excerpt") or "")
+                if rec.get("removed") or not hierarchy.get("section") or not heading:
+                    continue
+                if excerpt.strip():
+                    key = f"{int(hierarchy['title'])}:{hierarchy['section']}"
+                    out.append((key, heading, excerpt))
+            if page >= ((payload.get("meta") or {}).get("total_pages") or 1):
+                return out
+            page += 1
 
 
 def month_windows(*, now: datetime, months_back: int) -> list[tuple[date, date]]:

@@ -154,6 +154,31 @@ async def test_phrase_sections_reads_current_sections(monkeypatch):
     ]
 
 
+async def test_phrase_sections_pages_through_every_result(monkeypatch):
+    client = EcfrClient()
+    pages = []
+
+    async def fake_get_json(url, **kwargs):
+        page = kwargs["params"]["page"]
+        pages.append(page)
+        section = {1: "226.46", 2: "1026.46"}[page]
+        return {
+            "meta": {"total_pages": 2},
+            "results": [
+                {
+                    "hierarchy": {"title": "12", "section": section},
+                    "headings": {"section": "Special disclosure requirements."},
+                    "full_text_excerpt": "postsecondary educational expenses means",
+                }
+            ],
+        }
+
+    monkeypatch.setattr(client, "_get_json", fake_get_json)
+    hits = await client.phrase_sections("postsecondary educational expenses")
+    assert [key for key, _, _ in hits] == ["12:226.46", "12:1026.46"]
+    assert pages == [1, 2]
+
+
 async def test_phrase_sections_none_when_the_search_fails(monkeypatch):
     client = EcfrClient()
 

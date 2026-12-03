@@ -187,7 +187,7 @@ async def test_archive_result_gets_no_credit_and_no_judge_call():
         (False, True),
     ]
     assert pq["hit_rank"] == 2 and pq["judge_errors"] == 0
-    assert len(llm.prompts) == 1 and "b.com" in llm.prompts[0]
+    assert len(llm.prompts) == 1 and "longtime leader" in llm.prompts[0]
 
 
 async def test_judge_no_keeps_miss():

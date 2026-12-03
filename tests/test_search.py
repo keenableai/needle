@@ -1655,6 +1655,7 @@ def test_is_archive_url_needs_our_host_and_path_root():
         "https://keenableai.github.io/needle/results/",
         "https://raw.githubusercontent.com/keenableai/needle/gh-pages/data/legal.jsonl",
         "https://www.github.com/KeenableAI/needle/blob/main/README.md",
+        "github.com/keenableai/needle/blob/main/README.md",
     ]:
         assert search_base.is_archive_url(url), url
     for url in [
@@ -1662,6 +1663,8 @@ def test_is_archive_url_needs_our_host_and_path_root():
         "https://github.com/keenableai/needle-tools",
         "https://huggingface.co/datasets/keenable-ai/needle-results-old",
         "https://example.org/needle-results",
+        "example.org/github.com/keenableai/needle",
+        "https://[broken/path",
     ]:
         assert not search_base.is_archive_url(url), url
 
@@ -1670,6 +1673,7 @@ async def test_search_all_flags_benchmark_archive_results():
     urls = [
         "https://huggingface.co/datasets/keenable-ai/needle-results/commit/639bb2f",
         "https://example.org/needle-results",
+        "https://[broken/path",
     ]
 
     class ArchiveClient:
@@ -1682,6 +1686,7 @@ async def test_search_all_flags_benchmark_archive_results():
     assert [(r.url, r.snippet, r.archive) for r in run.results] == [
         (urls[0], "the query text", True),
         (urls[1], "the query text", False),
+        (urls[2], "the query text", False),
     ]
 
 

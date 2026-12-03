@@ -1,8 +1,8 @@
 from datetime import UTC, datetime
 
 from needle.finance.generate import run_generate
-from needle.finance.models import display_name
-from needle.finance.projection import full_text_query
+from needle.finance.models import Filing, display_name
+from needle.finance.projection import filingdoc_query_ok, full_text_query
 
 HOUR = datetime(2026, 7, 2, 14, tzinfo=UTC)
 
@@ -389,6 +389,31 @@ async def test_filingdoc_rows_exact_id_gold():
     assert r["gold"]["field_type"] == "exact_id"
     assert r["gold"]["value"] == "000000497725000067"
     assert r["gold"]["aliases"] == ["0000004977-25-000067"]
+
+
+def test_filingdoc_query_ok_rejects_xbrl_names_anywhere_in_the_query():
+    filing = Filing(
+        cik=59478,
+        company="LILLY ELI & CO",
+        ticker="LLY",
+        form="10-Q",
+        adsh="0000059478-25-000204",
+        filed="2025-08-07",
+        primary_doc="x.htm",
+    )
+    text = "net product revenue grew for nonMember plans on the XAxis chart"
+    for query in (
+        'Eli Lilly lly:MounjaroMember "net product revenue"',
+        'Eli Lilly us-gaap:Revenues "net product revenue"',
+        'Eli Lilly SeniorNotesMember "net product revenue"',
+    ):
+        assert not filingdoc_query_ok(query, filing=filing, text=text), query
+    for query in (
+        'Eli Lilly "net product revenue" nonMember',
+        'Eli Lilly "net product revenue" XAxis',
+        'Eli Lilly "net product revenue" site:sec.gov',
+    ):
+        assert filingdoc_query_ok(query, filing=filing, text=text), query
 
 
 def test_full_text_query_keeps_span_and_terms_outside_the_company_name():

@@ -116,11 +116,18 @@ class EdgarClient(RegistryClient):
             "startdt": start,
             "enddt": end,
         }
-        hits = ((await self._get(SEC_FULL_TEXT_URL, params=params)) or {}).get("hits")
-        if hits is None:
-            return None
-        sources = [hit.get("_source") or {} for hit in hits.get("hits") or []]
-        return {s["adsh"] for s in sources if s.get("adsh")}
+        found: set[str] = set()
+        offset = 0
+        while True:
+            payload = await self._get(SEC_FULL_TEXT_URL, params={**params, "from": offset})
+            hits = (payload or {}).get("hits")
+            if hits is None:
+                return None
+            page = [hit.get("_source") or {} for hit in hits.get("hits") or []]
+            found |= {s["adsh"] for s in page if s.get("adsh")}
+            offset += len(page)
+            if not page or offset >= (hits.get("total") or {}).get("value", 0):
+                return found
 
     async def document_text(self, filing: Filing) -> str | None:
         if not filing.primary_doc:

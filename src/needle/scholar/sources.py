@@ -3,7 +3,6 @@ import random
 import re
 import ssl
 import time
-from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from xml.etree.ElementTree import Element, ParseError
@@ -203,6 +202,13 @@ class ScholarClient(HttpSearchClient):
         assert text is not None
         return text
 
+    async def mdpi_path(self, doi: str) -> str | None:
+        resp, _, err = await self._send("GET", DOI_RESOLVER.format(doi=doi))
+        if resp is None:
+            assert err is not None
+            raise self._source_error(err)
+        return next(iter(extract_mdpi(resp.headers.get("location", ""))), None)
+
 
 class ArxivClient(ScholarClient):
     suite = "arxiv"
@@ -292,14 +298,7 @@ class EuropePmcClient(ScholarClient):
                 papers.append(paper)
         if len(papers) > n:
             papers = random.Random(seed).sample(papers, n)
-        return list(await asyncio.gather(*[self._with_mdpi(p) for p in papers]))
-
-    async def _with_mdpi(self, paper: Paper) -> Paper:
-        if not (paper.doi or "").startswith(MDPI_DOI_PREFIX):
-            return paper
-        resp, _, _ = await self._send("GET", DOI_RESOLVER.format(doi=paper.doi))
-        landing = resp.headers.get("location", "") if resp is not None else ""
-        return replace(paper, mdpi=next(iter(extract_mdpi(landing)), None))
+        return papers
 
     async def body(self, pmcid: str) -> str | None:
         xml = await self._get_text(EUROPEPMC_XML.format(pmcid=pmcid))

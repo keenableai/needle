@@ -185,33 +185,16 @@ async def test_europepmc_recent_raises_on_http_error():
         await client.recent(from_date="2026-06-01", to_date="2026-06-02", n=5, seed=0)
 
 
-async def test_europepmc_recent_resolves_mdpi_landing_path():
-    client = EuropePmcClient()
-    records = [
-        _epmc(doi="10.3390/ijms25010001", pmcid="PMC1"),
-        _epmc(doi="10.3390/plants15223625", pmcid="PMC2"),
-        _epmc(doi="10.1234/abc", pmcid="PMC3"),
-    ]
-    landing = {
-        "https://doi.org/10.3390/ijms25010001": "https://www.mdpi.com/1422-0067/25/1/1",
-    }
-    resolved = []
-
-    async def fake_send(method, url, **kwargs):
-        if "europepmc" in url:
-            return httpx.Response(200, json={"resultList": {"result": records}}), 0.0, None
-        resolved.append(url)
-        if url in landing:
-            return httpx.Response(302, headers={"location": landing[url]}), 0.0, None
-        return None, None, {"error_type": "transport", "error_message": "down"}
-
-    client._send = fake_send
-    papers = await client.recent(from_date="2026-06-01", to_date="2026-06-02", n=5, seed=0)
-    by_doi = {p.doi: p for p in papers}
-    assert by_doi["10.3390/ijms25010001"].ids["mdpi"] == "1422-0067/25/1/1"
-    assert "mdpi" not in by_doi["10.3390/plants15223625"].ids
-    assert "mdpi" not in by_doi["10.1234/abc"].ids
-    assert len(resolved) == 2
+async def test_mdpi_path_reads_the_doi_redirect():
+    client = ArxivClient(delay_s=0)
+    location = {"location": "https://www.mdpi.com/1422-0067/25/1/1"}
+    client._send = _sending(response=httpx.Response(302, headers=location))
+    assert await client.mdpi_path("10.3390/ijms25010001") == "1422-0067/25/1/1"
+    client._send = _sending(response=httpx.Response(404))
+    assert await client.mdpi_path("10.3390/ijms25010001") is None
+    client._send = _sending(err={"error_type": "http_error", "error_message": "503: down"})
+    with pytest.raises(SourceError, match="arxiv: http_error: 503"):
+        await client.mdpi_path("10.3390/ijms25010001")
 
 
 OAI = """<?xml version="1.0" encoding="UTF-8"?>

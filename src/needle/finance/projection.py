@@ -19,6 +19,9 @@ FILINGDOC_SITE = "sec.gov"
 DATE_WINDOW_DAYS = 45
 
 ADSH_RE = re.compile(r"\d{10}-?\d{2}-?\d{6}")
+XBRL_NAME_RE = re.compile(
+    r"\b[a-z][a-z0-9-]*:[A-Z]\w*|\b[A-Z][a-z0-9]+[A-Z][\w.]*(?:Member|Axis)\b"
+)
 WORD_RE = re.compile(r"[a-z0-9]+")
 
 
@@ -54,7 +57,7 @@ def clean_filingdoc_query(text: str | None) -> str | None:
 def filingdoc_query_ok(query: str, *, filing: Filing, text: str) -> bool:
     if len(query.split()) < MIN_QUERY_WORDS:
         return False
-    if ADSH_RE.search(query):
+    if ADSH_RE.search(query) or XBRL_NAME_RE.search(query):
         return False
     span = quoted_span(query)
     if span is None or not 2 <= len(span.split()) <= 8:

@@ -16,7 +16,7 @@ from needle.scholar.projection import (
     query_ok,
     title_is_specific,
 )
-from needle.scholar.sources import ArxivClient, EuropePmcClient
+from needle.scholar.sources import MDPI_DOI_PREFIX, ArxivClient, EuropePmcClient
 from needle.shared.concurrency import bounded_gather
 from needle.shared.llm import GENERATION_MAX_TOKENS, REASONING_EFFORT, LLMClient
 from needle.shared.retry import MAX_ERROR_CHARS
@@ -54,6 +54,7 @@ class GenStats:
     drop_samples: dict[str, str] = field(default_factory=dict)
     generic_title: int = 0
     short_cells: int = 0
+    mdpi_lookup_failed: int = 0
     source_requests: Counter[str] = field(default_factory=Counter)
     source_errors: Counter[str] = field(default_factory=Counter)
     source_error_samples: dict[str, str] = field(default_factory=dict)
@@ -271,23 +272,40 @@ async def run_generate(
         elif queries is not None:
             by_cell[cand.cell].append((cand, queries))
 
+    async def with_mdpi(paper: Paper) -> Paper:
+        client = europepmc if paper.suite == "europepmc" else arxiv
+        doi = paper.doi or ""
+        if client is None or not doi.startswith(MDPI_DOI_PREFIX):
+            return paper
+        try:
+            return replace(paper, mdpi=await client.mdpi_path(doi))
+        except SourceError:
+            stats.mdpi_lookup_failed += 1
+            return paper
+
+    selected: list[tuple[Candidate, dict[str, str]]] = []
+    for cell in cells:
+        picked = by_cell[cell][:per_cell]
+        if len(picked) < per_cell:
+            stats.short_cells += 1
+        selected.extend(picked)
+    papers = await bounded_gather(
+        [cand.paper for cand, _ in selected], with_mdpi, concurrency=body_concurrency
+    )
+
     rows: list[dict[str, Any]] = []
     seen_ids: set[str] = set()
-    for cell in cells:
-        selected = by_cell[cell][:per_cell]
-        if len(selected) < per_cell:
-            stats.short_cells += 1
-        for cand, queries in selected:
-            texts = {"title": cand.title_query, **queries}
-            for bucket in buckets:
-                row = build_gold_row(
-                    cand.paper, query_text=texts[bucket], bucket=bucket, hour_ts=hour_ts, now=now
-                )
-                if row["query_id"] in seen_ids:
-                    continue
-                seen_ids.add(row["query_id"])
-                rows.append(row)
-                stats.rows[bucket] = stats.rows.get(bucket, 0) + 1
-            stats.papers += 1
+    for (cand, queries), paper in zip(selected, papers, strict=True):
+        texts = {"title": cand.title_query, **queries}
+        for bucket in buckets:
+            row = build_gold_row(
+                paper, query_text=texts[bucket], bucket=bucket, hour_ts=hour_ts, now=now
+            )
+            if row["query_id"] in seen_ids:
+                continue
+            seen_ids.add(row["query_id"])
+            rows.append(row)
+            stats.rows[bucket] = stats.rows.get(bucket, 0) + 1
+        stats.papers += 1
 
     return rows, stats

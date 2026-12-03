@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -77,6 +78,11 @@ class FakeArxiv:
     async def body(self, arxiv_id):
         self.body_calls += 1
         return self._bodies.get(arxiv_id)
+
+    async def mdpi_path(self, doi):
+        if doi.endswith("down"):
+            raise SourceError("arxiv: http_error: 503: down")
+        return f"1422-0067/{doi[-1]}/1/1"
 
 
 class FakeEuropePmc:
@@ -265,6 +271,21 @@ async def test_paper_without_matchable_ids_dropped():
     rows, stats = await _run(arxiv, llm, per_cell=5)
     assert stats.papers == 1
     assert all(r["gold"]["ids"] for r in rows)
+
+
+async def test_selected_papers_with_mdpi_dois_get_landing_ids_and_failures_count():
+    published = datetime(2026, 7, 1, tzinfo=UTC)
+    papers = [
+        replace(_paper(0, "computer science", published), doi="10.3390/ijms25010007"),
+        replace(_paper(1, "computer science", published), doi="10.3390/down"),
+        replace(_paper(2, "computer science", published), doi="10.1234/other"),
+    ]
+    arxiv = FakeArxiv({"computer science": papers}, {})
+    rows, stats = await _run(arxiv, None, per_cell=3, buckets=("title",))
+    ids = {r["gold"]["paper_key"]: r["gold"]["ids"] for r in rows}
+    assert ids[papers[0].arxiv_id]["mdpi"] == "1422-0067/7/1/1"
+    assert "mdpi" not in ids[papers[1].arxiv_id] and "mdpi" not in ids[papers[2].arxiv_id]
+    assert stats.mdpi_lookup_failed == 1
 
 
 async def test_window_selection_varies_with_seed():

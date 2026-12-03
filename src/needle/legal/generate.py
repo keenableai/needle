@@ -124,13 +124,11 @@ async def _code_rows(
 
     section_lists = await bounded_gather(list(titles), title_sections, concurrency=2)
 
-    async def project(
-        entry: tuple[int, str, str, str],
-    ) -> tuple[int, CodeSection | None, str | None, str | tuple[str, str] | None]:
+    async def project(entry: tuple[int, str, str, str]) -> tuple[CodeSection, str] | str:
         title_num, part, identifier, label = entry
         section = await ecfr.section(title_num, part, identifier, label)
         if section is None:
-            return title_num, None, None, "fetch"
+            return "fetch"
         try:
             text, err = await llm.complete(
                 build_code_prompt(section),
@@ -138,16 +136,18 @@ async def _code_rows(
                 reasoning_effort=REASONING_EFFORT,
             )
         except Exception as exc:
-            return title_num, None, None, ("llm_error", str(exc)[:200])
+            stats.llm_error_sample = stats.llm_error_sample or str(exc)[:200]
+            return "llm_error"
         if err is not None:
             sample = f"{err.get('error_type')}: {err.get('error_message')}"[:200]
-            return title_num, None, None, ("llm_error", sample)
+            stats.llm_error_sample = stats.llm_error_sample or sample
+            return "llm_error"
         query = clean_code_query(text)
         if query is None:
-            return title_num, None, None, "no_query"
+            return "no_query"
         if not code_query_ok(query, section=section):
-            return title_num, None, None, "rejected"
-        return title_num, section, query, None
+            return "rejected"
+        return section, query
 
     async def copies_of(item: tuple[CodeSection, str]) -> list[str] | None:
         section, query = item
@@ -167,14 +167,11 @@ async def _code_rows(
         "rejected": "code_rejected",
     }
     by_title: dict[int, list[tuple[CodeSection, str]]] = {t: [] for t in titles}
-    for title_num, section, query, drop in projected:
-        if drop is not None:
-            key, sample = drop if isinstance(drop, tuple) else (drop, None)
-            setattr(stats, drop_stat[key], getattr(stats, drop_stat[key]) + 1)
-            if sample and not stats.llm_error_sample:
-                stats.llm_error_sample = sample
-        elif section is not None and query is not None:
-            by_title[title_num].append((section, query))
+    for outcome in projected:
+        if isinstance(outcome, str):
+            setattr(stats, drop_stat[outcome], getattr(stats, drop_stat[outcome]) + 1)
+        else:
+            by_title[outcome[0].title_num].append(outcome)
 
     selected: list[tuple[CodeSection, str]] = []
     for title_num in titles:

@@ -148,8 +148,9 @@ single-quarter 10-Q facts (default net income, operating income,
 diluted EPS; `--fields` can add revenue) from SEC XBRL, stratified by
 market cap; **`filingdoc`** —
 known-item filing retrieval, gold = the accession number. The LLM sees the
-filing text without its hidden inline-XBRL header, so queries carry no XBRL
-element names (`lly:MounjaroMember`). EDGAR full-text search then looks for
+filing text without its hidden inline-XBRL header, and the bench rejects a
+query that still names an XBRL element (`lly:MounjaroMember`). EDGAR
+full-text search then looks for
 every query term (the quoted span plus each word outside the company name)
 in the company's filings within 45 days of the gold filing. If the gold
 filing matches, the other matches count as gold too (the earnings 8-K and

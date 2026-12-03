@@ -88,7 +88,29 @@ async def test_full_text_filings_reads_accessions_in_the_date_window(monkeypatch
         "dateRange": "custom",
         "startdt": "2026-03-16",
         "enddt": "2026-06-14",
+        "from": 0,
     }
+
+
+async def test_full_text_filings_pages_through_every_hit(monkeypatch):
+    client = EdgarClient()
+    offsets = []
+
+    async def fake_get(url, params=None, headers=None):
+        offsets.append(params["from"])
+        first = params["from"] == 0
+        adsh = "0000000001-26-000001" if first else "0000000001-26-000009"
+        return {
+            "hits": {
+                "total": {"value": 3},
+                "hits": [{"_source": {"adsh": adsh}}] * (2 if first else 1),
+            }
+        }
+
+    monkeypatch.setattr(client, "_get", fake_get)
+    hits = await client.full_text_filings('"x y"', 1, start="2026-01-01", end="2026-02-01")
+    assert hits == {"0000000001-26-000001", "0000000001-26-000009"}
+    assert offsets == [0, 2]
 
 
 async def test_full_text_filings_none_when_the_search_fails(monkeypatch):

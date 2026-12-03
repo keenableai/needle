@@ -88,8 +88,11 @@ def capped_snippet(result: SearchResult, snippet_chars: int) -> str:
 
 
 def is_archive_url(url: str) -> bool:
-    parts = urlsplit(url)
-    host = (parts.hostname or "").removeprefix("www.")
+    try:
+        parts = urlsplit(url if "//" in url else f"//{url}")
+        host = (parts.hostname or "").removeprefix("www.")
+    except ValueError:
+        return False
     path = f"{parts.path.lower()}/"
     return any(host == h and path.startswith(f"{root}/") for h, root in ARCHIVE_ROOTS)
 

@@ -92,7 +92,8 @@ class Scholar:
             f"scholar: {sum(stats.rows.values())} queries from {stats.papers} paired "
             f"papers ({rows_str}; {stats.candidates} candidates; "
             f"generic_title={stats.generic_title}; drops: {drops_str}; "
-            f"short_cells={stats.short_cells}; {stats.source_summary()})",
+            f"short_cells={stats.short_cells}; mdpi_lookup_failed={stats.mdpi_lookup_failed}; "
+            f"{stats.source_summary()})",
             file=sys.stderr,
         )
         if arxiv is not None and arxiv.oai_fallbacks:
