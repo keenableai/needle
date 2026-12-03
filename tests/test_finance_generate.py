@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 
 from needle.finance.generate import run_generate
 from needle.finance.models import display_name
+from needle.finance.projection import full_text_query
 
 HOUR = datetime(2026, 7, 2, 14, tzinfo=UTC)
 
@@ -329,10 +330,11 @@ async def test_filings_missing_facts_counted():
 
 
 class FakeEdgar:
-    def __init__(self, filings, text, phrase_hits=()):
+    def __init__(self, filings, text, full_text_hits=frozenset()):
         self._filings = filings
         self._text = text
-        self._phrase_hits = list(phrase_hits)
+        self._full_text_hits = full_text_hits
+        self.full_text_calls = []
 
     async def filings(self, cik, *, forms, limit=40):
         return self._filings
@@ -340,8 +342,9 @@ class FakeEdgar:
     async def document_text(self, filing):
         return self._text
 
-    async def phrase_filings(self, phrase, cik):
-        return self._phrase_hits
+    async def full_text_filings(self, terms, cik, *, start, end):
+        self.full_text_calls.append((terms, cik, start, end))
+        return self._full_text_hits
 
 
 class FakeLLM:
@@ -388,29 +391,34 @@ async def test_filingdoc_rows_exact_id_gold():
     assert r["gold"]["aliases"] == ["0000004977-25-000067"]
 
 
-async def test_filingdoc_gold_adds_same_event_filings_holding_the_span():
-    filing = {
-        "adsh": "0000004977-25-000067",
-        "form": "8-K",
-        "filed": "2026-02-01",
-        "primary_doc": "x.htm",
-    }
-    edgar = FakeEdgar(
-        [filing],
-        "x" * 4000 + " video presentation of results",
-        phrase_hits=[
-            ("0000004977-25-000067", "2026-02-01"),
-            ("0000004977-25-000071", "2026-02-20"),
-            ("0000004977-25-000090", "2026-05-01"),
-        ],
+def test_full_text_query_keeps_span_and_terms_outside_the_company_name():
+    assert (
+        full_text_query(
+            'JPMorgan Chase "net income of $15.3 billion" – Q3 “results”', "JPMORGAN CHASE & CO"
+        )
+        == '"net income of $15.3 billion" "Q3" "results"'
     )
-    rows, stats = await run_generate(
+    assert full_text_query(
+        'AT&T "£550,000,000 aggregate principal amount" Notes 2052', "AT&T Inc."
+    ) == ('"£550,000,000 aggregate principal amount" "Notes" "2052"')
+
+
+AFLAC_FILING = {
+    "adsh": "0000004977-25-000067",
+    "form": "8-K",
+    "filed": "2026-02-01",
+    "primary_doc": "x.htm",
+}
+
+
+async def _filingdoc_run(edgar, reply='NVIDIA "video presentation" results 8-K'):
+    return await run_generate(
         [NVDA_SEED],
         wikidata=None,
         sec=None,
         gleif=None,
         edgar=edgar,
-        llm=FakeLLM('aflac "video presentation" 8-K'),
+        llm=FakeLLM(reply),
         suites=("filingdoc",),
         hour_ts=HOUR,
         now=HOUR,
@@ -418,37 +426,47 @@ async def test_filingdoc_gold_adds_same_event_filings_holding_the_span():
         max_companies=3,
         filingdoc_target=1,
     )
+
+
+async def test_filingdoc_gold_adds_same_event_filings_holding_every_query_term():
+    edgar = FakeEdgar(
+        [AFLAC_FILING],
+        "x" * 4000 + " video presentation of results",
+        full_text_hits={"0000004977-25-000067", "0000004977-25-000071"},
+    )
+    rows, stats = await _filingdoc_run(edgar)
     assert rows[0]["gold"]["aliases"] == ["0000004977-25-000067", "0000004977-25-000071"]
     assert stats.doc_aliased == 1
+    assert edgar.full_text_calls == [
+        ('"video presentation" "results" "8-K"', NVDA_SEED["cik"], "2025-12-18", "2026-03-18")
+    ]
 
 
-async def test_filingdoc_rejects_xbrl_element_names():
+async def test_filingdoc_adds_no_aliases_when_gold_misses_the_full_text_search():
     edgar = FakeEdgar(
-        [
-            {
-                "adsh": "0000059478-25-000204",
-                "form": "10-Q",
-                "filed": "2025-08-07",
-                "primary_doc": "x",
-            }
-        ],
-        "x" * 4000 + " lly:MounjaroMember country:US",
+        [AFLAC_FILING],
+        "x" * 4000 + " video presentation of results",
+        full_text_hits={"0000004977-25-000071"},
     )
-    rows, stats = await run_generate(
-        [NVDA_SEED],
-        wikidata=None,
-        sec=None,
-        gleif=None,
-        edgar=edgar,
-        llm=FakeLLM('Eli Lilly "lly:MounjaroMember country:US" 10-Q'),
-        suites=("filingdoc",),
-        hour_ts=HOUR,
-        now=HOUR,
-        min_employee_year=2025,
-        max_companies=3,
-        filingdoc_target=1,
+    rows, stats = await _filingdoc_run(edgar)
+    assert rows[0]["gold"]["aliases"] == ["0000004977-25-000067"]
+    assert stats.doc_aliased == 0 and stats.doc_lookup_failed == 0
+
+
+async def test_filingdoc_counts_failed_alias_lookups():
+    edgar = FakeEdgar(
+        [AFLAC_FILING], "x" * 4000 + " video presentation of results", full_text_hits=None
     )
+    rows, stats = await _filingdoc_run(edgar)
+    assert rows[0]["gold"]["aliases"] == ["0000004977-25-000067"]
+    assert stats.doc_lookup_failed == 1
+
+
+async def test_filingdoc_skips_alias_lookup_for_rejected_queries():
+    edgar = FakeEdgar([AFLAC_FILING], "x" * 4000 + " video presentation of results")
+    rows, stats = await _filingdoc_run(edgar, reply="no quotes here at all")
     assert rows == [] and stats.doc_rejected == 1
+    assert edgar.full_text_calls == []
 
 
 async def test_company_exception_counted_not_raised():

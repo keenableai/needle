@@ -16,7 +16,7 @@ ECFR_TITLES = "https://www.ecfr.gov/api/versioner/v1/titles.json"
 ECFR_STRUCTURE = "https://www.ecfr.gov/api/versioner/v1/structure/{issue_date}/title-{title}.json"
 ECFR_SECTION = "https://www.ecfr.gov/api/versioner/v1/full/{issue_date}/title-{title}.xml"
 ECFR_SEARCH = "https://www.ecfr.gov/api/search/v1/results"
-ECFR_SEARCH_PAGE = 100
+ECFR_SEARCH_PAGE = 1000
 
 SECTION_ID_RE = re.compile(r"^\d+\.[\w.\-]+$")
 TAG_RE = re.compile(r"<[^>]+>")
@@ -183,19 +183,23 @@ class EcfrClient(HttpSearchClient):
             xml_text, title_num=title_num, part=part, section=identifier, heading=heading
         )
 
-    async def phrase_sections(self, phrase: str) -> list[tuple[str, str, str]]:
+    async def phrase_sections(self, phrase: str) -> list[tuple[str, str, str]] | None:
         payload = await self._get_json(
             ECFR_SEARCH, params={"query": f'"{phrase}"', "per_page": ECFR_SEARCH_PAGE}
         )
-        out = set()
-        for rec in (payload or {}).get("results") or []:
+        records = (payload or {}).get("results")
+        if records is None:
+            return None
+        out = []
+        for rec in records:
             hierarchy = rec.get("hierarchy") or {}
             heading = (rec.get("headings") or {}).get("section")
+            excerpt = TAG_RE.sub(" ", rec.get("full_text_excerpt") or "")
             if rec.get("removed") or not hierarchy.get("section") or not heading:
                 continue
-            key = f"{int(hierarchy['title'])}:{hierarchy['section']}"
-            out.add((key, heading, TAG_RE.sub(" ", rec.get("full_text_excerpt") or "")))
-        return sorted(out)
+            if excerpt.strip():
+                out.append((f"{int(hierarchy['title'])}:{hierarchy['section']}", heading, excerpt))
+        return out
 
 
 def month_windows(*, now: datetime, months_back: int) -> list[tuple[date, date]]:

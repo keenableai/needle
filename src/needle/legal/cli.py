@@ -104,7 +104,7 @@ class Legal:
             f"code={stats.code_rows} of {stats.section_candidates} sections, "
             f"drops: fetch={stats.section_fetch_fail}, no_query={stats.code_no_query}, "
             f"rejected={stats.code_rejected}, llm_err={stats.llm_errors}, "
-            f"aliased={stats.code_aliased}, "
+            f"aliased={stats.code_aliased}, alias_lookup_failed={stats.code_lookup_failed}, "
             f"short_titles={stats.short_titles})",
             file=sys.stderr,
         )

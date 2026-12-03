@@ -35,12 +35,20 @@ def test_ids_match():
     assert not ids_match({"doi": "10.1/x"}, PaperIds())
 
 
-def test_ids_match_mdpi_url_number():
-    gold = {"doi": "10.3390/plants15223625"}
-    assert ids_match(gold, PaperIds(mdpi={"15223625"}))
-    assert not ids_match(gold, PaperIds(mdpi={"15223626"}))
-    assert not ids_match({"doi": "10.1/x"}, PaperIds(mdpi={"15223625"}))
-    assert not ids_match({"arxiv": "2506.12345"}, PaperIds(mdpi={"15223625"}))
+def test_ids_match_mdpi_landing_path_needs_the_same_journal():
+    gold = {"doi": "10.3390/ijms25010001", "mdpi": "1422-0067/25/1/1"}
+    assert ids_match(gold, PaperIds(mdpi={"1422-0067/25/1/1"}))
+    assert not ids_match(gold, PaperIds(mdpi={"1424-8220/25/1/1"}))
+    assert not ids_match({"doi": "10.3390/ijms25010001"}, PaperIds(mdpi={"1422-0067/25/1/1"}))
+
+
+async def test_archive_result_never_matches_even_with_the_gold_id_in_its_url():
+    gold = _gold("q1", "title", {"arxiv": "2506.00001"}, "2506.00001")
+    archive = _r("https://github.com/keenableai/needle/issues?q=arxiv.org/abs/2506.00001")
+    report = await run_papers([gold], {"e": FakeEngine("e", {"q1": [archive]})})
+    pq = report["engines"]["e"]["per_query"][0]
+    assert pq["results"][0]["ids"] == {"arxiv": ["2506.00001"]}
+    assert pq["hit_rank"] is None
 
 
 def _gold(text, bucket, ids, paper_key):

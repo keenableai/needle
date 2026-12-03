@@ -8,7 +8,7 @@ from needle.finance.models import (
     display_name,
     quarter_phrase,
 )
-from needle.shared.prompts import clean_llm_line, render_prompt
+from needle.shared.prompts import QUOTED_SPAN_RE, clean_llm_line, quoted_span, render_prompt
 
 FILING_QUERY_TEMPLATE = "filing_query.jinja"
 DOC_EXCERPT_OFFSET = 1500
@@ -18,9 +18,8 @@ MIN_QUERY_WORDS = 3
 FILINGDOC_SITE = "sec.gov"
 DATE_WINDOW_DAYS = 45
 
-QUOTED_SPAN_RE = re.compile(r'"([^"]+)"')
 ADSH_RE = re.compile(r"\d{10}-?\d{2}-?\d{6}")
-XBRL_NAME_RE = re.compile(r"\b[a-z][a-z0-9-]*:[A-Za-z]|\w(?:Member|Axis)\b")
+WORD_RE = re.compile(r"[a-z0-9]+")
 
 
 def filings_query(company_title: str, fact: QuarterFact, syntax: str) -> str:
@@ -55,35 +54,28 @@ def clean_filingdoc_query(text: str | None) -> str | None:
 def filingdoc_query_ok(query: str, *, filing: Filing, text: str) -> bool:
     if len(query.split()) < MIN_QUERY_WORDS:
         return False
-    if ADSH_RE.search(query) or XBRL_NAME_RE.search(query):
+    if ADSH_RE.search(query):
         return False
-    spans = QUOTED_SPAN_RE.findall(query)
-    if len(spans) != 1:
+    span = quoted_span(query)
+    if span is None or not 2 <= len(span.split()) <= 8:
         return False
-    span_words = spans[0].split()
-    if not 2 <= len(span_words) <= 8:
-        return False
-    return " ".join(spans[0].lower().split()) in " ".join(text.lower().split())
+    return " ".join(span.lower().split()) in " ".join(text.lower().split())
 
 
-def quoted_span(query: str) -> str:
-    return QUOTED_SPAN_RE.findall(query)[0]
+def full_text_query(query: str, company: str) -> str:
+    company_words = set(WORD_RE.findall(company.lower()))
+    rest = [word.strip("“”") for word in QUOTED_SPAN_RE.sub(" ", query).split()]
+    terms = [w for w in rest if not set(WORD_RE.findall(w.lower())) <= company_words]
+    return " ".join(f'"{term}"' for term in [quoted_span(query), *terms])
 
 
-def sibling_accessions(filing: Filing, hits: list[tuple[str, str]]) -> list[str]:
+def date_window(filed: str) -> tuple[str, str] | None:
     try:
-        filed = date.fromisoformat(filing.filed)
+        filed_date = date.fromisoformat(filed)
     except ValueError:
-        return []
-    out = set()
-    for adsh, file_date in hits:
-        try:
-            gap = abs((date.fromisoformat(file_date) - filed).days)
-        except ValueError:
-            continue
-        if adsh != filing.adsh and gap <= DATE_WINDOW_DAYS:
-            out.add(adsh)
-    return sorted(out)
+        return None
+    width = timedelta(days=DATE_WINDOW_DAYS)
+    return (filed_date - width).isoformat(), (filed_date + width).isoformat()
 
 
 def filingdoc_syntax_query(base: str, syntax: str, *, filed: str) -> str:
@@ -92,12 +84,6 @@ def filingdoc_syntax_query(base: str, syntax: str, *, filed: str) -> str:
     stripped = " ".join(base.replace('"', " ").split())
     if syntax == "site":
         return f"{stripped} site:{FILINGDOC_SITE}"
-    if syntax == "date":
-        try:
-            filed_date = date.fromisoformat(filed)
-        except ValueError:
-            return stripped
-        after = filed_date - timedelta(days=DATE_WINDOW_DAYS)
-        before = filed_date + timedelta(days=DATE_WINDOW_DAYS)
-        return f"{stripped} after:{after.isoformat()} before:{before.isoformat()}"
+    if syntax == "date" and (window := date_window(filed)) is not None:
+        return f"{stripped} after:{window[0]} before:{window[1]}"
     return stripped

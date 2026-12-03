@@ -4,6 +4,7 @@ from typing import Any
 
 from needle.shared.judge import (
     DEFAULT_MAX_CONTENT_CHARS,
+    RATING_LABELS,
     Judgement,
     QueryProfile,
     classify_query,
@@ -21,14 +22,15 @@ from needle.shared.search import (
     SearchClient,
     SearchResult,
     SearchRun,
-    is_archive_url,
     latency_stats,
     search_all,
 )
 from needle.shared.search.errors import account_side, representative_error
 
 ARCHIVE_JUDGEMENT = Judgement(
-    rating=0, label="FailsM", reasoning="The result is this benchmark's own results archive."
+    rating=0,
+    label=RATING_LABELS[0],
+    reasoning="The result is this benchmark's own results archive.",
 )
 
 
@@ -172,7 +174,7 @@ async def run_ndcg(
     async def judge_pair(
         query: EvalQuery, doc: SearchResult, profile: QueryProfile | None
     ) -> Judgement | None:
-        if is_archive_url(doc.url):
+        if doc.archive:
             return ARCHIVE_JUDGEMENT
         async with judge_sem:
             judgement, _err = await judge_one(

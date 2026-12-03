@@ -106,13 +106,21 @@ class EdgarClient(RegistryClient):
         )
         return list(itertools.islice(matched, limit))
 
-    async def phrase_filings(self, phrase: str, cik: int) -> list[tuple[str, str]]:
-        payload = await self._get(
-            SEC_FULL_TEXT_URL, params={"q": f'"{phrase}"', "ciks": f"{int(cik):010d}"}
-        )
-        hits = ((payload or {}).get("hits") or {}).get("hits") or []
-        sources = [hit.get("_source") or {} for hit in hits]
-        return sorted({(s["adsh"], s.get("file_date") or "") for s in sources if s.get("adsh")})
+    async def full_text_filings(
+        self, terms: str, cik: int, *, start: str, end: str
+    ) -> set[str] | None:
+        params = {
+            "q": terms,
+            "ciks": f"{int(cik):010d}",
+            "dateRange": "custom",
+            "startdt": start,
+            "enddt": end,
+        }
+        hits = ((await self._get(SEC_FULL_TEXT_URL, params=params)) or {}).get("hits")
+        if hits is None:
+            return None
+        sources = [hit.get("_source") or {} for hit in hits.get("hits") or []]
+        return {s["adsh"] for s in sources if s.get("adsh")}
 
     async def document_text(self, filing: Filing) -> str | None:
         if not filing.primary_doc:

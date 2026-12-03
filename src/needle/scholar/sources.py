@@ -3,6 +3,7 @@ import random
 import re
 import ssl
 import time
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from xml.etree.ElementTree import Element, ParseError
@@ -12,6 +13,7 @@ import httpx
 from defusedxml.common import DefusedXmlException
 
 from needle.scholar.bodies import html_body_text, jats_body_text
+from needle.scholar.ids import extract_mdpi
 from needle.scholar.models import Paper, coarse_domain
 from needle.shared.search.base import USER_AGENT, HttpSearchClient, SourceError
 
@@ -20,6 +22,8 @@ ARXIV_OAI = "https://oaipmh.arxiv.org/oai"
 ARXIV_HTML = "https://arxiv.org/html/{arxiv_id}"
 EUROPEPMC_XML = "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC{pmcid}/fullTextXML"
 EUROPEPMC_SEARCH = "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
+DOI_RESOLVER = "https://doi.org/{doi}"
+MDPI_DOI_PREFIX = "10.3390/"
 
 ARXIV_NS = {"atom": "http://www.w3.org/2005/Atom", "arxiv": "http://arxiv.org/schemas/atom"}
 OAI_NS = {"oai": "http://www.openarchives.org/OAI/2.0/", "ax": "http://arxiv.org/OAI/arXiv/"}
@@ -288,7 +292,14 @@ class EuropePmcClient(ScholarClient):
                 papers.append(paper)
         if len(papers) > n:
             papers = random.Random(seed).sample(papers, n)
-        return papers
+        return list(await asyncio.gather(*[self._with_mdpi(p) for p in papers]))
+
+    async def _with_mdpi(self, paper: Paper) -> Paper:
+        if not (paper.doi or "").startswith(MDPI_DOI_PREFIX):
+            return paper
+        resp, _, _ = await self._send("GET", DOI_RESOLVER.format(doi=paper.doi))
+        landing = resp.headers.get("location", "") if resp is not None else ""
+        return replace(paper, mdpi=next(iter(extract_mdpi(landing)), None))
 
     async def body(self, pmcid: str) -> str | None:
         xml = await self._get_text(EUROPEPMC_XML.format(pmcid=pmcid))

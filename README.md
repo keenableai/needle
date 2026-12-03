@@ -79,8 +79,8 @@ skips queries whose judging failed. The report lists `search_errors`, split
 into `account_errors` and `service_errors`, and `judge_errors`;
 `num_scored` counts the queries in the mean. A result from the benchmark's
 own archive (the HF results dataset, the dashboard, the repo) holds the
-query text, so it keeps its rank and URL but loses its title and snippet:
-it never matches gold, and the judge rates it 0 without a model call.
+query text, so it keeps its rank but scores as irrelevant: it never matches
+gold, and both judges rate it a miss without a model call.
 
 `claude-search` and `chatgpt-search` go through a model's server-side web
 search tool, since neither vendor exposes the search index directly. The
@@ -148,12 +148,13 @@ single-quarter 10-Q facts (default net income, operating income,
 diluted EPS; `--fields` can add revenue) from SEC XBRL, stratified by
 market cap; **`filingdoc`** —
 known-item filing retrieval, gold = the accession number. The LLM sees the
-filing text without its hidden inline-XBRL header, and the bench rejects a
-query that names an XBRL element (`lly:MounjaroMember`). EDGAR full-text
-search then finds the company's other filings that hold the query's quoted
-span; those filed within 45 days of the gold filing (the earnings 8-K and
-the 10-Q for one quarter, the 424B2 and the 8-K for one note offering) count
-as gold too. ~50% of
+filing text without its hidden inline-XBRL header, so queries carry no XBRL
+element names (`lly:MounjaroMember`). EDGAR full-text search then looks for
+every query term (the quoted span plus each word outside the company name)
+in the company's filings within 45 days of the gold filing. If the gold
+filing matches, the other matches count as gold too (the earnings 8-K and
+the 10-Q for one quarter, the 424B2 and the 8-K for one note offering).
+~50% of
 `filings`/`filingdoc` queries carry operator syntax (`"quoted"`, `site:`,
 `after:`/`before:`), tagged in `query_origin.syntax`.
 
@@ -198,8 +199,9 @@ Gold comes from two suites (`--suites`): `arxiv` and `europepmc`, paired
 and balanced over `(domain × age)` cells. Scoring is deterministic: the scorer scans result
 URLs and snippets for arXiv ids, DOIs, and PMIDs; a query is a hit when an
 id matches the gold paper. An MDPI article URL
-(`mdpi.com/<issn>/<volume>/<issue>/<article>`) carries no DOI, so it matches
-a gold `10.3390/` DOI by volume, issue and article number. The report
+(`mdpi.com/<issn>/<volume>/<issue>/<article>`) carries no DOI, so `generate`
+resolves each `10.3390/` gold DOI through doi.org and stores its landing
+path as an `mdpi` id; a result URL with that path matches. The report
 separates per-bucket recall
 (`by_bucket`) and splits misses into system-specific vs universal. Pages
 with no inline identifier cannot match, so recall is a lower bound, the

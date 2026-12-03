@@ -237,7 +237,8 @@ async def run_legal(
         for r, f in zip(results, found, strict=True):
             f.cfr.update(c for c in query.cfr_ids if cfr_in_url(c, r.url or ""))
         matches = [
-            ids_match(query, f, result_text=f"{titled_snippet(r, snippet_chars)} {r.url or ''}")
+            not r.archive
+            and ids_match(query, f, result_text=f"{titled_snippet(r, snippet_chars)} {r.url or ''}")
             for r, f in zip(results, found, strict=True)
         ]
         pq["results"] = build_match_rows(results, found, matches, snippet_chars=snippet_chars)

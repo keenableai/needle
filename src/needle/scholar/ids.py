@@ -26,10 +26,9 @@ DOI_SUFFIX_RE = re.compile(r"/(full|pdf|epdf|html|meta|abstract|citations?)$", r
 
 DOI_RESOLVER_RE = re.compile(r"^(?:https?://)?(?:dx\.)?doi\.org/", re.IGNORECASE)
 DOI_FILE_EXT_RE = re.compile(r"\.(?:pdf|e?pub|html?|xml)$", re.IGNORECASE)
-MDPI_URL_RE = re.compile(r"mdpi\.com/\d{4}-\d{3}[\dx]/(\d+)/(\d+)/(\d+)", re.IGNORECASE)
-MDPI_DOI_RE = re.compile(r"10\.3390/[a-z]+(\d+)", re.IGNORECASE)
+MDPI_URL_RE = re.compile(r"mdpi\.com/(\d{4}-\d{3}[\dx])/(\d+)/(\d+)/(\d+)", re.IGNORECASE)
 
-MATCH_FIELDS = ("arxiv", "doi", "pmid")
+MATCH_FIELDS = ("arxiv", "doi", "pmid", "mdpi")
 
 
 @dataclass
@@ -41,19 +40,14 @@ class PaperIds:
     mdpi: set[str] = field(default_factory=set)
 
     def as_match_dict(self) -> dict[str, list[str]]:
-        return {k: sorted(v) for k in (*MATCH_FIELDS, "mdpi") if (v := getattr(self, k))}
+        return {k: sorted(v) for k in MATCH_FIELDS if (v := getattr(self, k))}
 
 
 def extract_mdpi(url: str) -> set[str]:
     return {
-        f"{vol}{int(issue):02d}{int(article):04d}"
-        for vol, issue, article in MDPI_URL_RE.findall(url)
+        f"{issn.lower()}/{int(vol)}/{int(issue)}/{int(article)}"
+        for issn, vol, issue, article in MDPI_URL_RE.findall(url)
     }
-
-
-def mdpi_number(doi: str) -> str | None:
-    m = MDPI_DOI_RE.fullmatch(doi)
-    return m.group(1) if m else None
 
 
 def extract_arxiv(url: str, text: str) -> set[str]:

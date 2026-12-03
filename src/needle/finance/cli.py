@@ -142,7 +142,7 @@ class Finance:
             f"(fetch={stats.doc_fetch_fail}, thin={stats.doc_thin}, "
             f"no_query={stats.doc_no_query}, rejected={stats.doc_rejected}, "
             f"surplus={stats.doc_surplus}, llm_err={stats.llm_errors}, "
-            f"aliased={stats.doc_aliased}); "
+            f"aliased={stats.doc_aliased}, alias_lookup_failed={stats.doc_lookup_failed}); "
             f"{stats.errors} errors)",
             file=sys.stderr,
         )

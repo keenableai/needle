@@ -53,7 +53,8 @@ class FakeEcfr:
     def __init__(self, sections, texts, phrase_hits=()):
         self._sections = sections
         self._texts = texts
-        self._phrase_hits = list(phrase_hits)
+        self._phrase_hits = phrase_hits
+        self.phrase_calls = []
 
     async def sections(self, title_num, *, n, seed):
         return list(self._sections.get(title_num, []))[:n]
@@ -62,6 +63,7 @@ class FakeEcfr:
         return self._texts.get((title_num, identifier))
 
     async def phrase_sections(self, phrase):
+        self.phrase_calls.append(phrase)
         return self._phrase_hits
 
 
@@ -206,6 +208,39 @@ async def test_code_gold_adds_copies_of_the_same_rule():
     )
     assert rows[0]["gold"]["ids"]["cfr_copies"] == ["12:1026.46"]
     assert stats.code_aliased == 1
+
+
+async def test_code_copy_lookup_runs_only_for_selected_rows_and_counts_failures():
+    from needle.legal.models import CodeSection
+
+    sections = {
+        (12, f"226.{n}"): CodeSection(
+            title_num=12,
+            part="226",
+            section=f"226.{n}",
+            heading="h",
+            text="postsecondary educational expenses means any of the expenses",
+        )
+        for n in (1, 2, 3)
+    }
+    ecfr = FakeEcfr({12: [("226", f"226.{n}", "x") for n in (1, 2, 3)]}, sections, phrase_hits=None)
+    rows, stats = await run_generate(
+        courtlistener=None,
+        ecfr=ecfr,
+        llm=FakeLLM('loan "postsecondary educational expenses" disclosure'),
+        hour_ts=HOUR,
+        now=NOW,
+        courts=(),
+        per_court=0,
+        months_back=1,
+        months_per_court=1,
+        titles=(12,),
+        per_title=1,
+        seed=0,
+    )
+    assert len(rows) == 1 and ecfr.phrase_calls == ["postsecondary educational expenses"]
+    assert rows[0]["gold"]["ids"]["cfr_copies"] == []
+    assert stats.code_lookup_failed == 1
 
 
 async def test_code_rows_drop_leaky_queries():

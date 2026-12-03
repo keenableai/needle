@@ -914,7 +914,7 @@
       <tr><td><span class="vert" data-vert="finance"></span></td><td>filings</td>
         <td>single-quarter 10-Q facts (net income, operating income, diluted EPS) from SEC XBRL, companies stratified by market cap; half the queries are quoted phrases</td></tr>
       <tr><td><span class="vert" data-vert="finance"></span></td><td>filingdoc</td>
-        <td>known-item SEC-filing retrieval; the gold answer is the filing's accession number, plus the company's filings from within 45 days that hold the same quoted span (the earnings 8-K and 10-Q for one quarter); queries never name XBRL elements; half the queries carry operator syntax (site:, "quoted", after:/before:)</td></tr>
+        <td>known-item SEC-filing retrieval; the gold answer is the filing's accession number, plus the company's filings from within 45 days that hold every query term (the earnings 8-K and 10-Q for one quarter); the query writer never sees the hidden XBRL header; half the queries carry operator syntax (site:, "quoted", after:/before:)</td></tr>
       <tr><td><span class="vert" data-vert="agentic_rare"></span></td><td>rare-entity</td>
         <td>sampled from the merged DeepResearchGym + OpenResearcher + LRAT-Train query stream, keeping queries where BERT WordPiece splits a word into 5+ subwords or maps it to [UNK]; fastText language ID gates for English, an n-gram cap drops near-copies, and each run samples stratified by query length</td></tr>
       <tr><td><span class="vert" data-vert="legal"></span></td><td>caselaw</td>

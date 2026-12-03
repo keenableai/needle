@@ -60,7 +60,7 @@ def test_html_text_skips_inline_xbrl_header():
     assert html_text(html) == "Mounjaro revenue grew"
 
 
-async def test_phrase_filings_reads_accessions_and_dates(monkeypatch):
+async def test_full_text_filings_reads_accessions_in_the_date_window(monkeypatch):
     client = EdgarClient()
     seen = {}
 
@@ -69,28 +69,37 @@ async def test_phrase_filings_reads_accessions_and_dates(monkeypatch):
         return {
             "hits": {
                 "hits": [
-                    {"_source": {"adsh": "0001650372-26-000024", "file_date": "2026-04-30"}},
-                    {"_source": {"adsh": "0001650372-26-000024", "file_date": "2026-04-30"}},
-                    {"_source": {"adsh": "0001650372-26-000027", "file_date": "2026-05-01"}},
+                    {"_source": {"adsh": "0001650372-26-000024"}},
+                    {"_source": {"adsh": "0001650372-26-000024"}},
+                    {"_source": {"adsh": "0001650372-26-000027"}},
                     {"_source": {}},
                 ]
             }
         }
 
     monkeypatch.setattr(client, "_get", fake_get)
-    hits = await client.phrase_filings("quarter ended March 31, 2026", 1650372)
-    assert hits == [
-        ("0001650372-26-000024", "2026-04-30"),
-        ("0001650372-26-000027", "2026-05-01"),
-    ]
-    assert seen == {"q": '"quarter ended March 31, 2026"', "ciks": "0001650372"}
+    hits = await client.full_text_filings(
+        '"quarter ended March 31, 2026"', 1650372, start="2026-03-16", end="2026-06-14"
+    )
+    assert hits == {"0001650372-26-000024", "0001650372-26-000027"}
+    assert seen == {
+        "q": '"quarter ended March 31, 2026"',
+        "ciks": "0001650372",
+        "dateRange": "custom",
+        "startdt": "2026-03-16",
+        "enddt": "2026-06-14",
+    }
 
 
-async def test_phrase_filings_empty_on_error(monkeypatch):
+async def test_full_text_filings_none_when_the_search_fails(monkeypatch):
     client = EdgarClient()
+    replies = iter([None, {"error": "rate limited"}, {"hits": {"hits": []}}])
 
     async def fake_get(url, params=None, headers=None):
-        return None
+        return next(replies)
 
     monkeypatch.setattr(client, "_get", fake_get)
-    assert await client.phrase_filings("x y", 1) == []
+    window = {"start": "2026-01-01", "end": "2026-02-01"}
+    assert await client.full_text_filings('"x y"', 1, **window) is None
+    assert await client.full_text_filings('"x y"', 1, **window) is None
+    assert await client.full_text_filings('"x y"', 1, **window) == set()

@@ -5,7 +5,6 @@ from needle.scholar.ids import (
     extract_mdpi,
     extract_pmcid,
     extract_pmid,
-    mdpi_number,
 )
 from needle.shared.search import SearchResult
 
@@ -96,20 +95,18 @@ def test_extract_ids_match_dict():
     assert ids.as_match_dict() == {"arxiv": ["2506.12345"]}
 
 
-def test_mdpi_url_and_doi_share_a_number():
-    assert extract_mdpi("https://mdpi.com/1648-9144/62/11/2267") == {"62112267"}
-    assert extract_mdpi("https://www.mdpi.com/1718-7729/33/11/679/htm") == {"33110679"}
-    assert extract_mdpi("https://www.mdpi.com/1422-0067/25/1/1") == {"25010001"}
-    assert extract_mdpi("https://www.mdpi.com/1422-0067/26/22/11234/pdf") == {"262211234"}
+def test_extract_mdpi_landing_path():
+    assert extract_mdpi("https://mdpi.com/1648-9144/62/11/2267") == {"1648-9144/62/11/2267"}
+    assert extract_mdpi("https://www.mdpi.com/1718-7729/33/11/679/htm") == {"1718-7729/33/11/679"}
+    assert extract_mdpi("https://www.mdpi.com/2075-163X/16/1/05/pdf") == {"2075-163x/16/1/5"}
     assert extract_mdpi("https://www.mdpi.com/journal/plants") == set()
-    assert mdpi_number("10.3390/medicina62112267") == "62112267"
-    assert mdpi_number("10.3390/ijms25010001") == "25010001"
-    assert mdpi_number("10.1002/cam4.72541") is None
 
 
-def test_extract_ids_match_dict_shows_mdpi_number():
+def test_extract_ids_match_dict_shows_mdpi_path():
     result = SearchResult(url="https://mdpi.com/2223-7747/15/22/3625", title="T", snippet="")
-    assert extract_ids(result, snippet_chars=500).as_match_dict() == {"mdpi": ["15223625"]}
+    assert extract_ids(result, snippet_chars=500).as_match_dict() == {
+        "mdpi": ["2223-7747/15/22/3625"]
+    }
 
 
 def test_extract_doi_publisher_path_adds_enclosed_doi():

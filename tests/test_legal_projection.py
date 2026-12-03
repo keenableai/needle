@@ -140,6 +140,10 @@ async def test_phrase_sections_reads_current_sections(monkeypatch):
                     "full_text_excerpt": "x",
                     "removed": True,
                 },
+                {
+                    "hierarchy": {"title": "12", "section": "207.1"},
+                    "headings": {"section": "Purpose and scope of this part."},
+                },
                 {"hierarchy": {"title": "12", "section": None}, "headings": {"section": None}},
             ]
         }
@@ -148,3 +152,13 @@ async def test_phrase_sections_reads_current_sections(monkeypatch):
     assert await client.phrase_sections("covered agreement") == [
         ("12:346.1", "Purpose and scope of this part.", "make the  covered agreement  available")
     ]
+
+
+async def test_phrase_sections_none_when_the_search_fails(monkeypatch):
+    client = EcfrClient()
+
+    async def fake_get_json(url, **kwargs):
+        return None
+
+    monkeypatch.setattr(client, "_get_json", fake_get_json)
+    assert await client.phrase_sections("covered agreement") is None
