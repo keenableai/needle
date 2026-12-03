@@ -23,6 +23,8 @@ from needle.finance.projection import (
     filingdoc_query_ok,
     filingdoc_syntax_query,
     filings_query,
+    quoted_span,
+    sibling_accessions,
 )
 from needle.finance.registries import (
     SEC_FACTS_URL,
@@ -82,6 +84,7 @@ class GenStats:
     doc_no_query: int = 0
     doc_rejected: int = 0
     doc_surplus: int = 0
+    doc_aliased: int = 0
     llm_errors: int = 0
     errors: int = 0
 
@@ -276,7 +279,7 @@ async def _filingdoc_rows(
     companies = [seed_rows[i] for i in perm[: target * DOC_OVERSAMPLE]]
     stats.doc_candidates = len(companies)
 
-    async def project(row: dict) -> tuple[Filing, str] | str:
+    async def project(row: dict) -> tuple[Filing, str, list[str]] | str:
         filings = await edgar.filings(row["cik"], forms=DOC_FORMS, limit=20)
         if not filings:
             return "fetch"
@@ -311,7 +314,8 @@ async def _filingdoc_rows(
             return "no_query"
         if not filingdoc_query_ok(query, filing=filing, text=text):
             return "rejected"
-        return filing, query
+        hits = await edgar.phrase_filings(quoted_span(query), filing.cik)
+        return filing, query, sibling_accessions(filing, hits)
 
     projected = await bounded_gather(companies, project, concurrency=doc_concurrency)
 
@@ -331,7 +335,8 @@ async def _filingdoc_rows(
         if len(rows) >= target:
             stats.doc_surplus += 1
             continue
-        filing, query = outcome
+        filing, query, siblings = outcome
+        stats.doc_aliased += bool(siblings)
         syntax = next(syntax_cycle)
         entity_keys = {
             "entity": filing.company,
@@ -345,7 +350,7 @@ async def _filingdoc_rows(
                 field=FILINGDOC_FIELD,
                 spec=FILINGDOC_SPEC,
                 value=filing.adsh_nodash,
-                aliases=[filing.adsh],
+                aliases=[filing.adsh, *siblings],
                 bucket="filingdoc",
                 query_text=filingdoc_syntax_query(query, syntax, filed=filing.filed),
                 entity_keys=entity_keys,

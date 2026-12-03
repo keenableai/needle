@@ -21,10 +21,15 @@ from needle.shared.search import (
     SearchClient,
     SearchResult,
     SearchRun,
+    is_archive_url,
     latency_stats,
     search_all,
 )
 from needle.shared.search.errors import account_side, representative_error
+
+ARCHIVE_JUDGEMENT = Judgement(
+    rating=0, label="FailsM", reasoning="The result is this benchmark's own results archive."
+)
 
 
 @dataclass(frozen=True)
@@ -167,6 +172,8 @@ async def run_ndcg(
     async def judge_pair(
         query: EvalQuery, doc: SearchResult, profile: QueryProfile | None
     ) -> Judgement | None:
+        if is_archive_url(doc.url):
+            return ARCHIVE_JUDGEMENT
         async with judge_sem:
             judgement, _err = await judge_one(
                 judge,

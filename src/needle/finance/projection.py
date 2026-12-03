@@ -20,6 +20,7 @@ DATE_WINDOW_DAYS = 45
 
 QUOTED_SPAN_RE = re.compile(r'"([^"]+)"')
 ADSH_RE = re.compile(r"\d{10}-?\d{2}-?\d{6}")
+XBRL_NAME_RE = re.compile(r"\b[a-z][a-z0-9-]*:[A-Za-z]|\w(?:Member|Axis)\b")
 
 
 def filings_query(company_title: str, fact: QuarterFact, syntax: str) -> str:
@@ -54,7 +55,7 @@ def clean_filingdoc_query(text: str | None) -> str | None:
 def filingdoc_query_ok(query: str, *, filing: Filing, text: str) -> bool:
     if len(query.split()) < MIN_QUERY_WORDS:
         return False
-    if ADSH_RE.search(query):
+    if ADSH_RE.search(query) or XBRL_NAME_RE.search(query):
         return False
     spans = QUOTED_SPAN_RE.findall(query)
     if len(spans) != 1:
@@ -63,6 +64,26 @@ def filingdoc_query_ok(query: str, *, filing: Filing, text: str) -> bool:
     if not 2 <= len(span_words) <= 8:
         return False
     return " ".join(spans[0].lower().split()) in " ".join(text.lower().split())
+
+
+def quoted_span(query: str) -> str:
+    return QUOTED_SPAN_RE.findall(query)[0]
+
+
+def sibling_accessions(filing: Filing, hits: list[tuple[str, str]]) -> list[str]:
+    try:
+        filed = date.fromisoformat(filing.filed)
+    except ValueError:
+        return []
+    out = set()
+    for adsh, file_date in hits:
+        try:
+            gap = abs((date.fromisoformat(file_date) - filed).days)
+        except ValueError:
+            continue
+        if adsh != filing.adsh and gap <= DATE_WINDOW_DAYS:
+            out.add(adsh)
+    return sorted(out)
 
 
 def filingdoc_syntax_query(base: str, syntax: str, *, filed: str) -> str:

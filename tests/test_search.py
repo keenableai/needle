@@ -1648,6 +1648,27 @@ async def test_search_all_concurrent_overlaps_and_keeps_order():
     assert await search_all({}, ["a"], num_results=5, concurrent_search=True) == [[]]
 
 
+async def test_search_all_strips_text_from_benchmark_archive_results():
+    archive = [
+        "https://huggingface.co/datasets/keenable-ai/needle-results/commit/639bb2f",
+        "https://keenableai.github.io/needle/results/",
+        "https://raw.githubusercontent.com/keenableai/needle/gh-pages/data/legal.jsonl",
+        "https://github.com/keenableai/needle/blob/main/README.md",
+    ]
+
+    class ArchiveClient:
+        engine = "e"
+
+        async def search(self, query, *, num_results):
+            urls = [*archive, "https://example.org/needle-results"]
+            return [SearchResult(url=u, title="T", snippet="the query text") for u in urls], None
+
+    [[run]] = await search_all({"e": ArchiveClient()}, ["a"], num_results=5)
+    assert [r.url for r in run.results] == [*archive, "https://example.org/needle-results"]
+    assert all(r.title is None and r.snippet is None for r in run.results[:4])
+    assert run.results[4].snippet == "the query text"
+
+
 def test_engines_default_to_serial_requests(monkeypatch):
     for spec in ENGINES.values():
         monkeypatch.setenv(spec.key_env, "k")

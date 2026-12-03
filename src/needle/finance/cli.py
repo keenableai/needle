@@ -141,7 +141,8 @@ class Finance:
             f"filingdoc={stats.filingdoc_rows} of {stats.doc_candidates} candidates "
             f"(fetch={stats.doc_fetch_fail}, thin={stats.doc_thin}, "
             f"no_query={stats.doc_no_query}, rejected={stats.doc_rejected}, "
-            f"surplus={stats.doc_surplus}, llm_err={stats.llm_errors}); "
+            f"surplus={stats.doc_surplus}, llm_err={stats.llm_errors}, "
+            f"aliased={stats.doc_aliased}); "
             f"{stats.errors} errors)",
             file=sys.stderr,
         )

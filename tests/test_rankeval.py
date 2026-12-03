@@ -73,6 +73,22 @@ async def test_run_ndcg_ranks_engines():
     assert b == 0.0
 
 
+async def test_run_ndcg_rates_benchmark_archive_zero_without_judging():
+    archive = SearchResult(
+        url="https://huggingface.co/datasets/keenable-ai/needle-results/blob/main/x.json",
+        title="GOODDOC",
+    )
+    good = SearchResult(url="https://g1", title="GOODDOC one")
+    judge = FakeJudge()
+    report = await run_ndcg(
+        [q("q1")], {"a": FakeEngine([archive, good]), "b": FakeEngine([good])}, judge
+    )
+    results = report["engines"]["a"]["per_query"][0]["results"]
+    assert [r["rating"] for r in results] == [0, 4]
+    assert not any("needle-results" in p for p in judge.prompts)
+    assert report["engines"]["a"]["mean_ndcg"] < report["engines"]["b"]["mean_ndcg"] == 1.0
+
+
 async def test_run_ndcg_excludes_search_error_without_ideal():
     good = [SearchResult(url="https://g1", title="GOODDOC one")]
 

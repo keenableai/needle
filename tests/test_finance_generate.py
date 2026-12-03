@@ -329,15 +329,19 @@ async def test_filings_missing_facts_counted():
 
 
 class FakeEdgar:
-    def __init__(self, filings, text):
+    def __init__(self, filings, text, phrase_hits=()):
         self._filings = filings
         self._text = text
+        self._phrase_hits = list(phrase_hits)
 
     async def filings(self, cik, *, forms, limit=40):
         return self._filings
 
     async def document_text(self, filing):
         return self._text
+
+    async def phrase_filings(self, phrase, cik):
+        return self._phrase_hits
 
 
 class FakeLLM:
@@ -382,6 +386,69 @@ async def test_filingdoc_rows_exact_id_gold():
     assert r["gold"]["field_type"] == "exact_id"
     assert r["gold"]["value"] == "000000497725000067"
     assert r["gold"]["aliases"] == ["0000004977-25-000067"]
+
+
+async def test_filingdoc_gold_adds_same_event_filings_holding_the_span():
+    filing = {
+        "adsh": "0000004977-25-000067",
+        "form": "8-K",
+        "filed": "2026-02-01",
+        "primary_doc": "x.htm",
+    }
+    edgar = FakeEdgar(
+        [filing],
+        "x" * 4000 + " video presentation of results",
+        phrase_hits=[
+            ("0000004977-25-000067", "2026-02-01"),
+            ("0000004977-25-000071", "2026-02-20"),
+            ("0000004977-25-000090", "2026-05-01"),
+        ],
+    )
+    rows, stats = await run_generate(
+        [NVDA_SEED],
+        wikidata=None,
+        sec=None,
+        gleif=None,
+        edgar=edgar,
+        llm=FakeLLM('aflac "video presentation" 8-K'),
+        suites=("filingdoc",),
+        hour_ts=HOUR,
+        now=HOUR,
+        min_employee_year=2025,
+        max_companies=3,
+        filingdoc_target=1,
+    )
+    assert rows[0]["gold"]["aliases"] == ["0000004977-25-000067", "0000004977-25-000071"]
+    assert stats.doc_aliased == 1
+
+
+async def test_filingdoc_rejects_xbrl_element_names():
+    edgar = FakeEdgar(
+        [
+            {
+                "adsh": "0000059478-25-000204",
+                "form": "10-Q",
+                "filed": "2025-08-07",
+                "primary_doc": "x",
+            }
+        ],
+        "x" * 4000 + " lly:MounjaroMember country:US",
+    )
+    rows, stats = await run_generate(
+        [NVDA_SEED],
+        wikidata=None,
+        sec=None,
+        gleif=None,
+        edgar=edgar,
+        llm=FakeLLM('Eli Lilly "lly:MounjaroMember country:US" 10-Q'),
+        suites=("filingdoc",),
+        hour_ts=HOUR,
+        now=HOUR,
+        min_employee_year=2025,
+        max_companies=3,
+        filingdoc_target=1,
+    )
+    assert rows == [] and stats.doc_rejected == 1
 
 
 async def test_company_exception_counted_not_raised():

@@ -9,7 +9,9 @@ from needle.legal.projection import (
     code_query_ok,
     code_syntax_query,
     party_tokens,
+    rule_copies,
 )
+from needle.legal.sources import EcfrClient
 
 
 def _case(name: str, court: str = "ca9") -> Case:
@@ -102,3 +104,47 @@ def test_code_syntax_variants():
     assert code_syntax_query(base, "site") == (
         "securities fraud artifice to defraud rule site:law.cornell.edu"
     )
+
+
+def test_rule_copies_need_same_heading_and_similar_text():
+    gold_text = (
+        "strings, rubber bands, and abnormal amounts of dirt or sand. (see rule 22, § 29.2413.)"
+    )
+    hits = [
+        ("7:29.2270", "Foreign matter.", gold_text),
+        ("7:29.2520", "Foreign matter.", gold_text.replace("29.2413", "29.2638")),
+        ("7:29.9999", "Rule 8.", gold_text),
+        ("49:193.2603", "General.", "if the inadvertent operation of a component taken out"),
+        ("14:23.671", "General.", "possibility of confusion and subsequent inadvertent operation."),
+    ]
+    assert rule_copies("7:29.2270", hits) == ["7:29.2520"]
+    assert rule_copies("49:193.2603", hits) == []
+    assert rule_copies("40:1.1", hits) == []
+
+
+async def test_phrase_sections_reads_current_sections(monkeypatch):
+    client = EcfrClient()
+
+    async def fake_get_json(url, **kwargs):
+        assert kwargs["params"]["query"] == '"covered agreement"'
+        return {
+            "results": [
+                {
+                    "hierarchy": {"title": "12", "section": "346.1"},
+                    "headings": {"section": "Purpose and scope of this part."},
+                    "full_text_excerpt": "make the <strong>covered agreement</strong> available",
+                },
+                {
+                    "hierarchy": {"title": "12", "section": "35.1"},
+                    "headings": {"section": "Purpose and scope of this part."},
+                    "full_text_excerpt": "x",
+                    "removed": True,
+                },
+                {"hierarchy": {"title": "12", "section": None}, "headings": {"section": None}},
+            ]
+        }
+
+    monkeypatch.setattr(client, "_get_json", fake_get_json)
+    assert await client.phrase_sections("covered agreement") == [
+        ("12:346.1", "Purpose and scope of this part.", "make the  covered agreement  available")
+    ]

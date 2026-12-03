@@ -1,5 +1,6 @@
 import re
 from datetime import date, timedelta
+from difflib import SequenceMatcher
 
 from needle.legal.models import COURT_PHRASES, Case, CodeSection
 from needle.shared.prompts import clean_llm_line, render_prompt
@@ -11,6 +12,7 @@ MIN_QUERY_WORDS = 3
 CASELAW_SITE = "courtlistener.com"
 CODE_SITE = "law.cornell.edu"
 DATE_WINDOW_DAYS = 45
+COPY_MIN_SIMILARITY = 0.6
 
 CASELAW_SYNTAX_CYCLE = ("plain", "quoted", "plain", "site", "plain", "date")
 CODE_SYNTAX_CYCLE = ("plain", "quoted", "plain", "site")
@@ -124,6 +126,28 @@ def code_query_ok(query: str, *, section: CodeSection) -> bool:
         return False
     norm_text = " ".join(section.text.lower().split())
     return " ".join(spans[0].lower().split()) in norm_text
+
+
+def quoted_span(query: str) -> str:
+    return QUOTED_SPAN_RE.findall(query)[0]
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
+def rule_copies(section_key: str, hits: list[tuple[str, str, str]]) -> list[str]:
+    gold = [(heading, _words(excerpt)) for key, heading, excerpt in hits if key == section_key]
+    copies = set()
+    for key, heading, excerpt in hits:
+        words = _words(excerpt)
+        if key != section_key and any(
+            heading == gold_heading
+            and SequenceMatcher(None, gold_words, words).ratio() >= COPY_MIN_SIMILARITY
+            for gold_heading, gold_words in gold
+        ):
+            copies.add(key)
+    return sorted(copies)
 
 
 def section_excerpt(section: CodeSection) -> str:

@@ -1,6 +1,7 @@
 import asyncio
 import json
 import math
+import re
 import ssl
 import time
 from contextvars import ContextVar
@@ -18,6 +19,12 @@ from needle.shared.retry import (
 )
 
 USER_AGENT = "needle/0.1 (contact@keenable.ai)"
+ARCHIVE_URL_RE = re.compile(
+    r"(?:huggingface|hf)\.co/datasets/keenable-ai/needle-results"
+    r"|keenableai\.github\.io/needle"
+    r"|github(?:usercontent)?\.com/keenableai/needle",
+    re.IGNORECASE,
+)
 
 
 KEEPALIVE_EXPIRY_S = 300.0
@@ -75,6 +82,10 @@ def clamped_chars(requested: int, lo: int, hi: int) -> int | None:
 def capped_snippet(result: SearchResult, snippet_chars: int) -> str:
     snippet = result.snippet or ""
     return snippet[:snippet_chars] if snippet_chars > 0 else snippet
+
+
+def is_archive_url(url: str) -> bool:
+    return ARCHIVE_URL_RE.search(url) is not None
 
 
 def titled_snippet(result: SearchResult, snippet_chars: int) -> str:
@@ -140,6 +151,8 @@ async def _one_search(client: "SearchClient", text: str, num_results: int) -> Se
         results, error = await client.search(text, num_results=num_results)
     finally:
         _REQUEST_TIMES.reset(token)
+    if results:
+        results = [SearchResult(url=r.url) if is_archive_url(r.url) else r for r in results]
     return SearchRun(results=results, error=error, queried_at=sink[0] if sink else None)
 
 

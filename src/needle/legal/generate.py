@@ -15,6 +15,8 @@ from needle.legal.projection import (
     code_query_ok,
     code_syntax_query,
     party_tokens,
+    quoted_span,
+    rule_copies,
 )
 from needle.legal.sources import CourtListenerClient, EcfrClient, month_windows
 from needle.shared.concurrency import bounded_gather
@@ -34,6 +36,7 @@ class GenStats:
     section_fetch_fail: int = 0
     code_no_query: int = 0
     code_rejected: int = 0
+    code_aliased: int = 0
     llm_errors: int = 0
     llm_error_sample: str = ""
     short_courts: int = 0
@@ -122,11 +125,11 @@ async def _code_rows(
 
     async def project(
         entry: tuple[int, str, str, str],
-    ) -> tuple[int, CodeSection | None, str | None, str | tuple[str, str] | None]:
+    ) -> tuple[int, tuple[CodeSection, str, list[str]] | None, str | tuple[str, str] | None]:
         title_num, part, identifier, label = entry
         section = await ecfr.section(title_num, part, identifier, label)
         if section is None:
-            return title_num, None, None, "fetch"
+            return title_num, None, "fetch"
         try:
             text, err = await llm.complete(
                 build_code_prompt(section),
@@ -134,16 +137,17 @@ async def _code_rows(
                 reasoning_effort=REASONING_EFFORT,
             )
         except Exception as exc:
-            return title_num, None, None, ("llm_error", str(exc)[:200])
+            return title_num, None, ("llm_error", str(exc)[:200])
         if err is not None:
             sample = f"{err.get('error_type')}: {err.get('error_message')}"[:200]
-            return title_num, None, None, ("llm_error", sample)
+            return title_num, None, ("llm_error", sample)
         query = clean_code_query(text)
         if query is None:
-            return title_num, None, None, "no_query"
+            return title_num, None, "no_query"
         if not code_query_ok(query, section=section):
-            return title_num, None, None, "rejected"
-        return title_num, section, query, None
+            return title_num, None, "rejected"
+        hits = await ecfr.phrase_sections(quoted_span(query))
+        return title_num, (section, query, rule_copies(section.section_key, hits)), None
 
     all_entries = [e for lst in section_lists for e in lst]
     stats.section_candidates = len(all_entries)
@@ -155,15 +159,15 @@ async def _code_rows(
         "no_query": "code_no_query",
         "rejected": "code_rejected",
     }
-    by_title: dict[int, list[tuple[CodeSection, str]]] = {t: [] for t in titles}
-    for title_num, section, query, drop in projected:
+    by_title: dict[int, list[tuple[CodeSection, str, list[str]]]] = {t: [] for t in titles}
+    for title_num, kept, drop in projected:
         if drop is not None:
             key, sample = drop if isinstance(drop, tuple) else (drop, None)
             setattr(stats, drop_stat[key], getattr(stats, drop_stat[key]) + 1)
             if sample and not stats.llm_error_sample:
                 stats.llm_error_sample = sample
-        elif section is not None and query is not None:
-            by_title[title_num].append((section, query))
+        elif kept is not None:
+            by_title[title_num].append(kept)
 
     rows: list[dict[str, Any]] = []
     syntax_cycle = itertools.cycle(CODE_SYNTAX_CYCLE)
@@ -171,7 +175,8 @@ async def _code_rows(
         selected = by_title[title_num][:per_title]
         if len(selected) < per_title:
             stats.short_titles += 1
-        for section, query in selected:
+        for section, query, copies in selected:
+            stats.code_aliased += bool(copies)
             syntax = next(syntax_cycle)
             rows.append(
                 build_code_row(
@@ -179,6 +184,7 @@ async def _code_rows(
                     query_text=code_syntax_query(query, syntax),
                     syntax=syntax,
                     hour_ts=hour_ts,
+                    copies=copies,
                 )
             )
     stats.code_rows = len(rows)

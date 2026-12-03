@@ -35,6 +35,14 @@ def test_ids_match():
     assert not ids_match({"doi": "10.1/x"}, PaperIds())
 
 
+def test_ids_match_mdpi_url_number():
+    gold = {"doi": "10.3390/plants15223625"}
+    assert ids_match(gold, PaperIds(mdpi={"15223625"}))
+    assert not ids_match(gold, PaperIds(mdpi={"15223626"}))
+    assert not ids_match({"doi": "10.1/x"}, PaperIds(mdpi={"15223625"}))
+    assert not ids_match({"arxiv": "2506.12345"}, PaperIds(mdpi={"15223625"}))
+
+
 def _gold(text, bucket, ids, paper_key):
     return GoldPaper(text=text, paper_key=paper_key, ids=ids, bucket=bucket)
 

@@ -102,10 +102,11 @@ def build_code_row(
     query_text: str,
     syntax: str,
     hour_ts: datetime,
+    copies: list[str] | None = None,
 ) -> dict[str, Any]:
     gold = {
         "case_key": section.section_key,
-        "ids": {"cfr": section.section_key},
+        "ids": {"cfr": section.section_key, "cfr_copies": copies or []},
         "citation": section.citation,
         "heading": section.heading,
     }

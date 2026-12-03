@@ -50,15 +50,19 @@ class FakeCourtListener:
 
 
 class FakeEcfr:
-    def __init__(self, sections, texts):
+    def __init__(self, sections, texts, phrase_hits=()):
         self._sections = sections
         self._texts = texts
+        self._phrase_hits = list(phrase_hits)
 
     async def sections(self, title_num, *, n, seed):
         return list(self._sections.get(title_num, []))[:n]
 
     async def section(self, title_num, part, identifier, heading):
         return self._texts.get((title_num, identifier))
+
+    async def phrase_sections(self, phrase):
+        return self._phrase_hits
 
 
 class FakeLLM:
@@ -165,7 +169,43 @@ async def test_code_rows_project_and_gate():
     )
     assert stats.code_rows == 1
     assert rows[0]["gold"]["ids"]["cfr"] == "17:240.10b-5"
+    assert rows[0]["gold"]["ids"]["cfr_copies"] == []
     assert rows[0]["query_origin"]["bucket"] == "code"
+
+
+async def test_code_gold_adds_copies_of_the_same_rule():
+    from needle.legal.models import CodeSection
+
+    section = CodeSection(
+        title_num=12,
+        part="226",
+        section="226.46",
+        heading="Special disclosure requirements for private education loans.",
+        text="Postsecondary educational expenses means any of the expenses listed here.",
+    )
+    shared = "(3) postsecondary educational expenses means any of the expenses listed"
+    hits = [
+        ("12:226.46", "Special disclosure requirements for private education loans.", shared),
+        ("12:1026.46", "Special disclosure requirements for private education loans.", shared),
+        ("12:1026.48", "Limitations on private education loans.", shared),
+        ("34:668.2", "Special disclosure requirements for private education loans.", "unrelated"),
+    ]
+    rows, stats = await run_generate(
+        courtlistener=None,
+        ecfr=FakeEcfr({12: [("226", "226.46", "x")]}, {(12, "226.46"): section}, hits),
+        llm=FakeLLM('private education loan "postsecondary educational expenses" disclosure'),
+        hour_ts=HOUR,
+        now=NOW,
+        courts=(),
+        per_court=0,
+        months_back=1,
+        months_per_court=1,
+        titles=(12,),
+        per_title=1,
+        seed=0,
+    )
+    assert rows[0]["gold"]["ids"]["cfr_copies"] == ["12:1026.46"]
+    assert stats.code_aliased == 1
 
 
 async def test_code_rows_drop_leaky_queries():

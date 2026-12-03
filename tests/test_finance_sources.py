@@ -1,4 +1,4 @@
-from needle.finance.sources import html_text, quarterly_facts
+from needle.finance.sources import EdgarClient, html_text, quarterly_facts
 
 
 def _fact(val, start, end, fy, fp, form="10-Q"):
@@ -48,3 +48,49 @@ def test_quarterly_facts_eps_uses_per_share_unit():
 def test_html_text_strips_markup():
     html = "<html><head><title>x</title></head><body><p>Net income was <b>$5</b></p><script>bad()</script></body></html>"
     assert html_text(html) == "Net income was $5"
+
+
+def test_html_text_skips_inline_xbrl_header():
+    html = (
+        '<body><div style="display:none"><ix:header><ix:hidden>'
+        "<ix:nonNumeric>lly:MounjaroMember</ix:nonNumeric></ix:hidden>"
+        "<ix:resources>country:US</ix:resources></ix:header></div>"
+        "<p>Mounjaro revenue grew</p></body>"
+    )
+    assert html_text(html) == "Mounjaro revenue grew"
+
+
+async def test_phrase_filings_reads_accessions_and_dates(monkeypatch):
+    client = EdgarClient()
+    seen = {}
+
+    async def fake_get(url, params=None, headers=None):
+        seen.update(params)
+        return {
+            "hits": {
+                "hits": [
+                    {"_source": {"adsh": "0001650372-26-000024", "file_date": "2026-04-30"}},
+                    {"_source": {"adsh": "0001650372-26-000024", "file_date": "2026-04-30"}},
+                    {"_source": {"adsh": "0001650372-26-000027", "file_date": "2026-05-01"}},
+                    {"_source": {}},
+                ]
+            }
+        }
+
+    monkeypatch.setattr(client, "_get", fake_get)
+    hits = await client.phrase_filings("quarter ended March 31, 2026", 1650372)
+    assert hits == [
+        ("0001650372-26-000024", "2026-04-30"),
+        ("0001650372-26-000027", "2026-05-01"),
+    ]
+    assert seen == {"q": '"quarter ended March 31, 2026"', "ciks": "0001650372"}
+
+
+async def test_phrase_filings_empty_on_error(monkeypatch):
+    client = EdgarClient()
+
+    async def fake_get(url, params=None, headers=None):
+        return None
+
+    monkeypatch.setattr(client, "_get", fake_get)
+    assert await client.phrase_filings("x y", 1) == []

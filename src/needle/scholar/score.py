@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from needle.scholar.idconv import IdConverter
-from needle.scholar.ids import MATCH_FIELDS, PaperIds, extract_ids
+from needle.scholar.ids import MATCH_FIELDS, PaperIds, extract_ids, mdpi_number
 from needle.shared.recall import (
     build_match_rows,
     first_rank,
@@ -23,7 +23,9 @@ class GoldPaper:
 
 
 def ids_match(gold: dict[str, str], found: PaperIds) -> bool:
-    return any(k in MATCH_FIELDS and v in getattr(found, k) for k, v in gold.items())
+    if any(k in MATCH_FIELDS and v in getattr(found, k) for k, v in gold.items()):
+        return True
+    return mdpi_number(gold.get("doi", "")) in found.mdpi
 
 
 def _summary(per_query: list[dict], latency: dict | None) -> dict[str, Any]:
