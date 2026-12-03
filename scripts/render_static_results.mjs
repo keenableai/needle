@@ -62,7 +62,7 @@ const readSnapshot = (page) => page.evaluate(() => {
     lastRun: new Date(history[history.length - 1].ts).toISOString(),
     pricesAsOf: PRICES_ASOF,
     base: document.querySelector('meta[property="og:url"]').content,
-    families: Object.fromEntries(ENGINE_FAMILY),
+    families: Object.fromEntries(ENGINE_FAMILY ?? []),
     logo: document.querySelector(".brand svg")?.outerHTML ?? "",
   };
 });
