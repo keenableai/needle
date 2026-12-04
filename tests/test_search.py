@@ -4,6 +4,7 @@ import re
 import threading
 from datetime import UTC, date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from string import ascii_lowercase
 
 import httpx
 import pytest
@@ -992,136 +993,80 @@ async def test_yep_maps_projected_fields_and_query_filters(monkeypatch):
     assert calls["url"] == "https://platform.yep.com/api/v1/search"
     assert calls["headers"] == {"Authorization": "Bearer k"}
     assert calls["json"] == {
-        "query": "acme filing",
+        "query": "acme filing site:sec.gov site:www.sec.gov site:example.co.uk",
         "limit": 5,
         "lang": "en",
         "select": ["url", "title", "description", "highlights", "publish_time"],
-        "filter": '(@domain IN ["sec.gov", "example.co.uk"] AND @publish_time >= "2026-06-01" AND @publish_time <= "2026-06-30")',
+        "filter": '(@publish_time >= "2026-06-01" AND @publish_time <= "2026-06-30")',
     }
-
-
-@pytest.mark.parametrize(
-    "operator,expected",
-    [
-        ("site:docs.example.org", '@domain IN ["example.org"]'),
-        ("after:2026-06-01", '@publish_time >= "2026-06-01"'),
-        ("before:2026-06-30", '@publish_time <= "2026-06-30"'),
-    ],
-)
-async def test_yep_single_filter(monkeypatch, operator, expected):
-    c = YepClient(api_key="k")
-    fake, calls = _canned({"results": []})
-    monkeypatch.setattr(c, "_request_json", fake)
-    await c.search(f"acme filing {operator}")
-    assert calls["json"]["filter"] == expected
-
-
-@pytest.mark.parametrize("with_dates", [False, True])
-async def test_yep_filter_accepts_50_distinct_domains(monkeypatch, with_dates):
-    c = YepClient(api_key="k")
-    fake, calls = _canned({"results": []})
-    monkeypatch.setattr(c, "_request_json", fake)
-    domains = [f"d{i}.com" for i in range(1, 51)]
-    query = "filing " + " ".join(f"site:{d}" for d in domains) + " site:www.d1.com"
-    expected = f"@domain IN {json.dumps(domains)}"
-    if with_dates:
-        query += " after:2026-06-01 before:2026-06-30"
-        expected = (
-            f'({expected} AND @publish_time >= "2026-06-01" AND @publish_time <= "2026-06-30")'
-        )
-    assert await c.search(query) == ([], None)
-    assert calls["json"]["query"] == "filing"
-    assert calls["json"]["filter"] == expected
 
 
 @pytest.mark.parametrize(
     "query,native_query,expected_filter",
     [
         ("site:sec.gov", "site:sec.gov", None),
+        ("quantum physics site:xn--a.example.org", "quantum physics site:xn--a.example.org", None),
+        ("SITE:Docs.SEC.gov/edgar  filing", "SITE:Docs.SEC.gov/edgar  filing", None),
+        ("filing after:yesterday", "filing after:yesterday", None),
+        (
+            '"issued after:2024-01-01 in print" AFTER:2026-06-01',
+            '"issued after:2024-01-01 in print"',
+            '@publish_time >= "2026-06-01"',
+        ),
         (
             "site:sec.gov after:2026-06-01 site:nasa.gov",
             "site:sec.gov site:nasa.gov",
             '@publish_time >= "2026-06-01"',
         ),
+        (
+            'before:2026-06-30 "acme  filing" site:bad_label.sec.gov',
+            '"acme  filing" site:bad_label.sec.gov',
+            '@publish_time <= "2026-06-30"',
+        ),
     ],
 )
-async def test_yep_returns_pages_for_site_only_query(
+async def test_yep_sends_native_query_and_translates_dates(
     monkeypatch, query, native_query, expected_filter
 ):
     c = YepClient(api_key="k")
-    urls = ["https://www.sec.gov/about", "https://www.sec.gov/edgar"]
-    fake, calls = _canned({"results": [{"fields": {"url": url}} for url in urls]})
+    fake, calls = _canned({"results": []})
     monkeypatch.setattr(c, "_request_json", fake)
-    assert await c.search(query, num_results=2) == ([SearchResult(url=url) for url in urls], None)
+    assert await c.search(query) == ([], None)
     assert calls["json"]["query"] == native_query
     assert calls["json"].get("filter") == expected_filter
 
 
-async def test_yep_site_only_query_accepts_50_distinct_domains(monkeypatch):
-    c = YepClient(api_key="k")
-    fake, calls = _canned({"results": []})
-    monkeypatch.setattr(c, "_request_json", fake)
-    sites = [
-        f"site:{letter}.{tld}" for tld in ("de", "fr") for letter in "abcdefghijklmnopqrstuvwxyz"
-    ]
-    query = "site:www.a.de " + " ".join(sites[:50]) + " before:2026-06-30"
-    assert await c.search(query) == ([], None)
-    assert calls["json"]["query"].split() == ["site:www.a.de", *sites[1:50]]
-    assert calls["json"]["filter"] == '@publish_time <= "2026-06-30"'
-
-
-@pytest.mark.parametrize("extra_operand", ["", " site:bad_label.d01.com"])
-async def test_yep_shortens_long_site_only_queries(monkeypatch, extra_operand):
-    c = YepClient(api_key="k")
-    fake, calls = _canned({"results": []})
-    monkeypatch.setattr(c, "_request_json", fake)
-    domains = [f"d{i:02d}.com" for i in range(1, 31)]
-    query = " ".join(f"site:docs.{domain}" for domain in domains) + extra_operand
-    expected = " ".join(f"site:{domain}" for domain in domains) + extra_operand
-    assert len(expected) <= 512 < len(query)
-    assert await c.search(query) == ([], None)
-    assert calls["json"]["query"] == expected
-    assert "filter" not in calls["json"]
-
-
-@pytest.mark.parametrize(
-    "sites",
-    [
-        ["docs.example.org", "bad_label.example.org"],
-        ["bad_label.example.org", "docs.example.org"],
-    ],
-)
-async def test_yep_keeps_literal_site_operand_alongside_same_domain(monkeypatch, sites):
-    c = YepClient(api_key="k")
-    fake, calls = _canned({"results": []})
-    monkeypatch.setattr(c, "_request_json", fake)
-    query = " ".join(f"site:{site}" for site in sites)
-    assert await c.search(query) == ([], None)
-    assert calls["json"]["query"] == query
-
-
-@pytest.mark.parametrize("text", ["", "filing "])
-@pytest.mark.parametrize("dates", ["", " after:2026-06-01 before:2026-06-30"])
-async def test_yep_rejects_51_distinct_domains_before_request(monkeypatch, text, dates):
-    c = YepClient(api_key="k")
-    fake, calls = _canned({"results": []})
-    monkeypatch.setattr(c, "_request_json", fake)
-    sites = [
-        f"site:{letter}.{tld}" for tld in ("de", "fr") for letter in "abcdefghijklmnopqrstuvwxyz"
-    ]
-    query = text + " ".join(sites[:51]) + dates
-    results, err = await c.search(query)
-    assert results is None
-    assert err["error_type"] == "invalid_query"
-    assert "50" in err["error_message"]
-    assert calls == {}
-
-
 @pytest.mark.parametrize(
     "query",
-    [" ", "after:2026-06-01 before:2026-06-30", " ".join(f"site:domain{i}.org" for i in range(40))],
+    [
+        " ".join(
+            [f"site:{letter}.{tld}" for tld in ("de", "fr") for letter in ascii_lowercase][:51]
+        ),
+        " ".join(f"site:docs.d{i:02d}.com" for i in range(1, 31)),
+        "x" * 513,
+    ],
+    ids=["51-domains", "long-site-query", "long-text"],
 )
-async def test_yep_rejects_unrepresentable_query_locally(monkeypatch, query):
+async def test_yep_propagates_service_rejections(monkeypatch, query):
+    c = YepClient(api_key="k")
+    refusal = {"reason": "malformed_request", "validation": {"issues": [{"path": "/query"}]}}
+
+    def respond(request):
+        assert json.loads(request.content)["query"] == query
+        return httpx.Response(400, json=refusal)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http:
+        monkeypatch.setattr(c, "_http", lambda: http)
+        results, err = await c.search(query)
+    assert results is None
+    assert err["error_type"] == "http_error"
+    status, body = err["error_message"].split(": ", 1)
+    assert status == "400"
+    assert json.loads(body) == refusal
+
+
+@pytest.mark.parametrize("query", [" ", "after:2026-06-01 before:2026-06-30"])
+async def test_yep_rejects_queries_without_search_text(monkeypatch, query):
     c = YepClient(api_key="k")
     fake, calls = _canned({"results": []})
     monkeypatch.setattr(c, "_request_json", fake)
@@ -1138,10 +1083,8 @@ async def test_yep_request_limits_and_empty_results(monkeypatch):
     assert await c.search("hi", num_results=0) == ([], None)
     assert await c.search("hi", num_results=-1) == ([], None)
     assert calls == {}
-    assert await c.search("words " * 200, num_results=200) == ([], None)
+    assert await c.search("hi", num_results=200) == ([], None)
     assert calls["json"]["limit"] == 50
-    assert 0 < len(calls["json"]["query"]) <= 512
-    assert "filter" not in calls["json"]
 
 
 @pytest.mark.parametrize("payload", [None, {}, {"results": None}, {"results": {}}])

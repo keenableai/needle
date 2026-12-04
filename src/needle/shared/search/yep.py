@@ -1,77 +1,36 @@
-import json
-
-import tldextract
+import re
 
 from needle.shared.search.base import HttpSearchClient, SearchResult
-from needle.shared.search.queryops import QueryOps, clipped_text, parse_ops
+from needle.shared.search.queryops import parse_iso_date
 
-MAX_QUERY_CHARS = 512
 MAX_RESULTS = 50
-MAX_DOMAINS = 50
-TLD_EXTRACT = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None)
+PHRASE_OR_DATE = re.compile(r'"[^"]*"|(?<!\S)(after|before):(\S+)', re.IGNORECASE)
 
 
-def _filter(ops: QueryOps, domains: list[str]) -> str:
-    clauses = []
-    if domains:
-        clauses.append(f"@domain IN {json.dumps(domains, ensure_ascii=False)}")
-    if ops.after:
-        clauses.append(f'@publish_time >= "{ops.after.isoformat()}"')
-    if ops.before:
-        clauses.append(f'@publish_time <= "{ops.before.isoformat()}"')
+def _query_and_filter(query: str) -> tuple[str, str]:
+    dates: dict[str, str] = {}
+    parts: list[str] = []
+    end = 0
+    for match in PHRASE_OR_DATE.finditer(query):
+        key, value = match.groups()
+        if value is None or (day := parse_iso_date(value)) is None:
+            continue
+        dates[key.lower()] = day.isoformat()
+        preceding = query[end : match.start()]
+        parts.append(preceding.removesuffix(" "))
+        end = match.end()
+        if not preceding.endswith(" ") and query.startswith(" ", end):
+            end += 1
+    if not dates:
+        return query, ""
+    parts.append(query[end:])
+    clauses = [
+        f'@publish_time {operator} "{dates[key]}"'
+        for key, operator in (("after", ">="), ("before", "<="))
+        if key in dates
+    ]
     expression = " AND ".join(clauses)
-    return f"({expression})" if len(clauses) > 1 else expression
-
-
-def _short_site_operand(site: str, domain: str) -> str:
-    # Yep searches malformed operands as words, so shortening them could change the query.
-    for label in site.split("."):
-        if not label.replace("-", "").isalnum():
-            return site
-    return domain
-
-
-def _site_only_query(domain_by_site: dict[str, str]) -> str:
-    if not domain_by_site:
-        raise ValueError("Yep requires search text or a site: operator")
-
-    original_by_short_form: dict[str, str] = {}
-    for site, domain in domain_by_site.items():
-        original_by_short_form.setdefault(_short_site_operand(site, domain), site)
-
-    # Prefer the original hostnames. Try their shorter spellings only if needed.
-    for sites in (original_by_short_form.values(), original_by_short_form.keys()):
-        query = " ".join(f"site:{site}" for site in sites)
-        if len(query) <= MAX_QUERY_CHARS:
-            return query
-    raise ValueError(f"Site-only query exceeds {MAX_QUERY_CHARS} characters")
-
-
-def _request_body(query: str, limit: int) -> dict[str, object]:
-    ops = parse_ops(query)
-    domain_by_site = {
-        site: TLD_EXTRACT(site).top_domain_under_public_suffix or site for site in ops.sites
-    }
-    domains = list(dict.fromkeys(domain_by_site.values()))
-    if len(domains) > MAX_DOMAINS:
-        raise ValueError(f"Yep allows at most {MAX_DOMAINS} distinct domains per query")
-
-    if ops.text:
-        text = clipped_text(ops.text, MAX_QUERY_CHARS)
-        filter_domains = domains
-    else:
-        text = _site_only_query(domain_by_site)
-        filter_domains = []
-
-    body: dict[str, object] = {
-        "query": text,
-        "lang": "en",
-        "limit": limit,
-        "select": ["url", "title", "description", "highlights", "publish_time"],
-    }
-    if filters := _filter(ops, filter_domains):
-        body["filter"] = filters
-    return body
+    return "".join(parts), f"({expression})" if len(clauses) > 1 else expression
 
 
 class YepClient(HttpSearchClient):
@@ -84,10 +43,20 @@ class YepClient(HttpSearchClient):
         if num_results <= 0:
             return [], None
         limit = min(num_results, MAX_RESULTS)
-        try:
-            body = _request_body(query, limit)
-        except ValueError as exc:
-            return None, {"error_type": "invalid_query", "error_message": str(exc)}
+        text, filters = _query_and_filter(query)
+        if not text.strip():
+            return None, {
+                "error_type": "invalid_query",
+                "error_message": "Yep requires search text or a site: operator",
+            }
+        body: dict[str, object] = {
+            "query": text,
+            "lang": "en",
+            "limit": limit,
+            "select": ["url", "title", "description", "highlights", "publish_time"],
+        }
+        if filters:
+            body["filter"] = filters
         payload, err = await self._request_json(
             "POST",
             f"{self.base_url}/api/v1/search",
