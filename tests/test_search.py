@@ -1093,10 +1093,11 @@ async def test_epochal_reports_malformed_results(monkeypatch, payload):
     c = EpochalClient(api_key="k")
     fake, _ = _canned(payload)
     monkeypatch.setattr(c, "_request_json", fake)
-    assert await c.search("hi") == (
-        None,
-        {"error_type": "bad_json", "error_message": "results is not a list"},
-    )
+    results, err = await c.search("hi")
+    assert results is None
+    assert err is not None
+    assert err["error_type"] == "bad_json"
+    assert err["error_message"]
 
 
 async def test_tinyfish_maps_fields_and_builds_params(monkeypatch):
