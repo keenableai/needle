@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any
 
 from needle.shared.search.base import HttpSearchClient, SearchResult
@@ -27,7 +27,7 @@ class EpochalClient(HttpSearchClient):
             body["domains"] = list(ops.sites)
         if ops.after:
             body["published_after"] = f"{ops.after.isoformat()}T00:00:00Z"
-        if ops.before:
+        if ops.before and ops.before < date.max:
             body["published_before"] = f"{(ops.before + timedelta(days=1)).isoformat()}T00:00:00Z"
         payload, err = await self._request_json(
             "POST",
@@ -38,6 +38,8 @@ class EpochalClient(HttpSearchClient):
         if err is not None:
             return None, err
         raw = payload.get("results") if isinstance(payload, dict) else None
+        if not isinstance(raw, list):
+            return None, {"error_type": "bad_json", "error_message": "results is not a list"}
         results = [
             SearchResult(
                 url=r["url"],
@@ -45,7 +47,7 @@ class EpochalClient(HttpSearchClient):
                 snippet=r.get("snippet") or None,
                 published_date=r.get("published_at") or None,
             )
-            for r in (raw if isinstance(raw, list) else [])
+            for r in raw
             if isinstance(r, dict) and r.get("url")
         ]
         return results[:num_results], None

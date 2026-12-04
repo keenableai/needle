@@ -1070,14 +1070,33 @@ async def test_epochal_maps_fields_and_builds_body(monkeypatch):
     assert calls["headers"] == {"x-api-key": "k"}
 
 
-async def test_epochal_clamps_limits_and_tolerates_null_results(monkeypatch):
+async def test_epochal_clamps_limits(monkeypatch):
     c = EpochalClient(api_key="k")
-    fake, calls = _canned({"results": None})
+    fake, calls = _canned({"results": []})
     monkeypatch.setattr(c, "_request_json", fake)
     assert await c.search("w " * 600, num_results=80) == ([], None)
     assert calls["json"]["num_results"] == 20
     assert len(calls["json"]["query"]) <= 1000
     assert set(calls["json"]) == {"query", "num_results"}
+
+
+async def test_epochal_omits_published_before_at_max_date(monkeypatch):
+    c = EpochalClient(api_key="k")
+    fake, calls = _canned({"results": []})
+    monkeypatch.setattr(c, "_request_json", fake)
+    assert await c.search("filings before:9999-12-31") == ([], None)
+    assert calls["json"] == {"query": "filings", "num_results": 10}
+
+
+@pytest.mark.parametrize("payload", [{}, {"results": None}, {"results": {}}, []])
+async def test_epochal_reports_malformed_results(monkeypatch, payload):
+    c = EpochalClient(api_key="k")
+    fake, _ = _canned(payload)
+    monkeypatch.setattr(c, "_request_json", fake)
+    assert await c.search("hi") == (
+        None,
+        {"error_type": "bad_json", "error_message": "results is not a list"},
+    )
 
 
 async def test_tinyfish_maps_fields_and_builds_params(monkeypatch):
