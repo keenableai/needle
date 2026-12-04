@@ -3526,6 +3526,8 @@ async function main() {
     for (const b of ev.currentTarget.querySelectorAll("button")) b.setAttribute("aria-pressed", b === btn);
     renderIndependence(btn.dataset.range);
   });
+  matchMedia("(max-width: 640px)").addEventListener("change", () =>
+    renderIndependence(document.querySelector('#independence-range [aria-pressed="true"]').dataset.range));
   initRunBrowser();
   initChartTools();
   revealHash();
