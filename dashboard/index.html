@@ -2696,7 +2696,8 @@ function renderSharingGraph(holder, engines, pairs, uniqAgg) {
     const hit = hits.appendChild(el("path", { d: path, class: "sg-hit" }));
     g.appendChild(arrowAt(p2.x - u2.x * TRIM, p2.y - u2.y * TRIM, u2.x, u2.y));
     if (d.tie) g.appendChild(arrowAt(p1.x + u1.x * TRIM, p1.y + u1.y * TRIM, -u1.x, -u1.y));
-    g.appendChild(el("title", {}, `${displayName(d.borrower)} ${d.tie ? "↔" : "borrows from"} ${displayName(d.source)}: suspicious sharing on ${fmtPct(d.share)} of queries; uniqueness ${displayName(d.borrower)} ${fmtPct(uniqPct(d.borrower))} vs ${displayName(d.source)} ${fmtPct(uniqPct(d.source))}${d.tie ? " — direction unclear" : ""}`));
+    const tip = `${displayName(d.borrower)} ${d.tie ? "↔" : "borrows from"} ${displayName(d.source)}: suspicious sharing on ${fmtPct(d.share)} of queries; uniqueness ${displayName(d.borrower)} ${fmtPct(uniqPct(d.borrower))} vs ${displayName(d.source)} ${fmtPct(uniqPct(d.source))}${d.tie ? " — direction unclear" : ""}`;
+    for (const n of [g, hit]) n.appendChild(el("title", {}, tip));
     g.appendChild(line);
     svg.appendChild(g);
     const spot = [0.5, 0.38, 0.62, 0.26, 0.74].map((t) => {
