@@ -202,11 +202,15 @@ URLs and snippets for arXiv ids, DOIs, and PMIDs; a query is a hit when an
 id matches the gold paper. An MDPI article URL
 (`mdpi.com/<issn>/<volume>/<issue>/<article>`) carries no DOI, so `generate`
 resolves each `10.3390/` gold DOI through doi.org and stores its landing
-path as an `mdpi` id; a result URL with that path matches. The report
-separates per-bucket recall
-(`by_bucket`) and splits misses into system-specific vs universal. Pages
-with no inline identifier cannot match, so recall is a lower bound, the
-same for every engine.
+path as an `mdpi` id; a result URL with that path matches. A result also
+matches when its title holds the gold paper's title (case, punctuation and
+width folded, whole words in order, titles of at least four words), so a
+publisher page whose URL and snippet carry no identifier still counts; the
+snippet is not searched for the title, since a citing page quotes it. The
+report separates per-bucket recall
+(`by_bucket`) and splits misses into system-specific vs universal. A page
+with neither an inline identifier nor the paper's title cannot match, so
+recall is a lower bound.
 
 ## legal
 

@@ -3,6 +3,7 @@ import sys
 
 from needle.scholar.generate import QUERY_BUCKETS, GenStats, run_generate
 from needle.scholar.idconv import IdConverter
+from needle.scholar.ids import title_key
 from needle.scholar.models import AGE_BUCKETS
 from needle.scholar.projection import LLM_BUCKETS
 from needle.scholar.score import GoldPaper, run_papers
@@ -30,10 +31,13 @@ KNOWN_SUITES = ("arxiv", "europepmc")
 def _gold_paper(row: dict) -> GoldPaper:
     gold = row["gold"]
     origin = row.get("query_origin") or {}
+    ids = {k: str(v) for k, v in (gold.get("ids") or {}).items()}
+    if title := title_key(str((origin.get("provenance") or {}).get("title") or "")):
+        ids["title"] = title
     return GoldPaper(
         text=str(row["query_text"]),
         paper_key=str(gold.get("paper_key") or ""),
-        ids={k: str(v) for k, v in (gold.get("ids") or {}).items()},
+        ids=ids,
         bucket=str(origin.get("bucket") or "unknown"),
     )
 

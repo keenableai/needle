@@ -5,6 +5,8 @@ from needle.scholar.ids import (
     extract_mdpi,
     extract_pmcid,
     extract_pmid,
+    extract_title,
+    title_key,
 )
 from needle.shared.search import SearchResult
 
@@ -125,3 +127,42 @@ def test_extract_doi_strips_trailing_punctuation():
     assert extract_doi("", "doi:10.1038/nature12373: a study") == {"10.1038/nature12373"}
     assert extract_doi("https://doi.org/10.1038/nature12373/", "") == {"10.1038/nature12373"}
     assert extract_doi("https://x.com/doi/10.1002/etc.4890/pdf/", "") == {"10.1002/etc.4890"}
+
+
+def test_title_key_folds_case_punctuation_and_width():
+    assert title_key("Kelp\u2010Mediated Parasite Removal, by Forage Fish.") == (
+        "kelp mediated parasite removal by forage fish"
+    )
+    assert title_key("\uff21 Study") == "a study"
+    assert title_key("") == ""
+
+
+def test_extract_title_finds_the_gold_title_inside_a_page_title():
+    gold = title_key("Kelp-Mediated Parasite Removal by Forage Fish")
+    assert extract_title("Kelp\u2010Mediated Parasite Removal by Forage Fish - PMC", gold) == {gold}
+    assert extract_title("(PDF) Kelp-mediated parasite removal by forage fish | Ecology", gold) == {
+        gold
+    }
+
+
+def test_extract_title_needs_whole_words_in_order():
+    gold = title_key("Kelp-Mediated Parasite Removal by Forage Fish")
+    assert extract_title("Parasite Removal by Forage Fish, Kelp-Mediated", gold) == set()
+    assert extract_title("Kelp-Mediated Parasite Removal by Forage Fishes", gold) == set()
+    assert extract_title("", gold) == set()
+
+
+def test_extract_title_ignores_a_short_gold_title():
+    assert extract_title("Attention Is All", title_key("Attention Is All")) == set()
+    assert extract_title("anything", "") == set()
+
+
+def test_extract_ids_match_dict_shows_a_title_match():
+    gold = title_key("Kelp-Mediated Parasite Removal by Forage Fish")
+    result = SearchResult(
+        url="https://example.org/a/1", title="Kelp-Mediated Parasite Removal by Forage Fish"
+    )
+    assert extract_ids(result, snippet_chars=500, gold_title=gold).as_match_dict() == {
+        "title": [gold]
+    }
+    assert extract_ids(result, snippet_chars=500).as_match_dict() == {}

@@ -69,3 +69,16 @@ def test_load_gold_rows_accepts_nested_objects(tmp_path):
     rows = _load_gold_rows(_write(tmp_path, [row]))
     assert len(rows) == 1
     assert _gold_paper(rows[0]).ids == {"pmid": "999"}
+
+
+def test_gold_paper_takes_the_title_from_provenance(tmp_path):
+    origin = {
+        "bucket": "body",
+        "suite": "arxiv",
+        "provenance": {"title": "Praxis-1: From Video Pretraining to Robot Control"},
+    }
+    rows = _load_gold_rows(_write(tmp_path, [_row(query_origin=json.dumps(origin))]))
+    assert _gold_paper(rows[0]).ids == {
+        "arxiv": "2606.1",
+        "title": "praxis 1 from video pretraining to robot control",
+    }
