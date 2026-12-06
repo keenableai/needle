@@ -17,6 +17,7 @@ from needle.shared.search import (
     ClaudeSearchClient,
     ContextDevClient,
     DeepSeekClient,
+    EpochalClient,
     ExaClient,
     FirecrawlClient,
     JinaClient,
@@ -1022,6 +1023,58 @@ async def test_webiq_clamps_snippet_chars(monkeypatch, chars, expected):
     assert calls["json"]["maxLength"] == expected
 
 
+async def test_epochal_maps_fields_and_builds_body(monkeypatch):
+    payload = {
+        "request_id": "r",
+        "results": [
+            {
+                "url": "https://a",
+                "title": "Title A",
+                "snippet": "Body A",
+                "published_at": "2026-11-18T19:00:00Z",
+                "domain": "a",
+            },
+            {"url": "https://b", "title": "", "snippet": "", "published_at": None},
+            {"title": "no url"},
+        ],
+    }
+    c = EpochalClient(api_key="k")
+    fake, calls = _canned(payload)
+    monkeypatch.setattr(c, "_request_json", fake)
+
+    results, err = await c.search(
+        "hi site:sec.gov site:nasdaq.com after:2026-06-01 before:2026-06-30", num_results=5
+    )
+    assert err is None
+    assert results == [
+        SearchResult(
+            url="https://a",
+            title="Title A",
+            snippet="Body A",
+            published_date="2026-11-18T19:00:00Z",
+        ),
+        SearchResult(url="https://b"),
+    ]
+    assert calls["url"] == "https://api.epochal.com/v1/search"
+    assert calls["json"] == {
+        "query": "hi",
+        "num_results": 5,
+        "domains": ["sec.gov", "nasdaq.com"],
+        "published_after": "2026-06-01T00:00:00Z",
+        "published_before": "2026-07-01T00:00:00Z",
+    }
+    assert calls["headers"] == {"x-api-key": "k"}
+
+
+async def test_epochal_clamps_limits_and_tolerates_null_results(monkeypatch):
+    c = EpochalClient(api_key="k")
+    fake, calls = _canned({"results": None})
+    monkeypatch.setattr(c, "_request_json", fake)
+    assert await c.search("w " * 600, num_results=80) == ([], None)
+    assert calls["json"]["num_results"] == 20
+    assert len(calls["json"]["query"]) <= 1000
+
+
 async def test_tinyfish_maps_fields_and_builds_params(monkeypatch):
     payload = {
         "results": [
@@ -1471,6 +1524,7 @@ def test_factory_builds_new_engines(monkeypatch):
     monkeypatch.setenv("DEEPSEEK_API_KEY", "dk")
     monkeypatch.setenv("SELTZ_API_KEY", "slk")
     monkeypatch.setenv("WEBIQ_API_TOKEN", "wk")
+    monkeypatch.setenv("EPOCHAL_API_KEY", "epk")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "ak")
     monkeypatch.setenv("OPENAI_API_KEY", "oak")
     clients = build_search_clients(
@@ -1496,6 +1550,7 @@ def test_factory_builds_new_engines(monkeypatch):
             "deepseek",
             "seltz",
             "webiq",
+            "epochal",
         ]
     )
     assert isinstance(clients["google"], SerperClient)
@@ -1543,6 +1598,8 @@ def test_factory_builds_new_engines(monkeypatch):
     assert clients["seltz"].api_key == "slk"
     assert isinstance(clients["webiq"], WebIqClient)
     assert clients["webiq"].api_key == "wk"
+    assert isinstance(clients["epochal"], EpochalClient)
+    assert clients["epochal"].api_key == "epk"
 
 
 def test_factory_builds_engine_variants(monkeypatch):

@@ -9,6 +9,7 @@ from needle.shared.search.chatgpt import ChatGptSearchClient
 from needle.shared.search.claude import ClaudeSearchClient
 from needle.shared.search.context import ContextDevClient
 from needle.shared.search.deepseek import DeepSeekClient
+from needle.shared.search.epochal import EpochalClient
 from needle.shared.search.exa import ExaClient
 from needle.shared.search.firecrawl import FirecrawlClient
 from needle.shared.search.jina import JinaClient
@@ -137,6 +138,10 @@ def _build_webiq(api_key: str | None, snippet_chars: int) -> SearchClient:
     return WebIqClient(api_key=api_key or "", snippet_chars=snippet_chars)
 
 
+def _build_epochal(api_key: str | None, snippet_chars: int) -> SearchClient:
+    return EpochalClient(api_key=api_key or "")
+
+
 def _build_claude(api_key: str | None, snippet_chars: int) -> SearchClient:
     return ClaudeSearchClient(api_key=api_key or "")
 
@@ -193,6 +198,7 @@ ENGINES: dict[str, EngineSpec] = {
     "deepseek": EngineSpec(key_env="DEEPSEEK_API_KEY", key_required=True, build=_build_deepseek),
     "seltz": EngineSpec(key_env="SELTZ_API_KEY", key_required=True, build=_build_seltz),
     "webiq": EngineSpec(key_env="WEBIQ_API_TOKEN", key_required=True, build=_build_webiq),
+    "epochal": EngineSpec(key_env="EPOCHAL_API_KEY", key_required=True, build=_build_epochal),
     "claude-search": EngineSpec(
         key_env="ANTHROPIC_API_KEY", key_required=True, build=_build_claude
     ),
