@@ -3,8 +3,9 @@ import sys
 
 from needle.scholar.generate import QUERY_BUCKETS, GenStats, run_generate
 from needle.scholar.idconv import IdConverter
+from needle.scholar.ids import title_key
 from needle.scholar.models import AGE_BUCKETS
-from needle.scholar.projection import LLM_BUCKETS
+from needle.scholar.projection import LLM_BUCKETS, degrade_title, title_is_specific
 from needle.scholar.score import GoldPaper, run_papers
 from needle.scholar.sources import ArxivClient, EuropePmcClient
 from needle.shared.cli import (
@@ -30,12 +31,26 @@ KNOWN_SUITES = ("arxiv", "europepmc")
 def _gold_paper(row: dict) -> GoldPaper:
     gold = row["gold"]
     origin = row.get("query_origin") or {}
+    ids = {k: str(v) for k, v in (gold.get("ids") or {}).items() if k != "title"}
+    provenance = origin.get("provenance")
+    title = provenance.get("title") if isinstance(provenance, dict) else None
+    if isinstance(title, str) and degrade_title(title) and title_is_specific(title):
+        ids["title"] = title_key(title)
     return GoldPaper(
         text=str(row["query_text"]),
         paper_key=str(gold.get("paper_key") or ""),
-        ids={k: str(v) for k, v in (gold.get("ids") or {}).items()},
+        ids=ids,
         bucket=str(origin.get("bucket") or "unknown"),
     )
+
+
+def _matchable_rows(rows: list[dict]) -> list[dict]:
+    kept = [r for r in rows if _gold_paper(r).ids]
+    if skipped := len(rows) - len(kept):
+        print(f"scholar: skipped {skipped} gold rows with no matchable id", file=sys.stderr)
+    if not kept:
+        raise SystemExit("error: no scholar gold rows with a matchable id")
+    return kept
 
 
 class Scholar:
@@ -118,7 +133,7 @@ class Scholar:
         resolve_pmcids: bool = True,
         search_concurrency: int = 1,
     ) -> None:
-        rows = load_gold_rows(queries, bench="scholar", gold_ok=has_gold_ids)
+        rows = _matchable_rows(load_gold_rows(queries, bench="scholar", gold_ok=has_gold_ids))
         rows = sample_or_exit(
             rows,
             limit,

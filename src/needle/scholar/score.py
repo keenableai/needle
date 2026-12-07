@@ -56,7 +56,10 @@ async def run_papers(
             return pq
         results = results or []
         pq["n_results"] = len(results)
-        found = [extract_ids(r, snippet_chars=snippet_chars) for r in results]
+        gold_title = query.ids.get("title", "")
+        found = [
+            extract_ids(r, snippet_chars=snippet_chars, gold_title=gold_title) for r in results
+        ]
         if idconv is not None and "pmid" in query.ids:
             pending = [f for f in found if f.pmcid and not f.pmid]
             if pending:

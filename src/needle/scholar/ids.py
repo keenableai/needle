@@ -1,4 +1,5 @@
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from urllib.parse import unquote
 
@@ -28,7 +29,10 @@ DOI_RESOLVER_RE = re.compile(r"^(?:https?://)?(?:dx\.)?doi\.org/", re.IGNORECASE
 DOI_FILE_EXT_RE = re.compile(r"\.(?:pdf|e?pub|html?|xml)$", re.IGNORECASE)
 MDPI_URL_RE = re.compile(r"mdpi\.com/(\d{4}-\d{3}[\dx])/(\d+)/(\d+)/(\d+)", re.IGNORECASE)
 
-MATCH_FIELDS = ("arxiv", "doi", "pmid", "mdpi")
+TITLE_WORD_RE = re.compile(r"[^\W_]+")
+TITLE_SEPARATOR_RE = re.compile(r"\s+(?:[|·•–—-]|::)\s+")
+
+MATCH_FIELDS = ("arxiv", "doi", "pmid", "mdpi", "title")
 
 
 @dataclass
@@ -38,6 +42,7 @@ class PaperIds:
     pmid: set[str] = field(default_factory=set)
     pmcid: set[str] = field(default_factory=set)
     mdpi: set[str] = field(default_factory=set)
+    title: set[str] = field(default_factory=set)
 
     def as_match_dict(self) -> dict[str, list[str]]:
         return {k: sorted(v) for k in MATCH_FIELDS if (v := getattr(self, k))}
@@ -88,7 +93,27 @@ def extract_doi(url: str, text: str) -> set[str]:
     return from_url | {_clean_doi(m.group(1)) for m in DOI_RE.finditer(text)}
 
 
-def extract_ids(result: SearchResult, *, snippet_chars: int) -> PaperIds:
+def title_key(text: str) -> str:
+    return " ".join(TITLE_WORD_RE.findall(unicodedata.normalize("NFKC", text).casefold()))
+
+
+def extract_title(result_title: str, gold_title: str) -> set[str]:
+    gold = gold_title.split()
+    if not gold:
+        return set()
+    folded = unicodedata.normalize("NFKC", result_title)
+    parts = [title_key(part).split() for part in TITLE_SEPARATOR_RE.split(folded)]
+    words = [word for part in parts for word in part]
+    starts, ends, at = set(), set(), 0
+    for part in parts:
+        starts.add(at)
+        at += len(part)
+        ends.add(at)
+    hit = any(i + len(gold) in ends and words[i : i + len(gold)] == gold for i in starts)
+    return {gold_title} if hit else set()
+
+
+def extract_ids(result: SearchResult, *, snippet_chars: int, gold_title: str = "") -> PaperIds:
     url = result.url or ""
     text = titled_snippet(result, snippet_chars)
     return PaperIds(
@@ -97,4 +122,5 @@ def extract_ids(result: SearchResult, *, snippet_chars: int) -> PaperIds:
         pmid=extract_pmid(url, text),
         pmcid=extract_pmcid(url),
         mdpi=extract_mdpi(url),
+        title=extract_title(result.title or "", gold_title),
     )

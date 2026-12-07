@@ -51,6 +51,63 @@ async def test_archive_result_never_matches_even_with_the_gold_id_in_its_url():
     assert pq["hit_rank"] is None
 
 
+async def test_title_match_scores_a_page_with_no_inline_identifier():
+    title = "kelp mediated parasite removal by forage fish"
+    gold = _gold("q1", "body", {"doi": "10.1002/ece3.74809", "title": title}, "10.1002/ece3.74809")
+    table = {
+        "q1": [
+            _r("https://example.org/a", "Parasite removal in kelp forests"),
+            _r("https://example.org/b", "Kelp-Mediated Parasite Removal by Forage Fish | Ecology"),
+        ]
+    }
+    report = await run_papers([gold], {"e": FakeEngine("e", table)})
+    pq = report["engines"]["e"]["per_query"][0]
+    assert pq["hit_rank"] == 2
+    assert [r["matched"] for r in pq["results"]] == [False, True]
+    assert pq["results"][1]["ids"] == {"title": [title]}
+
+
+async def test_a_correction_naming_the_paper_is_not_the_paper():
+    title = "kelp mediated parasite removal by forage fish"
+    gold = _gold("q1", "title", {"doi": "10.1002/ece3.74809", "title": title}, "10.1002/ece3.74809")
+    table = {
+        "q1": [
+            _r(
+                "https://example.org/c",
+                "Correction to: Kelp-Mediated Parasite Removal by Forage Fish",
+            ),
+            _r("https://example.org/b", "Kelp-Mediated Parasite Removal by Forage Fish | Ecology"),
+        ]
+    }
+    report = await run_papers([gold], {"e": FakeEngine("e", table)})
+    pq = report["engines"]["e"]["per_query"][0]
+    assert pq["hit_rank"] == 2
+    assert [r["matched"] for r in pq["results"]] == [False, True]
+
+
+async def test_title_in_the_snippet_alone_is_not_a_match():
+    title = "kelp mediated parasite removal by forage fish"
+    gold = _gold("q1", "body", {"doi": "10.1002/ece3.74809", "title": title}, "10.1002/ece3.74809")
+    citing = _r(
+        "https://example.org/c",
+        "A review of cleaning symbioses",
+        "As shown in Kelp-Mediated Parasite Removal by Forage Fish, cleaning is common.",
+    )
+    report = await run_papers([gold], {"e": FakeEngine("e", {"q1": [citing]})})
+    assert report["engines"]["e"]["per_query"][0]["hit_rank"] is None
+
+
+async def test_archive_result_never_matches_by_title():
+    title = "kelp mediated parasite removal by forage fish"
+    gold = _gold("q1", "title", {"arxiv": "2506.00001", "title": title}, "2506.00001")
+    archive = _r(
+        "https://github.com/keenableai/needle/issues/1",
+        "Kelp-Mediated Parasite Removal by Forage Fish",
+    )
+    report = await run_papers([gold], {"e": FakeEngine("e", {"q1": [archive]})})
+    assert report["engines"]["e"]["per_query"][0]["hit_rank"] is None
+
+
 def _gold(text, bucket, ids, paper_key):
     return GoldPaper(text=text, paper_key=paper_key, ids=ids, bucket=bucket)
 

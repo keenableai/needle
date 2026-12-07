@@ -5,6 +5,8 @@ from needle.scholar.ids import (
     extract_mdpi,
     extract_pmcid,
     extract_pmid,
+    extract_title,
+    title_key,
 )
 from needle.shared.search import SearchResult
 
@@ -125,3 +127,78 @@ def test_extract_doi_strips_trailing_punctuation():
     assert extract_doi("", "doi:10.1038/nature12373: a study") == {"10.1038/nature12373"}
     assert extract_doi("https://doi.org/10.1038/nature12373/", "") == {"10.1038/nature12373"}
     assert extract_doi("https://x.com/doi/10.1002/etc.4890/pdf/", "") == {"10.1002/etc.4890"}
+
+
+def test_title_key_folds_case_punctuation_and_width():
+    assert title_key("Kelp\u2010Mediated Parasite Removal, by Forage Fish.") == (
+        "kelp mediated parasite removal by forage fish"
+    )
+    assert title_key("\uff21 Study") == "a study"
+    assert title_key("") == ""
+
+
+def test_extract_title_matches_the_title_alone_or_beside_a_site_name():
+    gold = title_key("Kelp-Mediated Parasite Removal by Forage Fish")
+    assert extract_title("Kelp-mediated parasite removal by forage fish", gold) == {gold}
+    assert extract_title("Kelp\u2010Mediated Parasite Removal by Forage Fish - PMC", gold) == {gold}
+    assert extract_title(
+        "Kelp-Mediated Parasite Removal by Forage Fish | Ecology | Wiley", gold
+    ) == {gold}
+    assert extract_title("Ecology \u2014 Kelp-Mediated Parasite Removal by Forage Fish", gold) == {
+        gold
+    }
+
+
+def test_extract_title_keeps_a_separator_that_is_part_of_the_gold_title():
+    gold = title_key("Looking Back - What Teaching Materials Do Not Remember")
+    assert extract_title("Looking Back - What Teaching Materials Do Not Remember | ACM", gold) == {
+        gold
+    }
+
+
+def test_extract_title_rejects_a_title_that_only_contains_the_gold_title():
+    gold = title_key("Kelp-Mediated Parasite Removal by Forage Fish")
+    assert (
+        extract_title("Correction to: Kelp-Mediated Parasite Removal by Forage Fish", gold) == set()
+    )
+    assert extract_title("Reply to Kelp-Mediated Parasite Removal by Forage Fish", gold) == set()
+    assert extract_title("Kelp-Mediated Parasite Removal by Forage Fishes", gold) == set()
+    assert extract_title("Parasite Removal by Forage Fish, Kelp-Mediated", gold) == set()
+    assert extract_title("", gold) == set()
+
+
+def test_extract_title_folds_width_before_it_looks_for_a_separator():
+    gold = title_key("Kelp-Mediated Parasite Removal by Forage Fish")
+    ascii_pipe = "Kelp-Mediated Parasite Removal by Forage Fish | PMC"
+    assert extract_title(ascii_pipe, gold) == {gold}
+    assert extract_title(ascii_pipe.replace("|", "\uff5c"), gold) == {gold}
+
+
+def test_extract_title_handles_a_title_of_many_parts():
+    gold = title_key("Kelp-Mediated Parasite Removal by Forage Fish")
+    labels = " | ".join(f"label {i}" for i in range(500))
+    assert extract_title(labels, gold) == set()
+    assert extract_title(f"{labels} | Kelp-Mediated Parasite Removal by Forage Fish", gold) == {
+        gold
+    }
+    assert extract_title(f"{labels} | Kelp-Mediated Parasite Removal | by Forage Fish", gold) == {
+        gold
+    }
+    assert (
+        extract_title(f"{labels} | on Kelp-Mediated Parasite Removal by Forage Fish", gold) == set()
+    )
+
+
+def test_extract_title_ignores_an_empty_gold_title():
+    assert extract_title("anything", "") == set()
+
+
+def test_extract_ids_match_dict_shows_a_title_match():
+    gold = title_key("Kelp-Mediated Parasite Removal by Forage Fish")
+    result = SearchResult(
+        url="https://example.org/a/1", title="Kelp-Mediated Parasite Removal by Forage Fish"
+    )
+    assert extract_ids(result, snippet_chars=500, gold_title=gold).as_match_dict() == {
+        "title": [gold]
+    }
+    assert extract_ids(result, snippet_chars=500).as_match_dict() == {}

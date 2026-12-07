@@ -1,6 +1,8 @@
 import json
 
-from needle.scholar.cli import _gold_paper
+import pytest
+
+from needle.scholar.cli import _gold_paper, _matchable_rows
 from needle.shared.cli import has_gold_ids, load_gold_rows
 
 
@@ -69,3 +71,61 @@ def test_load_gold_rows_accepts_nested_objects(tmp_path):
     rows = _load_gold_rows(_write(tmp_path, [row]))
     assert len(rows) == 1
     assert _gold_paper(rows[0]).ids == {"pmid": "999"}
+
+
+def test_gold_paper_takes_the_title_from_provenance(tmp_path):
+    origin = {
+        "bucket": "body",
+        "suite": "arxiv",
+        "provenance": {"title": "Praxis-1: From Video Pretraining to Robot Control"},
+    }
+    rows = _load_gold_rows(_write(tmp_path, [_row(query_origin=json.dumps(origin))]))
+    assert _gold_paper(rows[0]).ids == {
+        "arxiv": "2606.1",
+        "title": "praxis 1 from video pretraining to robot control",
+    }
+
+
+def test_gold_paper_scores_by_its_ids_when_provenance_is_not_an_object(tmp_path):
+    row = {
+        "query_text": "q",
+        "query_origin": {"bucket": "body", "provenance": "legacy import"},
+        "gold": {"ids": {"pmid": "999"}, "paper_key": "999"},
+    }
+    rows = _load_gold_rows(_write(tmp_path, [row]))
+    assert _gold_paper(rows[0]).ids == {"pmid": "999"}
+    row["query_origin"]["provenance"] = {"title": ["not", "a", "string"]}
+    rows = _load_gold_rows(_write(tmp_path, [row]))
+    assert _gold_paper(rows[0]).ids == {"pmid": "999"}
+
+
+def test_gold_paper_takes_no_title_generate_would_reject(tmp_path):
+    for title in ("State-of-the-Art Methods", "A study of the methods"):
+        origin = {"bucket": "body", "provenance": {"title": title}}
+        rows = _load_gold_rows(_write(tmp_path, [_row(query_origin=json.dumps(origin))]))
+        assert _gold_paper(rows[0]).ids == {"arxiv": "2606.1"}, title
+
+
+def test_gold_paper_takes_a_title_only_from_provenance(tmp_path):
+    row = {
+        "query_text": "q",
+        "query_origin": {"bucket": "body"},
+        "gold": {"ids": {"pmid": "999", "title": "methods"}, "paper_key": "999"},
+    }
+    rows = _load_gold_rows(_write(tmp_path, [row]))
+    assert _gold_paper(rows[0]).ids == {"pmid": "999"}
+
+
+def test_a_row_whose_only_id_is_a_supplied_title_is_skipped_and_reported(tmp_path, capsys):
+    title_only = {
+        "query_text": "q2",
+        "query_origin": {"bucket": "body"},
+        "gold": {"ids": {"title": "methods"}, "paper_key": "x"},
+    }
+    rows = _load_gold_rows(_write(tmp_path, [_row(), title_only]))
+    assert len(rows) == 2
+    kept = _matchable_rows(rows)
+    assert [r["query_text"] for r in kept] == ["q"]
+    assert "skipped 1 gold rows with no matchable id" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        _matchable_rows(_load_gold_rows(_write(tmp_path, [title_only])))
