@@ -44,6 +44,15 @@ def _gold_paper(row: dict) -> GoldPaper:
     )
 
 
+def _matchable_rows(rows: list[dict]) -> list[dict]:
+    kept = [r for r in rows if _gold_paper(r).ids]
+    if skipped := len(rows) - len(kept):
+        print(f"scholar: skipped {skipped} gold rows with no matchable id", file=sys.stderr)
+    if not kept:
+        raise SystemExit("error: no scholar gold rows with a matchable id")
+    return kept
+
+
 class Scholar:
     def generate(
         self,
@@ -124,7 +133,7 @@ class Scholar:
         resolve_pmcids: bool = True,
         search_concurrency: int = 1,
     ) -> None:
-        rows = load_gold_rows(queries, bench="scholar", gold_ok=has_gold_ids)
+        rows = _matchable_rows(load_gold_rows(queries, bench="scholar", gold_ok=has_gold_ids))
         rows = sample_or_exit(
             rows,
             limit,

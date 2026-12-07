@@ -1,6 +1,8 @@
 import json
 
-from needle.scholar.cli import _gold_paper
+import pytest
+
+from needle.scholar.cli import _gold_paper, _matchable_rows
 from needle.shared.cli import has_gold_ids, load_gold_rows
 
 
@@ -112,3 +114,18 @@ def test_gold_paper_takes_a_title_only_from_provenance(tmp_path):
     }
     rows = _load_gold_rows(_write(tmp_path, [row]))
     assert _gold_paper(rows[0]).ids == {"pmid": "999"}
+
+
+def test_a_row_whose_only_id_is_a_supplied_title_is_skipped_and_reported(tmp_path, capsys):
+    title_only = {
+        "query_text": "q2",
+        "query_origin": {"bucket": "body"},
+        "gold": {"ids": {"title": "methods"}, "paper_key": "x"},
+    }
+    rows = _load_gold_rows(_write(tmp_path, [_row(), title_only]))
+    assert len(rows) == 2
+    kept = _matchable_rows(rows)
+    assert [r["query_text"] for r in kept] == ["q"]
+    assert "skipped 1 gold rows with no matchable id" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        _matchable_rows(_load_gold_rows(_write(tmp_path, [title_only])))
