@@ -167,6 +167,28 @@ def test_extract_title_rejects_a_title_that_only_contains_the_gold_title():
     assert extract_title("", gold) == set()
 
 
+def test_extract_title_folds_width_before_it_looks_for_a_separator():
+    gold = title_key("Kelp-Mediated Parasite Removal by Forage Fish")
+    ascii_pipe = "Kelp-Mediated Parasite Removal by Forage Fish | PMC"
+    assert extract_title(ascii_pipe, gold) == {gold}
+    assert extract_title(ascii_pipe.replace("|", "\uff5c"), gold) == {gold}
+
+
+def test_extract_title_handles_a_title_of_many_parts():
+    gold = title_key("Kelp-Mediated Parasite Removal by Forage Fish")
+    labels = " | ".join(f"label {i}" for i in range(500))
+    assert extract_title(labels, gold) == set()
+    assert extract_title(f"{labels} | Kelp-Mediated Parasite Removal by Forage Fish", gold) == {
+        gold
+    }
+    assert extract_title(f"{labels} | Kelp-Mediated Parasite Removal | by Forage Fish", gold) == {
+        gold
+    }
+    assert (
+        extract_title(f"{labels} | on Kelp-Mediated Parasite Removal by Forage Fish", gold) == set()
+    )
+
+
 def test_extract_title_ignores_an_empty_gold_title():
     assert extract_title("anything", "") == set()
 

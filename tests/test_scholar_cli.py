@@ -102,3 +102,13 @@ def test_gold_paper_takes_no_title_generate_would_reject(tmp_path):
         origin = {"bucket": "body", "provenance": {"title": title}}
         rows = _load_gold_rows(_write(tmp_path, [_row(query_origin=json.dumps(origin))]))
         assert _gold_paper(rows[0]).ids == {"arxiv": "2606.1"}, title
+
+
+def test_gold_paper_takes_a_title_only_from_provenance(tmp_path):
+    row = {
+        "query_text": "q",
+        "query_origin": {"bucket": "body"},
+        "gold": {"ids": {"pmid": "999", "title": "methods"}, "paper_key": "999"},
+    }
+    rows = _load_gold_rows(_write(tmp_path, [row]))
+    assert _gold_paper(rows[0]).ids == {"pmid": "999"}

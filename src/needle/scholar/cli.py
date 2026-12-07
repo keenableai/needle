@@ -31,7 +31,7 @@ KNOWN_SUITES = ("arxiv", "europepmc")
 def _gold_paper(row: dict) -> GoldPaper:
     gold = row["gold"]
     origin = row.get("query_origin") or {}
-    ids = {k: str(v) for k, v in (gold.get("ids") or {}).items()}
+    ids = {k: str(v) for k, v in (gold.get("ids") or {}).items() if k != "title"}
     provenance = origin.get("provenance")
     title = provenance.get("title") if isinstance(provenance, dict) else None
     if isinstance(title, str) and degrade_title(title) and title_is_specific(title):

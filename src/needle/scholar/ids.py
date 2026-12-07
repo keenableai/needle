@@ -98,11 +98,19 @@ def title_key(text: str) -> str:
 
 
 def extract_title(result_title: str, gold_title: str) -> set[str]:
-    if not gold_title:
+    gold = gold_title.split()
+    if not gold:
         return set()
-    parts = TITLE_SEPARATOR_RE.split(result_title)
-    spans = (parts[i:j] for i in range(len(parts)) for j in range(i + 1, len(parts) + 1))
-    return {gold_title} if any(title_key(" ".join(s)) == gold_title for s in spans) else set()
+    folded = unicodedata.normalize("NFKC", result_title)
+    parts = [title_key(part).split() for part in TITLE_SEPARATOR_RE.split(folded)]
+    words = [word for part in parts for word in part]
+    starts, ends, at = set(), set(), 0
+    for part in parts:
+        starts.add(at)
+        at += len(part)
+        ends.add(at)
+    hit = any(i + len(gold) in ends and words[i : i + len(gold)] == gold for i in starts)
+    return {gold_title} if hit else set()
 
 
 def extract_ids(result: SearchResult, *, snippet_chars: int, gold_title: str = "") -> PaperIds:
