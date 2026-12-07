@@ -203,10 +203,13 @@ id matches the gold paper. An MDPI article URL
 (`mdpi.com/<issn>/<volume>/<issue>/<article>`) carries no DOI, so `generate`
 resolves each `10.3390/` gold DOI through doi.org and stores its landing
 path as an `mdpi` id; a result URL with that path matches. A result also
-matches when its title holds the gold paper's title (case, punctuation and
-width folded, whole words in order, titles of at least four words), so a
-publisher page whose URL and snippet carry no identifier still counts; the
-snippet is not searched for the title, since a citing page quotes it. The
+matches when its title is the gold paper's title (case, punctuation and
+width folded), alone or beside a site name set off by ` | `, ` - ` or a
+similar separator, so a publisher page whose URL and snippet carry no
+identifier still counts. A title that only contains the paper's, such as
+`Correction to: ...`, does not match, and the snippet is not searched, since
+a citing page quotes the title. Only a gold title `generate` would accept
+(four words, specific) is matched. The
 report separates per-bucket recall
 (`by_bucket`) and splits misses into system-specific vs universal. A page
 with neither an inline identifier nor the paper's title cannot match, so

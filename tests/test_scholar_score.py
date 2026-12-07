@@ -67,6 +67,24 @@ async def test_title_match_scores_a_page_with_no_inline_identifier():
     assert pq["results"][1]["ids"] == {"title": [title]}
 
 
+async def test_a_correction_naming_the_paper_is_not_the_paper():
+    title = "kelp mediated parasite removal by forage fish"
+    gold = _gold("q1", "title", {"doi": "10.1002/ece3.74809", "title": title}, "10.1002/ece3.74809")
+    table = {
+        "q1": [
+            _r(
+                "https://example.org/c",
+                "Correction to: Kelp-Mediated Parasite Removal by Forage Fish",
+            ),
+            _r("https://example.org/b", "Kelp-Mediated Parasite Removal by Forage Fish | Ecology"),
+        ]
+    }
+    report = await run_papers([gold], {"e": FakeEngine("e", table)})
+    pq = report["engines"]["e"]["per_query"][0]
+    assert pq["hit_rank"] == 2
+    assert [r["matched"] for r in pq["results"]] == [False, True]
+
+
 async def test_title_in_the_snippet_alone_is_not_a_match():
     title = "kelp mediated parasite removal by forage fish"
     gold = _gold("q1", "body", {"doi": "10.1002/ece3.74809", "title": title}, "10.1002/ece3.74809")

@@ -82,3 +82,23 @@ def test_gold_paper_takes_the_title_from_provenance(tmp_path):
         "arxiv": "2606.1",
         "title": "praxis 1 from video pretraining to robot control",
     }
+
+
+def test_gold_paper_scores_by_its_ids_when_provenance_is_not_an_object(tmp_path):
+    row = {
+        "query_text": "q",
+        "query_origin": {"bucket": "body", "provenance": "legacy import"},
+        "gold": {"ids": {"pmid": "999"}, "paper_key": "999"},
+    }
+    rows = _load_gold_rows(_write(tmp_path, [row]))
+    assert _gold_paper(rows[0]).ids == {"pmid": "999"}
+    row["query_origin"]["provenance"] = {"title": ["not", "a", "string"]}
+    rows = _load_gold_rows(_write(tmp_path, [row]))
+    assert _gold_paper(rows[0]).ids == {"pmid": "999"}
+
+
+def test_gold_paper_takes_no_title_generate_would_reject(tmp_path):
+    for title in ("State-of-the-Art Methods", "A study of the methods"):
+        origin = {"bucket": "body", "provenance": {"title": title}}
+        rows = _load_gold_rows(_write(tmp_path, [_row(query_origin=json.dumps(origin))]))
+        assert _gold_paper(rows[0]).ids == {"arxiv": "2606.1"}, title

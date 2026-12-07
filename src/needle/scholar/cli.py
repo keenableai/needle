@@ -5,7 +5,7 @@ from needle.scholar.generate import QUERY_BUCKETS, GenStats, run_generate
 from needle.scholar.idconv import IdConverter
 from needle.scholar.ids import title_key
 from needle.scholar.models import AGE_BUCKETS
-from needle.scholar.projection import LLM_BUCKETS
+from needle.scholar.projection import LLM_BUCKETS, degrade_title, title_is_specific
 from needle.scholar.score import GoldPaper, run_papers
 from needle.scholar.sources import ArxivClient, EuropePmcClient
 from needle.shared.cli import (
@@ -32,8 +32,10 @@ def _gold_paper(row: dict) -> GoldPaper:
     gold = row["gold"]
     origin = row.get("query_origin") or {}
     ids = {k: str(v) for k, v in (gold.get("ids") or {}).items()}
-    if title := title_key(str((origin.get("provenance") or {}).get("title") or "")):
-        ids["title"] = title
+    provenance = origin.get("provenance")
+    title = provenance.get("title") if isinstance(provenance, dict) else None
+    if isinstance(title, str) and degrade_title(title) and title_is_specific(title):
+        ids["title"] = title_key(title)
     return GoldPaper(
         text=str(row["query_text"]),
         paper_key=str(gold.get("paper_key") or ""),

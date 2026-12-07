@@ -30,7 +30,7 @@ DOI_FILE_EXT_RE = re.compile(r"\.(?:pdf|e?pub|html?|xml)$", re.IGNORECASE)
 MDPI_URL_RE = re.compile(r"mdpi\.com/(\d{4}-\d{3}[\dx])/(\d+)/(\d+)/(\d+)", re.IGNORECASE)
 
 TITLE_WORD_RE = re.compile(r"[^\W_]+")
-MIN_TITLE_WORDS = 4
+TITLE_SEPARATOR_RE = re.compile(r"\s+(?:[|·•–—-]|::)\s+")
 
 MATCH_FIELDS = ("arxiv", "doi", "pmid", "mdpi", "title")
 
@@ -98,9 +98,11 @@ def title_key(text: str) -> str:
 
 
 def extract_title(result_title: str, gold_title: str) -> set[str]:
-    if len(gold_title.split()) < MIN_TITLE_WORDS:
+    if not gold_title:
         return set()
-    return {gold_title} if f" {gold_title} " in f" {title_key(result_title)} " else set()
+    parts = TITLE_SEPARATOR_RE.split(result_title)
+    spans = (parts[i:j] for i in range(len(parts)) for j in range(i + 1, len(parts) + 1))
+    return {gold_title} if any(title_key(" ".join(s)) == gold_title for s in spans) else set()
 
 
 def extract_ids(result: SearchResult, *, snippet_chars: int, gold_title: str = "") -> PaperIds:

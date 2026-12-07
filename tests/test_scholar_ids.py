@@ -137,23 +137,37 @@ def test_title_key_folds_case_punctuation_and_width():
     assert title_key("") == ""
 
 
-def test_extract_title_finds_the_gold_title_inside_a_page_title():
+def test_extract_title_matches_the_title_alone_or_beside_a_site_name():
     gold = title_key("Kelp-Mediated Parasite Removal by Forage Fish")
+    assert extract_title("Kelp-mediated parasite removal by forage fish", gold) == {gold}
     assert extract_title("Kelp\u2010Mediated Parasite Removal by Forage Fish - PMC", gold) == {gold}
-    assert extract_title("(PDF) Kelp-mediated parasite removal by forage fish | Ecology", gold) == {
+    assert extract_title(
+        "Kelp-Mediated Parasite Removal by Forage Fish | Ecology | Wiley", gold
+    ) == {gold}
+    assert extract_title("Ecology \u2014 Kelp-Mediated Parasite Removal by Forage Fish", gold) == {
         gold
     }
 
 
-def test_extract_title_needs_whole_words_in_order():
+def test_extract_title_keeps_a_separator_that_is_part_of_the_gold_title():
+    gold = title_key("Looking Back - What Teaching Materials Do Not Remember")
+    assert extract_title("Looking Back - What Teaching Materials Do Not Remember | ACM", gold) == {
+        gold
+    }
+
+
+def test_extract_title_rejects_a_title_that_only_contains_the_gold_title():
     gold = title_key("Kelp-Mediated Parasite Removal by Forage Fish")
-    assert extract_title("Parasite Removal by Forage Fish, Kelp-Mediated", gold) == set()
+    assert (
+        extract_title("Correction to: Kelp-Mediated Parasite Removal by Forage Fish", gold) == set()
+    )
+    assert extract_title("Reply to Kelp-Mediated Parasite Removal by Forage Fish", gold) == set()
     assert extract_title("Kelp-Mediated Parasite Removal by Forage Fishes", gold) == set()
+    assert extract_title("Parasite Removal by Forage Fish, Kelp-Mediated", gold) == set()
     assert extract_title("", gold) == set()
 
 
-def test_extract_title_ignores_a_short_gold_title():
-    assert extract_title("Attention Is All", title_key("Attention Is All")) == set()
+def test_extract_title_ignores_an_empty_gold_title():
     assert extract_title("anything", "") == set()
 
 
