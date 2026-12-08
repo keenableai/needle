@@ -4,6 +4,7 @@ import re
 import threading
 from datetime import UTC, date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from string import ascii_lowercase
 
 import httpx
 import pytest
@@ -34,6 +35,7 @@ from needle.shared.search import (
     TavilyClient,
     TinyFishClient,
     WebIqClient,
+    YepClient,
     YouClient,
     build_search_clients,
     latency_stats,
@@ -961,6 +963,141 @@ async def test_seltz_tolerates_null_documents(monkeypatch):
     assert calls["json"]["fields"] == {"content": {"max_characters_per_result": 100}}
 
 
+async def test_yep_maps_projected_fields_and_query_filters(monkeypatch):
+    c = YepClient(api_key="k")
+    fake, calls = _canned(
+        {
+            "results": [
+                {
+                    "rank": 1,
+                    "fields": {
+                        "url": "https://a",
+                        "title": "A",
+                        "highlights": ["one", "", "two"],
+                        "publish_time": "2026-06-18",
+                    },
+                },
+                {"rank": 2, "fields": {"url": "https://b", "description": "B", "highlights": None}},
+                {"rank": 3, "fields": {"title": "no URL"}},
+            ]
+        }
+    )
+    monkeypatch.setattr(c, "_request_json", fake)
+
+    results, err = await c.search(OPS_QUERY + " site:www.sec.gov site:example.co.uk", num_results=5)
+    assert err is None
+    assert results == [
+        SearchResult(url="https://a", title="A", snippet="one\ntwo", published_date="2026-06-18"),
+        SearchResult(url="https://b", snippet="B"),
+    ]
+    assert calls["method"] == "POST"
+    assert calls["url"] == "https://platform.yep.com/api/v1/search"
+    assert calls["headers"] == {"Authorization": "Bearer k"}
+    assert calls["json"] == {
+        "query": "acme filing site:sec.gov site:www.sec.gov site:example.co.uk",
+        "limit": 5,
+        "lang": "en",
+        "select": ["url", "title", "description", "highlights", "publish_time"],
+        "filter": '(@publish_time >= "2026-06-01" AND @publish_time <= "2026-06-30")',
+    }
+
+
+@pytest.mark.parametrize(
+    "query,native_query,expected_filter",
+    [
+        ("site:sec.gov", "site:sec.gov", None),
+        ("quantum physics site:xn--a.example.org", "quantum physics site:xn--a.example.org", None),
+        ("SITE:Docs.SEC.gov/edgar  filing", "SITE:Docs.SEC.gov/edgar  filing", None),
+        ("filing after:yesterday", "filing after:yesterday", None),
+        (
+            '"issued after:2024-01-01 in print" AFTER:2026-06-01',
+            '"issued after:2024-01-01 in print"',
+            '@publish_time >= "2026-06-01"',
+        ),
+        (
+            "site:sec.gov after:2026-06-01 site:nasa.gov",
+            "site:sec.gov site:nasa.gov",
+            '@publish_time >= "2026-06-01"',
+        ),
+        (
+            'before:2026-06-30 "acme  filing" site:bad_label.sec.gov',
+            '"acme  filing" site:bad_label.sec.gov',
+            '@publish_time <= "2026-06-30"',
+        ),
+    ],
+)
+async def test_yep_sends_native_query_and_translates_dates(
+    monkeypatch, query, native_query, expected_filter
+):
+    c = YepClient(api_key="k")
+    fake, calls = _canned({"results": []})
+    monkeypatch.setattr(c, "_request_json", fake)
+    assert await c.search(query) == ([], None)
+    assert calls["json"]["query"] == native_query
+    assert calls["json"].get("filter") == expected_filter
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        " ".join(
+            [f"site:{letter}.{tld}" for tld in ("de", "fr") for letter in ascii_lowercase][:51]
+        ),
+        " ".join(f"site:docs.d{i:02d}.com" for i in range(1, 31)),
+        "x" * 513,
+    ],
+    ids=["51-domains", "long-site-query", "long-text"],
+)
+async def test_yep_propagates_service_rejections(monkeypatch, query):
+    c = YepClient(api_key="k")
+    refusal = {"reason": "malformed_request", "validation": {"issues": [{"path": "/query"}]}}
+
+    def respond(request):
+        assert json.loads(request.content)["query"] == query
+        return httpx.Response(400, json=refusal)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http:
+        monkeypatch.setattr(c, "_http", lambda: http)
+        results, err = await c.search(query)
+    assert results is None
+    assert err["error_type"] == "http_error"
+    status, body = err["error_message"].split(": ", 1)
+    assert status == "400"
+    assert json.loads(body) == refusal
+
+
+@pytest.mark.parametrize("query", [" ", "after:2026-06-01 before:2026-06-30"])
+async def test_yep_rejects_queries_without_search_text(monkeypatch, query):
+    c = YepClient(api_key="k")
+    fake, calls = _canned({"results": []})
+    monkeypatch.setattr(c, "_request_json", fake)
+    results, err = await c.search(query)
+    assert results is None
+    assert err["error_type"] == "invalid_query"
+    assert calls == {}
+
+
+async def test_yep_request_limits_and_empty_results(monkeypatch):
+    c = YepClient(api_key="k")
+    fake, calls = _canned({"results": []})
+    monkeypatch.setattr(c, "_request_json", fake)
+    assert await c.search("hi", num_results=0) == ([], None)
+    assert await c.search("hi", num_results=-1) == ([], None)
+    assert calls == {}
+    assert await c.search("hi", num_results=200) == ([], None)
+    assert calls["json"]["limit"] == 50
+
+
+@pytest.mark.parametrize("payload", [None, {}, {"results": None}, {"results": {}}])
+async def test_yep_reports_malformed_responses(monkeypatch, payload):
+    c = YepClient(api_key="k")
+    fake, _ = _canned(payload)
+    monkeypatch.setattr(c, "_request_json", fake)
+    results, err = await c.search("hi")
+    assert results is None
+    assert err["error_type"] == "bad_response"
+
+
 async def test_webiq_maps_fields_and_builds_body(monkeypatch):
     payload = {
         "webResults": [
@@ -1550,6 +1687,7 @@ def test_factory_builds_new_engines(monkeypatch):
     monkeypatch.setenv("SELTZ_API_KEY", "slk")
     monkeypatch.setenv("WEBIQ_API_TOKEN", "wk")
     monkeypatch.setenv("EPOCHAL_API_KEY", "epk")
+    monkeypatch.setenv("YEP_API_KEY", "yek")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "ak")
     monkeypatch.setenv("OPENAI_API_KEY", "oak")
     clients = build_search_clients(
@@ -1576,6 +1714,7 @@ def test_factory_builds_new_engines(monkeypatch):
             "seltz",
             "webiq",
             "epochal",
+            "yep",
         ]
     )
     assert isinstance(clients["google"], SerperClient)
@@ -1625,6 +1764,8 @@ def test_factory_builds_new_engines(monkeypatch):
     assert clients["webiq"].api_key == "wk"
     assert isinstance(clients["epochal"], EpochalClient)
     assert clients["epochal"].api_key == "epk"
+    assert isinstance(clients["yep"], YepClient)
+    assert clients["yep"].api_key == "yek"
 
 
 def test_factory_builds_engine_variants(monkeypatch):

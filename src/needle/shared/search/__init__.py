@@ -32,6 +32,7 @@ from needle.shared.search.serper import SerperClient
 from needle.shared.search.tavily import TavilyClient
 from needle.shared.search.tinyfish import TinyFishClient
 from needle.shared.search.webiq import WebIqClient
+from needle.shared.search.yep import YepClient
 from needle.shared.search.you import YouClient
 
 __all__ = [
@@ -63,6 +64,7 @@ __all__ = [
     "TavilyClient",
     "TinyFishClient",
     "WebIqClient",
+    "YepClient",
     "YouClient",
     "build_search_clients",
     "capped_snippet",
