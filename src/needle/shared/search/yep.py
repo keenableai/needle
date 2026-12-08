@@ -4,6 +4,12 @@ from needle.shared.search.base import HttpSearchClient, SearchResult
 from needle.shared.search.queryops import parse_iso_date
 
 MAX_RESULTS = 50
+
+
+def _text(value: object) -> str | None:
+    return value if isinstance(value, str) and value else None
+
+
 PHRASE_OR_DATE = re.compile(r'"[^"]*"|(?<!\S)(after|before):(\S+)', re.IGNORECASE)
 
 
@@ -71,7 +77,7 @@ class YepClient(HttpSearchClient):
         results = []
         for row in rows:
             fields = row.get("fields") if isinstance(row, dict) else None
-            if not isinstance(fields, dict) or not fields.get("url"):
+            if not isinstance(fields, dict) or (url := _text(fields.get("url"))) is None:
                 continue
             highlights = fields.get("highlights")
             snippet = (
@@ -81,10 +87,10 @@ class YepClient(HttpSearchClient):
             )
             results.append(
                 SearchResult(
-                    url=fields["url"],
-                    title=fields.get("title"),
-                    snippet=snippet or fields.get("description"),
-                    published_date=fields.get("publish_time"),
+                    url=url,
+                    title=_text(fields.get("title")),
+                    snippet=snippet or _text(fields.get("description")),
+                    published_date=_text(fields.get("publish_time")),
                 )
             )
         return results[:limit], None

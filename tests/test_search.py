@@ -1088,6 +1088,28 @@ async def test_yep_request_limits_and_empty_results(monkeypatch):
     assert calls["json"]["limit"] == 50
 
 
+async def test_yep_drops_mistyped_fields(monkeypatch):
+    c = YepClient(api_key="k")
+    fake, _ = _canned(
+        {
+            "results": [
+                {"fields": {"url": 123, "title": "numeric URL"}},
+                {"fields": {"url": None}},
+                {
+                    "fields": {
+                        "url": "https://a",
+                        "title": [],
+                        "description": {"x": 1},
+                        "publish_time": 20260618,
+                    }
+                },
+            ]
+        }
+    )
+    monkeypatch.setattr(c, "_request_json", fake)
+    assert await c.search("hi") == ([SearchResult(url="https://a")], None)
+
+
 @pytest.mark.parametrize("payload", [None, {}, {"results": None}, {"results": {}}])
 async def test_yep_reports_malformed_responses(monkeypatch, payload):
     c = YepClient(api_key="k")
