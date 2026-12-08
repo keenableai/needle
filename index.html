@@ -477,27 +477,15 @@
     .bar-table td:last-child, .bar-table th:last-child { white-space: normal; }
     .bar-table .bar-track { width: 36px; margin-right: 5px; }
   }
-  #sharegraph svg { margin: 0 auto; }
-  #sharegraph .sg-edge { stroke: var(--text-muted); fill: none; }
-  #sharegraph .sg-hit { stroke: transparent; stroke-width: 12; fill: none; }
-  #sharegraph .sg-arrow { fill: var(--text-muted); }
-  #sharegraph .sg-link, #sharegraph .sg-node { transition: opacity 0.12s; }
-  #sharegraph .sg-focus .sg-link:not(.sg-on) { opacity: 0.12; }
-  #sharegraph .sg-focus .sg-node:not(.sg-on) { opacity: 0.35; }
-  #sharegraph .sg-on .sg-edge { stroke: var(--text-primary); }
-  #sharegraph .sg-on .sg-arrow { fill: var(--text-primary); }
+  #sharegraph svg { max-width: 460px; margin: 0 auto; }
+  #sharegraph .sg-edge { stroke: var(--text-muted); }
+  #sharegraph .sg-arrow { fill: var(--text-primary); }
   #sharegraph .sg-label {
-    fill: var(--text-primary); font-family: var(--font-utility); font-size: 11px;
-    letter-spacing: -0.004em; font-variant-numeric: tabular-nums; pointer-events: none;
+    fill: var(--text-secondary); font-family: var(--font-utility); font-size: 11px;
+    letter-spacing: -0.004em; font-variant-numeric: tabular-nums;
     text-anchor: middle; paint-order: stroke; stroke: var(--surface-1); stroke-width: 3px;
-    display: none;
   }
-  #sharegraph .sg-label.sg-on { display: block; }
-  @media print { #sharegraph .sg-label { display: block; } }
-  #sharegraph .sg-name {
-    fill: var(--text-primary); font-size: 12px; font-weight: 500;
-    paint-order: stroke; stroke: var(--surface-1); stroke-width: 3px;
-  }
+  #sharegraph .sg-name { fill: var(--text-primary); font-size: 12px; font-weight: 500; }
 
   @media print {
     .header-actions, .chart-tools, #toc, .runbar, #run-detail, #history-details, .lb-tabs { display: none; }
@@ -957,7 +945,7 @@
     <table>
       <tr><th>metric</th><th>benches</th><th>definition</th></tr>
       <tr><td>recall@10, MRR@10</td><td><span class="vert" data-vert="scholar"></span></td>
-        <td>known-item: the gold paper identified in the top 10 by arXiv&nbsp;ID / DOI / PMID match, or by a result whose title is the paper's title, alone or beside a site name.</td></tr>
+        <td>known-item: the gold paper identified in the top 10 by arXiv&nbsp;ID / DOI / PMID match.</td></tr>
       <tr><td>nDCG@5</td><td><span class="vert" data-vert="news"></span>, <span class="vert" data-vert="agentic_rare"></span></td>
         <td>DCG over the top 5 results (Σ gain(rᵢ) / log₂(i + 1), with judge ratings mapped to gain 4 → 1.0, 3 → 0.667, 2 → 0.117, 1/0 → 0), divided by the DCG of the ideal ranking: the pooled ultimate ordering of every engine's deduplicated results, so ultimate scores exactly 1. A query is scored only if every one of its results was judged (otherwise it is dropped from the mean and counted as judge errors) and only if the pooled ideal has any gain; queries where no engine found anything relevant are excluded.</td></tr>
       <tr><td>redundancy penalty</td><td><span class="vert" data-vert="news"></span>, <span class="vert" data-vert="agentic_rare"></span></td>
@@ -2580,7 +2568,7 @@ const GRAPH_TIE_GAP = 0.05;
 function renderSharingGraph(holder, engines, pairs, uniqAgg) {
   const fmtPct = (v) => `${Math.round(v * 100)}%`;
   document.getElementById("sharegraph-sub").textContent =
-    `pairs at ${fmtPct(GRAPH_MIN_SHARE)}+ suspicious sharing; arrows point to the likely source (less-unique engine), width tracks the share; hover an engine for its shares`;
+    `pairs at ${fmtPct(GRAPH_MIN_SHARE)}+ suspicious sharing; arrows point from the likely source (less-unique engine), width tracks the share`;
   const uniqPct = (e) => {
     const u = uniqAgg.get(e);
     return u?.total ? u.unique / u.total : null;
@@ -2603,9 +2591,9 @@ function renderSharingGraph(holder, engines, pairs, uniqAgg) {
     return;
   }
   card._mdRows = () => [
-    ["borrower", "dir", "source", "share of queries", "borrower uniqueness", "source uniqueness"],
-    ...edges.map((d) => [displayName(d.borrower), d.tie ? "↔" : "→", displayName(d.source), fmtPct(d.share),
-      fmtPct(uniqPct(d.borrower)), fmtPct(uniqPct(d.source))]),
+    ["source", "dir", "borrower", "share of queries", "source uniqueness", "borrower uniqueness"],
+    ...edges.map((d) => [displayName(d.source), d.tie ? "↔" : "→", displayName(d.borrower), fmtPct(d.share),
+      fmtPct(uniqPct(d.source)), fmtPct(uniqPct(d.borrower))]),
   ];
   const adj = new Map();
   for (const d of edges) {
@@ -2631,102 +2619,47 @@ function renderSharingGraph(holder, engines, pairs, uniqAgg) {
     if (Math.floor(((s + 1) * ringIso.length) / total) > ii) ring.push(ringIso[ii++]);
     else ring.push(ringNodes[ci++]);
   }
-  const narrow = matchMedia("(max-width: 640px)").matches;
-  const W = narrow ? 460 : 760, H = narrow ? 330 : 560, cx = W / 2, cy = H / 2, PAD = 20;
+  const W = 460, H = 330, cx = W / 2, cy = H / 2, PAD = 20;
   const R = H / 2 - 50;
   const pos = new Map(ring.map((e, i) => {
     const ang = -Math.PI / 2 + (i * 2 * Math.PI) / ring.length;
-    return [e, { x: cx + R * Math.cos(ang), y: cy + R * Math.sin(ang), ang, lift: i % 2 ? 14 : 0 }];
+    return [e, { x: cx + R * Math.cos(ang), y: cy + R * Math.sin(ang), ang }];
   }));
   if (center) pos.set(center, { x: cx, y: cy, ang: null });
-  const svg = el("svg", { viewBox: `${-PAD} 0 ${W + 2 * PAD} ${H}`, role: "img", style: `max-width: ${W}px` });
+  const svg = el("svg", { viewBox: `${-PAD} 0 ${W + 2 * PAD} ${H}`, role: "img" });
   const arrowAt = (tipX, tipY, ux, uy) => {
-    const bx = tipX - ux * 9, by = tipY - uy * 9;
+    const bx = tipX - ux * 13, by = tipY - uy * 13;
     return el("path", {
-      d: `M${tipX},${tipY} L${bx - uy * 3.5},${by + ux * 3.5} L${bx + ux * 2.5},${by + uy * 2.5} L${bx + uy * 3.5},${by - ux * 3.5} Z`,
+      d: `M${tipX},${tipY} L${bx - uy * 5.5},${by + ux * 5.5} L${bx + ux * 3.5},${by + uy * 3.5} L${bx + uy * 5.5},${by - ux * 5.5} Z`,
       class: "sg-arrow",
     });
   };
-  const TRIM = 12, BACK = TRIM + 7, CLEAR = 14;
-  const routeEdge = (p1, p2, others) => {
-    const len = Math.hypot(p2.x - p1.x, p2.y - p1.y);
-    const nx = -(p2.y - p1.y) / len, ny = (p2.x - p1.x) / len;
-    const mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2;
-    const depth = (cx - mx) * nx + (cy - my) * ny;
-    const inward = depth >= 0 ? 1 : -1;
-    const arc = Math.min(len * 0.3, Math.abs(depth) * 0.9);
-    let best = null;
-    for (let k = 0; k <= R / 2 && !(best?.gap >= CLEAR); k++) {
-      const bow = inward * (arc + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 4);
-      const c = { x: mx + nx * bow, y: my + ny * bow };
-      const l1 = Math.hypot(c.x - p1.x, c.y - p1.y), l2 = Math.hypot(p2.x - c.x, p2.y - c.y);
-      const u1 = { x: (c.x - p1.x) / l1, y: (c.y - p1.y) / l1 };
-      const u2 = { x: (p2.x - c.x) / l2, y: (p2.y - c.y) / l2 };
-      const a = { x: p1.x + u1.x * TRIM, y: p1.y + u1.y * TRIM };
-      const b = { x: p2.x - u2.x * TRIM, y: p2.y - u2.y * TRIM };
-      let gap = Infinity;
-      for (let i = 0; i <= 40; i++) {
-        const t = i / 40, s = 1 - t;
-        const x = s * s * a.x + 2 * s * t * c.x + t * t * b.x;
-        const y = s * s * a.y + 2 * s * t * c.y + t * t * b.y;
-        for (const o of others) gap = Math.min(gap, Math.hypot(o.x - x, o.y - y));
-      }
-      if (!best || gap > best.gap) best = { gap, c, u1, u2, nx: nx * inward, ny: ny * inward };
-    }
-    return best;
-  };
-  const taken = [...pos.values()].map((p) => ({ x: p.x, y: p.y, w: 10, h: 10 }));
-  const links = [];
-  const nodeEls = new Map();
-  const hits = svg.appendChild(el("g"));
-  const focus = (hot) => {
-    svg.classList.toggle("sg-focus", hot.length > 0);
-    const ends = new Set(hot.flatMap((l) => [l.d.source, l.d.borrower]));
-    for (const l of links) for (const n of [l.g, l.label]) n.classList.toggle("sg-on", hot.includes(l));
-    for (const [e, g] of nodeEls) g.classList.toggle("sg-on", ends.has(e));
-  };
   for (const d of edges) {
-    const p1 = pos.get(d.borrower), p2 = pos.get(d.source);
-    const others = [...pos].filter(([e]) => e !== d.source && e !== d.borrower).map(([, p]) => p);
-    const { c, u1, u2, nx, ny } = routeEdge(p1, p2, others);
-    const from = d.tie ? BACK : TRIM;
-    const sx = p1.x + u1.x * from, sy = p1.y + u1.y * from;
-    const ex = p2.x - u2.x * BACK, ey = p2.y - u2.y * BACK;
-    const path = `M${sx},${sy} Q${c.x},${c.y} ${ex},${ey}`;
-    const line = el("path", {
-      d: path, class: "sg-edge",
-      "stroke-width": (1 + (d.share - GRAPH_MIN_SHARE) * 3.5).toFixed(1),
+    const p1 = pos.get(d.source), p2 = pos.get(d.borrower);
+    const ux = (p2.x - p1.x) / Math.hypot(p2.x - p1.x, p2.y - p1.y);
+    const uy = (p2.y - p1.y) / Math.hypot(p2.x - p1.x, p2.y - p1.y);
+    const trim = 11, back = trim + 10;
+    const line = el("line", {
+      x1: p1.x + ux * (d.tie ? back : trim), y1: p1.y + uy * (d.tie ? back : trim),
+      x2: p2.x - ux * back, y2: p2.y - uy * back,
+      class: "sg-edge",
+      "stroke-width": (1.5 + (d.share - GRAPH_MIN_SHARE) * 3).toFixed(1),
     });
-    const g = el("g", { class: "sg-link" });
-    const hit = hits.appendChild(el("path", { d: path, class: "sg-hit" }));
-    g.appendChild(arrowAt(p2.x - u2.x * TRIM, p2.y - u2.y * TRIM, u2.x, u2.y));
-    if (d.tie) g.appendChild(arrowAt(p1.x + u1.x * TRIM, p1.y + u1.y * TRIM, -u1.x, -u1.y));
-    const tip = `${displayName(d.borrower)} ${d.tie ? "↔" : "borrows from"} ${displayName(d.source)}: suspicious sharing on ${fmtPct(d.share)} of queries; uniqueness ${displayName(d.borrower)} ${fmtPct(uniqPct(d.borrower))} vs ${displayName(d.source)} ${fmtPct(uniqPct(d.source))}${d.tie ? " — direction unclear" : ""}`;
-    for (const n of [g, hit]) n.appendChild(el("title", {}, tip));
+    const g = el("g");
+    g.appendChild(arrowAt(p2.x - ux * trim, p2.y - uy * trim, ux, uy));
+    if (d.tie) g.appendChild(arrowAt(p1.x + ux * trim, p1.y + uy * trim, -ux, -uy));
+    g.appendChild(el("title", {}, `${displayName(d.source)} → ${displayName(d.borrower)}: suspicious sharing on ${fmtPct(d.share)} of queries; uniqueness ${displayName(d.source)} ${fmtPct(uniqPct(d.source))} vs ${displayName(d.borrower)} ${fmtPct(uniqPct(d.borrower))}${d.tie ? " — direction unclear" : ""}`));
     g.appendChild(line);
+    const mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2;
+    const sgn = (cx - mx) * -uy + (cy - my) * ux >= 0 ? 1 : -1;
+    g.appendChild(el("text", {
+      x: mx - uy * 11 * sgn, y: my + ux * 11 * sgn + 4,
+      class: "sg-label",
+    }, fmtPct(d.share)));
     svg.appendChild(g);
-    const spot = [0.5, 0.38, 0.62, 0.26, 0.74].map((t) => {
-      const s = 1 - t;
-      const x = s * s * sx + 2 * s * t * c.x + t * t * ex + nx * 11;
-      const y = s * s * sy + 2 * s * t * c.y + t * t * ey + ny * 11;
-      const hits = taken.filter((b) => Math.abs(b.x - x) < b.w + 15 && Math.abs(b.y - y) < b.h + 8).length;
-      return { x, y, hits };
-    }).reduce((a, b) => (b.hits < a.hits ? b : a));
-    taken.push({ x: spot.x, y: spot.y, w: 15, h: 8 });
-    const link = { d, g, label: el("text", { x: spot.x, y: spot.y + 4, class: "sg-label" }, fmtPct(d.share)) };
-    links.push(link);
-    for (const n of [g, hit]) {
-      n.addEventListener("mouseenter", () => focus([link]));
-      n.addEventListener("mouseleave", () => focus([]));
-    }
   }
   for (const [e, p] of pos) {
-    const g = el("g", { class: "sg-node" });
-    nodeEls.set(e, g);
-    const own = links.filter((l) => l.d.source === e || l.d.borrower === e);
-    if (own.length) g.setAttribute("tabindex", "0");
-    for (const ev of ["mouseenter", "focus"]) g.addEventListener(ev, () => focus(own));
-    for (const ev of ["mouseleave", "blur"]) g.addEventListener(ev, () => focus([]));
+    const g = el("g");
     const u = uniqPct(e);
     g.appendChild(el("title", {}, u == null ? displayName(e) : `${displayName(e)}: ${fmtPct(u)} unique URLs`));
     const logo = engineLogo(e);
@@ -2737,16 +2670,14 @@ function renderSharingGraph(holder, engines, pairs, uniqAgg) {
         class: "sg-name" }, displayName(e)));
     } else {
       const c = Math.cos(p.ang);
-      const out = R + 15 + (Math.abs(c) < 0.5 ? p.lift : 0);
       g.appendChild(el("text", {
-        x: cx + out * Math.cos(p.ang), y: cy + out * Math.sin(p.ang) + 4,
+        x: cx + (R + 15) * Math.cos(p.ang), y: cy + (R + 15) * Math.sin(p.ang) + 4,
         "text-anchor": c > 0.35 ? "start" : c < -0.35 ? "end" : "middle",
         class: "sg-name",
       }, displayName(e)));
     }
     svg.appendChild(g);
   }
-  for (const l of links) svg.appendChild(l.label);
   holder.appendChild(svg);
 }
 
@@ -3531,8 +3462,6 @@ async function main() {
     for (const b of ev.currentTarget.querySelectorAll("button")) b.setAttribute("aria-pressed", b === btn);
     renderIndependence(btn.dataset.range);
   });
-  matchMedia("(max-width: 640px)").addEventListener("change", () =>
-    renderIndependence(document.querySelector('#independence-range [aria-pressed="true"]').dataset.range));
   initRunBrowser();
   initChartTools();
   revealHash();
