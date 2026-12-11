@@ -279,7 +279,8 @@ the quoted span in the repo must return the gold issue and nothing else.
 key and scores a hit when it equals the gold key. A docs page keeps its host
 and path without version and locale parts (`/en/latest/`, `/v0.6.0/`,
 `qtforpython-6.11` → `qtforpython`); a rustdoc item keys on its crate and
-item path on any host, so docs.rs and a self-hosted build match; a GitHub
+item path on any host, so docs.rs and a self-hosted build match (a module
+named like a version, such as `v1`, stays in the path); a GitHub
 issue matches the pull request with the same number; a Stack Overflow
 question matches by id. Other copies do not count, so recall is a lower
 bound, the same for every engine. The report breaks down by doc type

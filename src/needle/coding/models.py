@@ -42,6 +42,15 @@ def _page_path(segments: list[str]) -> str:
     return "/".join(kept + segments[-1:])
 
 
+def _rustdoc_version_slot(segments: list[str], i: int) -> bool:
+    if not VERSION_SEGMENT_RE.match(segments[i]):
+        return False
+    if i <= 1:
+        return True
+    before = segments[i - 1]
+    return not RUST_MODULE_RE.match(before) or before.replace("-", "_") == segments[i + 1]
+
+
 def _rustdoc_path(segments: list[str]) -> str | None:
     if not segments or not RUSTDOC_ITEM_RE.match(segments[-1]):
         return None
@@ -49,7 +58,7 @@ def _rustdoc_path(segments: list[str]) -> str | None:
     while (
         start > 0
         and RUST_MODULE_RE.match(segments[start - 1])
-        and not VERSION_SEGMENT_RE.match(segments[start - 1])
+        and not _rustdoc_version_slot(segments, start - 1)
     ):
         start -= 1
     if start == len(segments) - 1:

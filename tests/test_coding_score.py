@@ -66,6 +66,31 @@ from needle.shared.search import SearchResult
             "https://docs.rs/qp2p/latest/qp2p/config/struct.Config.html",
             "rustdoc:qp2p/config/struct.config",
         ),
+        (
+            "https://docs.rs/shadowsocks-crypto/latest/shadowsocks_crypto/v1/enum.Cipher.html",
+            "rustdoc:shadowsocks_crypto/v1/enum.cipher",
+        ),
+        (
+            "https://docs.rs/crate/shadowsocks-crypto/0.2.0/target-redirect/shadowsocks_crypto/v1/enum.Cipher.html",
+            "rustdoc:shadowsocks_crypto/v1/enum.cipher",
+        ),
+        (
+            "https://docs.rs/shadowsocks-crypto/0.5.2/x86_64-apple-darwin/shadowsocks_crypto/v1/enum.Cipher.html",
+            "rustdoc:shadowsocks_crypto/v1/enum.cipher",
+        ),
+        (
+            "https://docs.rs/tachyonix/latest/tachyonix/struct.Sender.html",
+            "rustdoc:tachyonix/struct.sender",
+        ),
+        ("https://docs.rs/foo/latest/bar/struct.Baz.html", "rustdoc:bar/struct.baz"),
+        (
+            "https://example.com/docs/mycrate/latest/mycrate/struct.Baz.html",
+            "rustdoc:mycrate/struct.baz",
+        ),
+        (
+            "https://doc.rust-lang.org/stable/std/vec/struct.Vec.html",
+            "rustdoc:std/vec/struct.vec",
+        ),
         ("https://docs.rs/qp2p/latest/qp2p/", "doc:docs.rs/qp2p/qp2p"),
         ("https://docs.rs/qp2p/0.36.4/src/qp2p/lib.rs.html", "doc:docs.rs/qp2p/src/qp2p/lib.rs"),
         (
