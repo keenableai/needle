@@ -22,6 +22,7 @@ from needle.shared.search.perplexity import PerplexityClient
 from needle.shared.search.searchapi import SearchApiClient
 from needle.shared.search.seltz import SeltzClient
 from needle.shared.search.serper import SerperClient
+from needle.shared.search.sofya import SofyaClient
 from needle.shared.search.tavily import TavilyClient
 from needle.shared.search.tinyfish import TinyFishClient
 from needle.shared.search.webiq import WebIqClient
@@ -139,6 +140,10 @@ def _build_seltz(api_key: str | None, snippet_chars: int) -> SearchClient:
     return SeltzClient(api_key=api_key or "", snippet_chars=snippet_chars)
 
 
+def _build_sofya(api_key: str | None, snippet_chars: int) -> SearchClient:
+    return SofyaClient(api_key=api_key or "", snippet_chars=snippet_chars)
+
+
 def _build_webiq(api_key: str | None, snippet_chars: int) -> SearchClient:
     return WebIqClient(api_key=api_key or "", snippet_chars=snippet_chars)
 
@@ -203,6 +208,7 @@ ENGINES: dict[str, EngineSpec] = {
     "context": EngineSpec(key_env="CONTEXT_DEV_API_KEY", key_required=True, build=_build_context),
     "deepseek": EngineSpec(key_env="DEEPSEEK_API_KEY", key_required=True, build=_build_deepseek),
     "seltz": EngineSpec(key_env="SELTZ_API_KEY", key_required=True, build=_build_seltz),
+    "sofya": EngineSpec(key_env="SOFYA_API_KEY", key_required=True, build=_build_sofya),
     "webiq": EngineSpec(key_env="WEBIQ_API_TOKEN", key_required=True, build=_build_webiq),
     "epochal": EngineSpec(key_env="EPOCHAL_API_KEY", key_required=True, build=_build_epochal),
     "claude-search": EngineSpec(

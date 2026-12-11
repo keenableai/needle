@@ -32,6 +32,7 @@ from needle.shared.search import (
     SearchResult,
     SeltzClient,
     SerperClient,
+    SofyaClient,
     TavilyClient,
     TinyFishClient,
     WebIqClient,
@@ -43,6 +44,7 @@ from needle.shared.search import (
     search_all,
 )
 from needle.shared.search import base as search_base
+from needle.shared.search import sofya as search_sofya
 from needle.shared.search.context import _freshness
 from needle.shared.search.factory import ENGINES
 from needle.shared.search.queryops import parse_ops
@@ -1259,6 +1261,291 @@ async def test_epochal_reports_malformed_results(monkeypatch, payload):
     assert err["error_message"]
 
 
+async def test_sofya_maps_fields_and_builds_body(monkeypatch):
+    payload = {
+        "results": [
+            {
+                "url": "https://sec.gov/filing/1",
+                "title": "Acme 10-K",
+                "content": "Full snippet content for Acme 10-K.",
+                "description": "Short description",
+                "published_date": "2026-06-15",
+            },
+            {
+                "url": "https://sec.gov/filing/2",
+                "title": "Acme 8-K",
+                "content": "",
+                "description": "Fallback description text",
+                "published_date": None,
+            },
+            {
+                "url": "https://sec.gov/filing/3",
+                "title": "",
+                "content": "   ",
+                "description": "",
+                "published_date": "",
+            },
+            {"title": "no url", "content": "ignored"},
+            "not a dict",
+        ]
+    }
+    c = SofyaClient(api_key="k", snippet_chars=20)
+    fake, calls = _canned(payload)
+    monkeypatch.setattr(c, "_request_json", fake)
+
+    results, err = await c.search(OPS_QUERY, num_results=5)
+    assert err is None
+    assert results == [
+        SearchResult(
+            url="https://sec.gov/filing/1",
+            title="Acme 10-K",
+            snippet="Full snippet content",
+            published_date="2026-06-15",
+        ),
+        SearchResult(
+            url="https://sec.gov/filing/2",
+            title="Acme 8-K",
+            snippet="Fallback description",
+            published_date=None,
+        ),
+        SearchResult(url="https://sec.gov/filing/3"),
+    ]
+    assert calls["method"] == "POST"
+    assert calls["url"] == "https://sofya.co/v1/search"
+    assert calls["json"] == {
+        "query": "acme filing",
+        "max_results": 5,
+        "search_depth": "snippets",
+        "topic": "general",
+        "freshness": "2026-06-01:2026-06-30",
+        "include_domains": ["sec.gov"],
+    }
+    assert calls["headers"] == {
+        "Authorization": "Bearer k",
+        "Content-Type": "application/json",
+    }
+
+
+async def test_sofya_clamps_limits_and_clips_utf8(monkeypatch):
+    c = SofyaClient(api_key="k")
+    fake, calls = _canned({"results": []})
+    monkeypatch.setattr(c, "_request_json", fake)
+    assert await c.search("hi", num_results=0) == ([], None)
+    assert await c.search("hi", num_results=-1) == ([], None)
+    assert calls == {}
+
+    assert await c.search("word " * 600, num_results=80) == ([], None)
+    assert calls["json"]["max_results"] == 20
+    assert len(calls["json"]["query"]) <= search_sofya.MAX_QUERY_CHARS
+    assert calls["json"]["query"].endswith("word")
+
+    assert len(search_sofya.clip_query("ab " + "x" * 2500)) == search_sofya.MAX_QUERY_CHARS
+    utf8_clipped = search_sofya.clip_query("日本語\U0001f680" * 1000)
+    assert len(utf8_clipped) == search_sofya.MAX_QUERY_CHARS
+    assert utf8_clipped.encode("utf-8").decode("utf-8") == utf8_clipped
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("sec.gov", "sec.gov"),
+        ("HTTPS://WWW.SEC.GOV:443/filings?x=1#top", "sec.gov"),
+        ("*.arxiv.org", "arxiv.org"),
+        ("user@docs.python.org:8443/3/", "docs.python.org"),
+        ("www.", ""),
+        ("localhost", ""),
+        ("bad..host", ""),
+        ("bücher.de", "xn--bcher-kva.de"),
+        ("WWW.BÜCHER.de/katalog", "xn--bcher-kva.de"),
+        ("faß.de", "xn--fa-hia.de"),
+        ("xn--fa-hia.de", "xn--fa-hia.de"),
+        ("xn--bcher-kva.de", "xn--bcher-kva.de"),
+        ("a" * 64 + ".example.org", ""),
+        (
+            ".".join(["a" * 63, "b" * 63, "c" * 63, "d" * 61]),
+            ".".join(["a" * 63, "b" * 63, "c" * 63, "d" * 61]),
+        ),
+        (".".join(["a" * 63, "b" * 63, "c" * 63, "d" * 62]), ""),
+    ],
+)
+def test_sofya_normalize_domain(raw, expected):
+    assert search_sofya.normalize_domain(raw) == expected
+
+
+async def test_sofya_site_normalization_dedupes_and_caps_at_ten(monkeypatch):
+    c = SofyaClient(api_key="k")
+    fake, calls = _canned({"results": []})
+    monkeypatch.setattr(c, "_request_json", fake)
+    sites = " ".join(
+        [
+            "site:https://WWW.d0.com:443/a",
+            "site:d0.com",
+            *(f"site:d{i}.org" for i in range(1, 13)),
+        ]
+    )
+    assert await c.search(f"earnings {sites} -site:spam.example") == ([], None)
+    assert calls["json"]["query"] == "earnings"
+    assert calls["json"]["exclude_domains"] == ["spam.example"]
+    assert len(calls["json"]["include_domains"]) == search_sofya.MAX_DOMAINS
+    assert calls["json"]["include_domains"] == ["d0.com", *(f"d{i}.org" for i in range(1, 10))]
+
+
+async def test_sofya_site_only_query_and_empty_query_rejection(monkeypatch):
+    c = SofyaClient(api_key="k")
+    fake, calls = _canned({"results": []})
+    monkeypatch.setattr(c, "_request_json", fake)
+
+    assert await c.search("site:sec.gov") == ([], None)
+    assert calls["json"]["query"] == "site:sec.gov"
+    assert calls["json"]["include_domains"] == ["sec.gov"]
+
+    calls.clear()
+    too_long = ".".join(["a" * 63, "b" * 63, "c" * 63, "d" * 62])
+    for bad_q in (
+        " ",
+        "after:2026-06-01 before:2026-06-30",
+        f"site:{too_long}",
+        f"filings site:{too_long}",
+        f"filings site:{too_long} site:sec.gov",
+        "filings site:bad..host",
+        "filings site:https://user:password@intranet/private",
+        "filings SITE:localhost site:sec.gov",
+        "filings -site:https://user:password@intranet/private",
+        "-site:spam.example",
+    ):
+        results, err = await c.search(bad_q)
+        assert results is None
+        assert err is not None and err["error_type"] == "invalid_query"
+    assert calls == {}
+
+    assert await c.search("books site:bücher.de site:xn--bcher-kva.de") == ([], None)
+    assert calls["json"]["query"] == "books"
+    assert calls["json"]["include_domains"] == ["xn--bcher-kva.de"]
+
+
+async def test_sofya_site_only_query_uses_the_normalized_hostname(monkeypatch):
+    c = SofyaClient(api_key="k")
+    fake, calls = _canned({"results": []})
+    monkeypatch.setattr(c, "_request_json", fake)
+    assert await c.search("site:https://user:password@docs.example.org/private") == ([], None)
+    assert calls["json"]["query"] == "site:docs.example.org"
+    assert calls["json"]["include_domains"] == ["docs.example.org"]
+    assert "password" not in json.dumps(calls["json"])
+
+    calls.clear()
+    query = "filings -site:https://user:password@docs.example.org/private -SITE:WWW.spam.example"
+    assert await c.search(query) == ([], None)
+    assert calls["json"]["query"] == "filings"
+    assert calls["json"]["exclude_domains"] == ["docs.example.org", "spam.example"]
+    assert "include_domains" not in calls["json"]
+    assert "password" not in json.dumps(calls["json"])
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "earnings after:2099-01-01",
+        "earnings after:2099-01-01 before:2099-02-01",
+        "earnings after:2026-07-01 before:2026-06-01",
+    ],
+)
+async def test_sofya_window_that_holds_no_day_is_an_empty_result(monkeypatch, query):
+    c = SofyaClient(api_key="k")
+    fake, calls = _canned({"results": [{"url": "https://a"}]})
+    monkeypatch.setattr(c, "_request_json", fake)
+    assert await c.search(query) == ([], None)
+    assert calls == {}
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ("q", None),
+        ("q after:2026-06-01 before:2026-06-30", "2026-06-01:2026-06-30"),
+        ("q after:2026-06-01", "2026-06-01:2026-12-11"),
+        ("q after:2026-12-11", "2026-12-11:2026-12-11"),
+        ("q before:2026-06-30", "2000-01-01:2026-06-30"),
+        ("q after:1995-05-01 before:2026-06-30", "2000-01-01:2026-06-30"),
+        ("q before:2026-12-11", "2000-01-01:2026-12-11"),
+        ("q before:9999-12-31", "2000-01-01:2026-12-11"),
+        ("q after:2026-06-01 before:9999-12-31", "2026-06-01:2026-12-11"),
+        ("q before:1999-12-31", None),
+    ],
+)
+def test_sofya_freshness_date_ranges(query, expected):
+    today = date(2026, 12, 11)
+    ops = parse_ops(query)
+    fresh = search_sofya.sofya_freshness(ops, today)
+    assert fresh == expected
+    body = search_sofya.build_sofya_search_payload(
+        ops.text, include=[], exclude=[], freshness=fresh, num_results=10
+    )
+    assert body.get("freshness") == expected
+    assert body["search_depth"] == "snippets"
+
+
+async def test_sofya_drops_mistyped_fields(monkeypatch):
+    c = SofyaClient(api_key="k")
+    fake, _ = _canned(
+        {
+            "results": [
+                {"url": 123, "title": "numeric URL"},
+                {"url": "   "},
+                {"url": "https://a", "title": 1, "content": ["bad"], "published_date": 2},
+                "junk",
+            ]
+        }
+    )
+    monkeypatch.setattr(c, "_request_json", fake)
+    assert await c.search("hi") == ([SearchResult(url="https://a")], None)
+
+
+@pytest.mark.parametrize("payload", [None, {}, {"results": None}, {"results": {}}, []])
+async def test_sofya_reports_malformed_results_without_a_latency_sample(monkeypatch, payload):
+    c = SofyaClient(api_key="k")
+    c.min_interval_s = 0.0
+    monkeypatch.setattr(c, "_http", lambda: _SeqHttp([_Resp(200, payload)]))
+    results, err = await c.search("hi")
+    assert results is None
+    assert err is not None
+    assert err["error_type"] == "bad_json"
+    assert err["error_message"]
+    assert c.latencies_ms == []
+
+
+async def test_sofya_valid_empty_list_counts_as_a_search(monkeypatch):
+    c = SofyaClient(api_key="k")
+    c.min_interval_s = 0.0
+    monkeypatch.setattr(c, "_http", lambda: _SeqHttp([_Resp(200, {"results": []})]))
+    assert await c.search("hi") == ([], None)
+    assert len(c.latencies_ms) == 1
+
+
+async def test_sofya_rate_limit_and_429_retry_after(monkeypatch):
+    assert SofyaClient.min_interval_s >= 1 / 30
+    slept: list[float] = []
+
+    async def fake_sleep(seconds: float) -> None:
+        slept.append(seconds)
+
+    monkeypatch.setattr("needle.shared.retry.asyncio.sleep", fake_sleep)
+    http = _SeqHttp(
+        [
+            _Resp(429, headers={"retry-after": "2"}),
+            _Resp(200, {"results": [{"url": "https://sofya.co/ok", "content": "ok"}]}),
+        ]
+    )
+    c = SofyaClient(api_key="k")
+    c.min_interval_s = 0.0
+    c.retry_base_s = 0.0
+    monkeypatch.setattr(c, "_http", lambda: http)
+    results, err = await c.search("hello", num_results=5)
+    assert err is None
+    assert results == [SearchResult(url="https://sofya.co/ok", snippet="ok")]
+    assert http.requests == 2
+    assert len(slept) == 1 and 2.0 <= slept[0] <= 2.5
+
+
 async def test_tinyfish_maps_fields_and_builds_params(monkeypatch):
     payload = {
         "results": [
@@ -1710,6 +1997,7 @@ def test_factory_builds_new_engines(monkeypatch):
     monkeypatch.setenv("WEBIQ_API_TOKEN", "wk")
     monkeypatch.setenv("EPOCHAL_API_KEY", "epk")
     monkeypatch.setenv("YEP_API_KEY", "yek")
+    monkeypatch.setenv("SOFYA_API_KEY", "sfk")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "ak")
     monkeypatch.setenv("OPENAI_API_KEY", "oak")
     clients = build_search_clients(
@@ -1737,6 +2025,7 @@ def test_factory_builds_new_engines(monkeypatch):
             "webiq",
             "epochal",
             "yep",
+            "sofya",
         ]
     )
     assert isinstance(clients["google"], SerperClient)
@@ -1788,6 +2077,9 @@ def test_factory_builds_new_engines(monkeypatch):
     assert clients["epochal"].api_key == "epk"
     assert isinstance(clients["yep"], YepClient)
     assert clients["yep"].api_key == "yek"
+    assert isinstance(clients["sofya"], SofyaClient)
+    assert clients["sofya"].api_key == "sfk"
+    assert clients["sofya"].snippet_chars == 0
 
 
 def test_factory_builds_engine_variants(monkeypatch):
@@ -1795,6 +2087,7 @@ def test_factory_builds_engine_variants(monkeypatch):
     monkeypatch.setenv("PARALLEL_API_KEY", "pk")
     monkeypatch.setenv("BRAVE_API_KEY", "bk")
     monkeypatch.setenv("JINA_API_KEY", "jk")
+    monkeypatch.setenv("SOFYA_API_KEY", "sfk")
     clients = build_search_clients(
         [
             "keenable",
@@ -1808,6 +2101,7 @@ def test_factory_builds_engine_variants(monkeypatch):
             "brave",
             "brave-llmcontext",
             "jina",
+            "sofya",
         ],
         snippet_chars=500,
     )
@@ -1830,6 +2124,8 @@ def test_factory_builds_engine_variants(monkeypatch):
     assert isinstance(clients["brave-llmcontext"], BraveLlmContextClient)
     assert clients["brave-llmcontext"].snippet_chars == 500
     assert clients["jina"].snippet_chars == 500
+    assert isinstance(clients["sofya"], SofyaClient)
+    assert clients["sofya"].snippet_chars == 500
 
 
 def test_factory_requires_key(monkeypatch):
@@ -2356,6 +2652,19 @@ async def test_brave_freshness_fills_open_ends(monkeypatch):
                 "domains": ["sec.gov"],
                 "published_after": "2026-06-01T00:00:00Z",
                 "published_before": "2026-07-01T00:00:00Z",
+            },
+        ),
+        (
+            lambda: SofyaClient(api_key="k"),
+            {"results": []},
+            "json",
+            {
+                "query": "acme filing",
+                "max_results": 10,
+                "search_depth": "snippets",
+                "topic": "general",
+                "include_domains": ["sec.gov"],
+                "freshness": "2026-06-01:2026-06-30",
             },
         ),
         (
