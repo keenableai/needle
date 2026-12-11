@@ -24,6 +24,7 @@ RUSTDOC_ITEM_RE = re.compile(
     r"^(?:struct|enum|fn|trait|macro|type|constant|union|static|attr|derive)\.[a-z0-9_]+\.html$"
 )
 RUST_MODULE_RE = re.compile(r"^[a-z0-9_]+$")
+DOCS_RS_HOST = "docs.rs"
 
 
 def _page_path(segments: list[str]) -> str:
@@ -42,23 +43,18 @@ def _page_path(segments: list[str]) -> str:
     return "/".join(kept + segments[-1:])
 
 
-def _rustdoc_version_slot(segments: list[str], i: int) -> bool:
-    if not VERSION_SEGMENT_RE.match(segments[i]):
-        return False
-    if i <= 1:
-        return True
-    before = segments[i - 1]
-    return not RUST_MODULE_RE.match(before) or before.replace("-", "_") == segments[i + 1]
+def _rustdoc_version_slot(host: str, segments: list[str], i: int) -> bool:
+    return bool(VERSION_SEGMENT_RE.match(segments[i])) and (host != DOCS_RS_HOST or i == 1)
 
 
-def _rustdoc_path(segments: list[str]) -> str | None:
+def _rustdoc_path(host: str, segments: list[str]) -> str | None:
     if not segments or not RUSTDOC_ITEM_RE.match(segments[-1]):
         return None
     start = len(segments) - 1
     while (
         start > 0
         and RUST_MODULE_RE.match(segments[start - 1])
-        and not _rustdoc_version_slot(segments, start - 1)
+        and not _rustdoc_version_slot(host, segments, start - 1)
     ):
         start -= 1
     if start == len(segments) - 1:
@@ -79,7 +75,7 @@ def doc_key(url: str) -> str | None:
     for rule_host, prefix, pattern in DOC_KEY_RULES:
         if host == rule_host and (m := pattern.match(path)):
             return f"{prefix}:{'#'.join(m.groups())}"
-    if rustdoc := _rustdoc_path(segments):
+    if rustdoc := _rustdoc_path(host, segments):
         return f"rustdoc:{rustdoc}"
     return f"doc:{host}/{_page_path(segments)}"
 

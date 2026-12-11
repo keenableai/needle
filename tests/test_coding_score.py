@@ -91,6 +91,18 @@ from needle.shared.search import SearchResult
             "https://doc.rust-lang.org/stable/std/vec/struct.Vec.html",
             "rustdoc:std/vec/struct.vec",
         ),
+        (
+            "https://example.org/project/docs/latest/mycrate/struct.Baz.html",
+            "rustdoc:mycrate/struct.baz",
+        ),
+        (
+            "https://gtk-rs.org/gtk4-rs/stable/latest/docs/gtk4/struct.Window.html",
+            "rustdoc:docs/gtk4/struct.window",
+        ),
+        (
+            "https://gtk-rs.org/gtk4-rs/stable/0.8/docs/gtk4/struct.Window.html",
+            "rustdoc:docs/gtk4/struct.window",
+        ),
         ("https://docs.rs/qp2p/latest/qp2p/", "doc:docs.rs/qp2p/qp2p"),
         ("https://docs.rs/qp2p/0.36.4/src/qp2p/lib.rs.html", "doc:docs.rs/qp2p/src/qp2p/lib.rs"),
         (
