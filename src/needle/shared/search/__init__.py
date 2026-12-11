@@ -29,6 +29,7 @@ from needle.shared.search.perplexity import PerplexityClient
 from needle.shared.search.searchapi import SearchApiClient
 from needle.shared.search.seltz import SeltzClient
 from needle.shared.search.serper import SerperClient
+from needle.shared.search.sofya import SofyaClient
 from needle.shared.search.tavily import TavilyClient
 from needle.shared.search.tinyfish import TinyFishClient
 from needle.shared.search.webiq import WebIqClient
@@ -61,6 +62,7 @@ __all__ = [
     "SearchRun",
     "SeltzClient",
     "SerperClient",
+    "SofyaClient",
     "TavilyClient",
     "TinyFishClient",
     "WebIqClient",
