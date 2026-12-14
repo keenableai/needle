@@ -73,6 +73,22 @@ MONEY_CONTEXT_RE = re.compile(
     r"|\b(?:revenues?|sales|income|loss(?:es)?|earnings|profits?|eps)\b",
     re.IGNORECASE,
 )
+PROSE_LOSS_RE = re.compile(
+    r"(?:"
+    r"\b(?:net\s+loss|operating\s+loss|gaap\s+loss"
+    r"|(?:(?:basic|diluted)\s+)?loss\s+per\s+(?:(?:basic|diluted|common)\s+)*share"
+    r"|was\s+a\s+loss)\b"
+    r"(?:\s*\([^)]{0,16}\))?"
+    r"(?:\s*[:—–-]"
+    r"|\s+(?:of|was|were|is|at|to"
+    r"|(?:narrowed|improved|widened|increased|decreased|grew|fell|dropped|reduced)\s+(?:[^.;\n]{0,55}\s+)?to)\b)?"
+    r"|"
+    r"\b(?:narrowed|improved|widened|reduced)\s+(?:its\s+|the\s+)?(?:net|operating)\s+loss\b[^.;\n]{0,65}\bto\b"
+    r")"
+    r"(?:\s+(?:usd|us|eur|gbp)\b)?$",
+    re.IGNORECASE,
+)
+PROSE_LOSS_LOOKBACK = 120
 MONEY_CONTEXT_CHARS = 200
 MONEY_REL_TOL = 0.001
 ROUNDED_MIN_SIG_DIGITS = 3
@@ -151,8 +167,14 @@ def _rounding_half_unit(number: str, suffix: str) -> float:
     return 0.5 * 10**-decimals * AMOUNT_SCALES[suffix.lower()]
 
 
+def _preceded_by_loss(text: str, pos: int) -> bool:
+    prefix = text[max(0, pos - PROSE_LOSS_LOOKBACK) : pos].rstrip()
+    return PROSE_LOSS_RE.search(prefix) is not None
+
+
 def _amounts(raw_text: str, *, skip_year_like: bool) -> Iterator[tuple[float, float]]:
-    for match in AMOUNT_RE.finditer(SPACE_RUN_RE.sub(" ", raw_text)):
+    normalized = SPACE_RUN_RE.sub(" ", raw_text)
+    for match in AMOUNT_RE.finditer(normalized):
         if skip_year_like and _year_like(match):
             continue
         suffix = match.group("suffix") or match.group("paren_suffix") or ""
@@ -161,7 +183,10 @@ def _amounts(raw_text: str, *, skip_year_like: bool) -> Iterator[tuple[float, fl
         signed = match.group("sign_before") or match.group("sign_after")
         currency = match.group("paren_currency") or match.group("currency")
         accounting = match.group("paren") and (currency or suffix)
-        if signed or accounting:
+        prose_loss = (
+            bool(currency or suffix) and amount > 0 and _preceded_by_loss(normalized, match.start())
+        )
+        if signed or accounting or prose_loss:
             amount = -amount
         yield amount, _rounding_half_unit(match.group("number"), suffix)
 
@@ -314,7 +339,13 @@ def _table_amounts(raw_text: str) -> Iterator[float]:
             scales = (1.0, 1e3, 1e6)
         else:
             scales = (1.0,)
-        sign = -1.0 if minus or (paren_open and paren_close) else 1.0
+        sign = (
+            -1.0
+            if minus
+            or (paren_open and paren_close)
+            or ((unit or "$" in match.group(0)) and _preceded_by_loss(raw_text, match.start()))
+            else 1.0
+        )
         yield from (sign * figure * scale for scale in scales)
 
 
