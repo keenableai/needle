@@ -78,7 +78,7 @@ PROSE_LOSS_RE = re.compile(
     r"|(?:(?:basic|diluted)\s+)?loss\s+per\s+(?:(?:basic|diluted|common)\s+)*share"
     r"|was\s+a\s+loss)\b"
     r"(?:\s*\([^)]{0,16}\))?"
-    r"(?:\s*[:—–-]|\s+(?:of|was|were|is|at)\b)"
+    r"(?:\s*[:—–-]|(?P<prose_conn>\s+(?:of|was|were|is|at)\b))?"
     r"(?:\s+(?:usd|us|eur|gbp)\b)?$",
     re.IGNORECASE,
 )
@@ -161,9 +161,9 @@ def _rounding_half_unit(number: str, suffix: str) -> float:
     return 0.5 * 10**-decimals * AMOUNT_SCALES[suffix.lower()]
 
 
-def _preceded_by_loss(text: str, pos: int) -> bool:
+def _loss_prefix(text: str, pos: int) -> re.Match[str] | None:
     prefix = text[max(0, pos - PROSE_LOSS_LOOKBACK) : pos].rstrip()
-    return PROSE_LOSS_RE.search(prefix) is not None
+    return PROSE_LOSS_RE.search(prefix)
 
 
 def _amounts(raw_text: str, *, skip_year_like: bool) -> Iterator[tuple[float, float]]:
@@ -178,7 +178,9 @@ def _amounts(raw_text: str, *, skip_year_like: bool) -> Iterator[tuple[float, fl
         currency = match.group("paren_currency") or match.group("currency")
         accounting = match.group("paren") and (currency or suffix)
         prose_loss = (
-            bool(currency or suffix) and amount > 0 and _preceded_by_loss(normalized, match.start())
+            bool(currency or suffix)
+            and amount > 0
+            and _loss_prefix(normalized, match.start()) is not None
         )
         if signed or accounting or prose_loss:
             amount = -amount
@@ -328,14 +330,12 @@ def _table_amounts(raw_text: str) -> Iterator[float]:
             raw_text, max(0, match.start() - MONEY_CONTEXT_CHARS), match.end()
         )
         explicit_neg = bool(minus or (paren_open and paren_close))
-        prose_loss = (
-            not explicit_neg
-            and bool(unit or currency)
-            and _preceded_by_loss(raw_text, match.start())
-        )
+        loss_match = _loss_prefix(raw_text, match.start()) if (unit or currency) else None
+        prose_loss = loss_match is not None
+        prose_connected = loss_match is not None and loss_match.group("prose_conn") is not None
         if unit:
             scales: tuple[float, ...] = (AMOUNT_SCALES[unit.lower()],)
-        elif prose_loss:
+        elif prose_connected:
             scales = (1.0,)
         elif money_context and figure < 1e6 and not year_like:
             scales = (1.0, 1e3, 1e6)
