@@ -74,6 +74,19 @@ def test_text_amounts_negates_prose_loss_phrases():
     assert not gold_in_text("money", -520_000_000, text="net loss of $73.1M and cash of $520.0M")
     assert not gold_in_text("money", -4_000_000, text="net loss of $73.1M, versus revenue of $4M")
     assert not gold_in_text("money", -500_000_000, text="Net loss of $73.1M. Revenue was $500M.")
+    assert text_amounts("The company reduced its net loss to $5M and raised revenue to $50M") == [
+        -5e6,
+        50e6,
+    ]
+    assert text_amounts("narrowed its net loss by 54.5 percent to $12.8 million") == [
+        54.5,
+        -12.8e6,
+    ]
+    assert text_amounts("net loss narrowed by 54.5% to $12.8 million") == [54.5, -12.8e6]
+    assert gold_in_text("money", -12_000_000, text="net loss of €12 million")
+    assert not gold_in_text("money", 12_000_000, text="net loss of €12 million")
+    assert not gold_in_text("money", -125_000_000, text="reported a net loss of $125")
+    assert gold_in_text("money", -125, text="reported a net loss of $125")
 
 
 def test_text_amounts_ignores_range_hyphens_and_bare_parentheses():

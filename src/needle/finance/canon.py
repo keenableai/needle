@@ -63,7 +63,7 @@ AMOUNT_SCALES = {
     "k": 1e3,
 }
 TABLE_FIGURE_RE = re.compile(
-    r"(?=\S)(?<![\w.])(\()?\s*+\$?\s*+(-)?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s*(\))?"
+    r"(?=\S)(?<![\w.])(\()?\s*+([$€£¥])?\s*+(-)?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s*(\))?"
     rf"(?:\s*({'|'.join(sorted(AMOUNT_SCALES, key=len, reverse=True))})\b|(?![\w.]))"
     r"(?!\s*(?:%|percent\b|per cent\b|x\b|times\b))",
     re.IGNORECASE,
@@ -73,6 +73,14 @@ MONEY_CONTEXT_RE = re.compile(
     r"|\b(?:revenues?|sales|income|loss(?:es)?|earnings|profits?|eps)\b",
     re.IGNORECASE,
 )
+LOSS_MODIFIERS = (
+    r"(?:\s+(?:"
+    r"in\s+(?:the\s+)?(?:first|second|third|fourth|q[1-4]|fy\s*\d{2,4}|\d{4})"
+    r"(?:\s+(?:quarter|half|fiscal\s+year))?(?:\s+of\s+(?:the\s+year|\d{4}))?"
+    r"|by\s+\d+(?:\.\d+)?\s*(?:%|(?:percent|per\s+cent)\b)"
+    r"|yoy|year[- ]over[- ]year"
+    r"))*"
+)
 PROSE_LOSS_RE = re.compile(
     r"(?:"
     r"\b(?:net\s+loss|operating\s+loss|gaap\s+loss"
@@ -80,10 +88,10 @@ PROSE_LOSS_RE = re.compile(
     r"|was\s+a\s+loss)\b"
     r"(?:\s*\([^)]{0,16}\))?"
     r"(?:\s*[:—–-]"
-    r"|\s+(?:of|was|were|is|at|to"
-    r"|(?:narrowed|improved|widened|increased|decreased|grew|fell|dropped|reduced)\s+(?:[^.;\n]{0,55}\s+)?to)\b)?"
+    r"|\s+(?:of|was|were|is|at|to)\b"
+    rf"|\s+(?:narrowed|improved|widened|increased|decreased|grew|fell|dropped|reduced){LOSS_MODIFIERS}\s+to\b)?"
     r"|"
-    r"\b(?:narrowed|improved|widened|reduced)\s+(?:its\s+|the\s+)?(?:net|operating)\s+loss\b[^.;\n]{0,65}\bto\b"
+    rf"\b(?:narrowed|improved|widened|reduced)\s+(?:its\s+|the\s+)?(?:net|operating)\s+loss\b{LOSS_MODIFIERS}\s+to\b"
     r")"
     r"(?:\s+(?:usd|us|eur|gbp)\b)?$",
     re.IGNORECASE,
@@ -325,7 +333,7 @@ def _match_amount(value: Any, aliases: tuple[str, ...], raw_text: str, *, rel_to
 def _table_amounts(raw_text: str) -> Iterator[float]:
     raw_text = SPACE_RUN_RE.sub(" ", raw_text)
     for match in TABLE_FIGURE_RE.finditer(raw_text):
-        paren_open, minus, digits, decimals, paren_close, unit = match.groups()
+        paren_open, currency, minus, digits, decimals, paren_close, unit = match.groups()
         figure = float(digits.replace(",", "") + (decimals or ""))
         if figure < 1:
             continue
@@ -333,19 +341,16 @@ def _table_amounts(raw_text: str) -> Iterator[float]:
         money_context = MONEY_CONTEXT_RE.search(
             raw_text, max(0, match.start() - MONEY_CONTEXT_CHARS), match.end()
         )
+        prose_loss = bool(unit or currency) and _preceded_by_loss(raw_text, match.start())
         if unit:
             scales: tuple[float, ...] = (AMOUNT_SCALES[unit.lower()],)
+        elif prose_loss:
+            scales = (1.0,)
         elif money_context and figure < 1e6 and not year_like:
             scales = (1.0, 1e3, 1e6)
         else:
             scales = (1.0,)
-        sign = (
-            -1.0
-            if minus
-            or (paren_open and paren_close)
-            or ((unit or "$" in match.group(0)) and _preceded_by_loss(raw_text, match.start()))
-            else 1.0
-        )
+        sign = -1.0 if minus or (paren_open and paren_close) or prose_loss else 1.0
         yield from (sign * figure * scale for scale in scales)
 
 
