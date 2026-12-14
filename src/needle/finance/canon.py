@@ -73,26 +73,12 @@ MONEY_CONTEXT_RE = re.compile(
     r"|\b(?:revenues?|sales|income|loss(?:es)?|earnings|profits?|eps)\b",
     re.IGNORECASE,
 )
-LOSS_MODIFIERS = (
-    r"(?:\s+(?:"
-    r"in\s+(?:the\s+)?(?:first|second|third|fourth|q[1-4]|fy\s*\d{2,4}|\d{4})"
-    r"(?:\s+(?:quarter|half|fiscal\s+year))?(?:\s+of\s+(?:the\s+year|\d{4}))?"
-    r"|by\s+\d+(?:\.\d+)?\s*(?:%|(?:percent|per\s+cent)\b)"
-    r"|yoy|year[- ]over[- ]year"
-    r"))*"
-)
 PROSE_LOSS_RE = re.compile(
-    r"(?:"
     r"\b(?:net\s+loss|operating\s+loss|gaap\s+loss"
     r"|(?:(?:basic|diluted)\s+)?loss\s+per\s+(?:(?:basic|diluted|common)\s+)*share"
     r"|was\s+a\s+loss)\b"
     r"(?:\s*\([^)]{0,16}\))?"
-    r"(?:\s*[:—–-]"
-    r"|\s+(?:of|was|were|is|at|to)\b"
-    rf"|\s+(?:narrowed|improved|widened|increased|decreased|grew|fell|dropped|reduced){LOSS_MODIFIERS}\s+to\b)?"
-    r"|"
-    rf"\b(?:narrowed|improved|widened|reduced)\s+(?:its\s+|the\s+)?(?:net|operating)\s+loss\b{LOSS_MODIFIERS}\s+to\b"
-    r")"
+    r"(?:\s*[:—–-]|\s+(?:of|was|were|is|at)\b)"
     r"(?:\s+(?:usd|us|eur|gbp)\b)?$",
     re.IGNORECASE,
 )
@@ -341,7 +327,12 @@ def _table_amounts(raw_text: str) -> Iterator[float]:
         money_context = MONEY_CONTEXT_RE.search(
             raw_text, max(0, match.start() - MONEY_CONTEXT_CHARS), match.end()
         )
-        prose_loss = bool(unit or currency) and _preceded_by_loss(raw_text, match.start())
+        explicit_neg = bool(minus or (paren_open and paren_close))
+        prose_loss = (
+            not explicit_neg
+            and bool(unit or currency)
+            and _preceded_by_loss(raw_text, match.start())
+        )
         if unit:
             scales: tuple[float, ...] = (AMOUNT_SCALES[unit.lower()],)
         elif prose_loss:
@@ -350,7 +341,7 @@ def _table_amounts(raw_text: str) -> Iterator[float]:
             scales = (1.0, 1e3, 1e6)
         else:
             scales = (1.0,)
-        sign = -1.0 if minus or (paren_open and paren_close) or prose_loss else 1.0
+        sign = -1.0 if explicit_neg or prose_loss else 1.0
         yield from (sign * figure * scale for scale in scales)
 
 
