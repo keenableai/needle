@@ -15,8 +15,12 @@ COURTLISTENER_SEARCH = "https://www.courtlistener.com/api/rest/v4/search/"
 ECFR_TITLES = "https://www.ecfr.gov/api/versioner/v1/titles.json"
 ECFR_STRUCTURE = "https://www.ecfr.gov/api/versioner/v1/structure/{issue_date}/title-{title}.json"
 ECFR_SECTION = "https://www.ecfr.gov/api/versioner/v1/full/{issue_date}/title-{title}.xml"
+ECFR_SEARCH = "https://www.ecfr.gov/api/search/v1/results"
+ECFR_SEARCH_PAGE = 1000
+ECFR_SEARCH_MAX_HITS = 10_000
 
 SECTION_ID_RE = re.compile(r"^\d+\.[\w.\-]+$")
+TAG_RE = re.compile(r"<[^>]+>")
 
 
 def _parse_date(raw: str | None) -> date | None:
@@ -179,6 +183,31 @@ class EcfrClient(HttpSearchClient):
         return parse_section_xml(
             xml_text, title_num=title_num, part=part, section=identifier, heading=heading
         )
+
+    async def phrase_sections(self, phrase: str) -> list[tuple[str, str, str]] | None:
+        out = []
+        page = 1
+        while True:
+            payload = await self._get_json(
+                ECFR_SEARCH,
+                params={"query": f'"{phrase}"', "per_page": ECFR_SEARCH_PAGE, "page": page},
+            )
+            records = (payload or {}).get("results")
+            meta = (payload or {}).get("meta") or {}
+            if records is None or (meta.get("total_count") or 0) >= ECFR_SEARCH_MAX_HITS:
+                return None
+            for rec in records:
+                hierarchy = rec.get("hierarchy") or {}
+                heading = (rec.get("headings") or {}).get("section")
+                excerpt = TAG_RE.sub(" ", rec.get("full_text_excerpt") or "")
+                if rec.get("removed") or rec.get("ends_on") or not hierarchy.get("section"):
+                    continue
+                if heading and excerpt.strip():
+                    key = f"{int(hierarchy['title'])}:{hierarchy['section']}"
+                    out.append((key, heading, excerpt))
+            if page >= (meta.get("total_pages") or 1):
+                return out
+            page += 1
 
 
 def month_windows(*, now: datetime, months_back: int) -> list[tuple[date, date]]:

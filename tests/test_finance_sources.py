@@ -1,4 +1,4 @@
-from needle.finance.sources import html_text, quarterly_facts
+from needle.finance.sources import EdgarClient, html_text, quarterly_facts
 
 
 def _fact(val, start, end, fy, fp, form="10-Q"):
@@ -48,3 +48,87 @@ def test_quarterly_facts_eps_uses_per_share_unit():
 def test_html_text_strips_markup():
     html = "<html><head><title>x</title></head><body><p>Net income was <b>$5</b></p><script>bad()</script></body></html>"
     assert html_text(html) == "Net income was $5"
+
+
+def test_html_text_skips_inline_xbrl_header():
+    html = (
+        '<body><div style="display:none"><ix:header><ix:hidden>'
+        "<ix:nonNumeric>lly:MounjaroMember</ix:nonNumeric></ix:hidden>"
+        "<ix:resources>country:US</ix:resources></ix:header></div>"
+        "<p>Mounjaro revenue grew</p></body>"
+    )
+    assert html_text(html) == "Mounjaro revenue grew"
+
+
+async def test_full_text_filings_reads_accessions_in_the_date_window(monkeypatch):
+    client = EdgarClient()
+    seen = {}
+
+    async def fake_get(url, params=None, headers=None):
+        seen.update(params)
+        return {
+            "hits": {
+                "hits": [
+                    {"_source": {"adsh": "0001650372-26-000024"}},
+                    {"_source": {"adsh": "0001650372-26-000024"}},
+                    {"_source": {"adsh": "0001650372-26-000027"}},
+                    {"_source": {}},
+                ]
+            }
+        }
+
+    monkeypatch.setattr(client, "_get", fake_get)
+    hits = await client.full_text_filings(
+        '"quarter ended March 31, 2026"', 1650372, start="2026-03-16", end="2026-06-14"
+    )
+    assert hits == {"0001650372-26-000024", "0001650372-26-000027"}
+    assert seen == {
+        "q": '"quarter ended March 31, 2026"',
+        "ciks": "0001650372",
+        "dateRange": "custom",
+        "startdt": "2026-03-16",
+        "enddt": "2026-06-14",
+        "from": 0,
+    }
+
+
+async def test_full_text_filings_pages_through_every_hit(monkeypatch):
+    client = EdgarClient()
+    offsets = []
+
+    async def fake_get(url, params=None, headers=None):
+        offsets.append(params["from"])
+        first = params["from"] == 0
+        adsh = "0000000001-26-000001" if first else "0000000001-26-000009"
+        return {
+            "hits": {
+                "total": {"value": 3},
+                "hits": [{"_source": {"adsh": adsh}}] * (2 if first else 1),
+            }
+        }
+
+    monkeypatch.setattr(client, "_get", fake_get)
+    hits = await client.full_text_filings('"x y"', 1, start="2026-01-01", end="2026-02-01")
+    assert hits == {"0000000001-26-000001", "0000000001-26-000009"}
+    assert offsets == [0, 2]
+
+
+async def test_full_text_filings_none_when_the_search_fails(monkeypatch):
+    client = EdgarClient()
+    capped = {
+        "hits": {
+            "total": {"value": 10_000, "relation": "gte"},
+            "hits": [{"_source": {"adsh": "0000000001-26-000001"}}],
+        }
+    }
+    replies = iter([None, {"error": "rate limited"}, capped, {"hits": {"hits": []}}])
+
+    async def fake_get(url, params=None, headers=None):
+        return next(replies)
+
+    monkeypatch.setattr(client, "_get", fake_get)
+    window = {"start": "2026-01-01", "end": "2026-02-01"}
+    assert await client.full_text_filings('"x y"', 1, **window) is None
+    assert await client.full_text_filings('"x y"', 1, **window) is None
+    assert await client.full_text_filings('"x y"', 1, **window) is None
+    assert await client.full_text_filings('"x y"', 1, **window) == set()

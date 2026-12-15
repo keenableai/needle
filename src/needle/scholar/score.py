@@ -56,14 +56,19 @@ async def run_papers(
             return pq
         results = results or []
         pq["n_results"] = len(results)
-        found = [extract_ids(r, snippet_chars=snippet_chars) for r in results]
+        gold_title = query.ids.get("title", "")
+        found = [
+            extract_ids(r, snippet_chars=snippet_chars, gold_title=gold_title) for r in results
+        ]
         if idconv is not None and "pmid" in query.ids:
             pending = [f for f in found if f.pmcid and not f.pmid]
             if pending:
                 mapping = await idconv.pmc_to_pmid(sorted({p for f in pending for p in f.pmcid}))
                 for f in pending:
                     f.pmid = {v for p in f.pmcid if (v := mapping.get(p))}
-        matches = [ids_match(query.ids, f) for f in found]
+        matches = [
+            not r.archive and ids_match(query.ids, f) for r, f in zip(results, found, strict=True)
+        ]
         pq["results"] = build_match_rows(results, found, matches, snippet_chars=snippet_chars)
         pq["hit_rank"] = first_rank(matches)
         return pq

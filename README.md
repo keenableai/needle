@@ -37,7 +37,7 @@ The CLI loads `.env` from the working directory (copy
 | Variable | Purpose |
 | --- | --- |
 | `OPENROUTER_API_KEY` | all LLM work — query projection (news, finance `filingdoc`, scholar, legal `code`) and judging |
-| `EXA_API_KEY`, `SERPER_API_KEY` (`google`), `SEARCHAPI_API_KEY` (`bing`), `BRAVE_API_KEY`, `PARALLEL_API_KEY`, `TAVILY_API_KEY`, `LINKUP_API_KEY`, `PERPLEXITY_API_KEY`, `OCTEN_API_KEY`, `CERAMIC_API_KEY`, `YOU_API_KEY`, `FIRECRAWL_API_KEY`, `TINYFISH_API_KEY`, `KAGI_API_KEY`, `JINA_API_KEY`, `CONTEXT_DEV_API_KEY` (`context`), `DEEPSEEK_API_KEY`, `ANTHROPIC_API_KEY` (`claude-search`), `OPENAI_API_KEY` (`chatgpt-search`) | one per engine, required when that engine is in `--engines` |
+| `EXA_API_KEY`, `SERPER_API_KEY` (`google`), `SEARCHAPI_API_KEY` (`bing`), `BRAVE_API_KEY`, `PARALLEL_API_KEY`, `TAVILY_API_KEY`, `LINKUP_API_KEY`, `PERPLEXITY_API_KEY`, `OCTEN_API_KEY`, `CERAMIC_API_KEY`, `YOU_API_KEY`, `YEP_API_KEY`, `FIRECRAWL_API_KEY`, `TINYFISH_API_KEY`, `KAGI_API_KEY`, `JINA_API_KEY`, `CONTEXT_DEV_API_KEY` (`context`), `DEEPSEEK_API_KEY`, `SELTZ_API_KEY`, `WEBIQ_API_TOKEN` (`webiq`), `EPOCHAL_API_KEY`, `ANTHROPIC_API_KEY` (`claude-search`), `OPENAI_API_KEY` (`chatgpt-search`) | one per engine, required when that engine is in `--engines` |
 | `KEENABLE_API_KEY` | optional — without it the CLI uses the keyless, rate-limited endpoint |
 | `NEEDLE_LLM_MODEL`, `NEEDLE_JUDGE_MODEL` | both default to `openai/gpt-6-luna`; `--llm-model` / `--judge-model` override |
 
@@ -53,15 +53,22 @@ All `run` commands share one interface:
 | `--limit` / `--sample` / `--seed` | `0` / `stratified` / `0` | deterministic sample of N queries |
 | `--judge-model` / `--judge-concurrency` | env / `8` | LLM judge knobs |
 
-Every engine issues one request at a time, so latency samples are comparable
-across engines. Per-engine tuning uses env vars: `TAVILY_DEPTH`, `LINKUP_DEPTH`, `NEEDLE_CLAUDE_SEARCH_MODEL`
+Each engine has one request in flight at a time (scholar runs with
+`--search-concurrency 2`), so latency samples are comparable across engines.
+They time successful requests excluding connection warm-up: the requests that
+open an engine's first connections in a run are not timed, since they pay
+one-time connection setup and, where a bench queries all engines in parallel,
+every engine starting at once. Latency therefore shows performance on repeated
+requests. A later request that has to open a new connection is
+timed and counted in `latency.reconnects`. Per-engine tuning uses env vars: `TAVILY_DEPTH`, `LINKUP_DEPTH`, `NEEDLE_CLAUDE_SEARCH_MODEL`
 (default `claude-sonnet-5`), `NEEDLE_CHATGPT_SEARCH_MODEL` (default `gpt-5.5`); the engine
 entry fixes Keenable's, Exa's, Parallel's and Perplexity's modes and Brave's
-endpoint (`keenable` = pro, `keenable-realtime` = realtime, `exa` = auto,
+endpoint (`keenable-realtime` = realtime, `exa` = auto,
 `exa-instant` = instant, `exa-lite` = lite,
-`parallel` = advanced, `parallel-turbo` = turbo,
+`parallel` = advanced, `parallel-fast` = fast, `parallel-turbo` = turbo,
 `perplexity` = the default `web` search type, `perplexity-fast` = `fast`,
-`brave` = `/web/search`, `brave-llmcontext` = `/llm/context`). A failed
+`brave` = `/web/search`, `brave-llmcontext` = `/llm/context`). Yep uses the
+Balanced Search API with English results, highlights and publication dates. A failed
 search scores zero when the engine's side caused it (timeout, server error,
 content filter, a rejected query). The mean skips it only when our own
 account or plan caused it: HTTP 401, 402, 403, 429, 432 or 433, or a 400 or
@@ -71,7 +78,10 @@ a 429 up to 6 times with exponential backoff, holding their concurrency slot
 while they wait. The mean also
 skips queries whose judging failed. The report lists `search_errors`, split
 into `account_errors` and `service_errors`, and `judge_errors`;
-`num_scored` counts the queries in the mean.
+`num_scored` counts the queries in the mean. A result from the benchmark's
+own archive (the HF results dataset, the dashboard, the repo) holds the
+query text, so it keeps its rank but scores as irrelevant: it never matches
+gold, and both judges rate it a miss without a model call.
 
 `claude-search` and `chatgpt-search` go through a model's server-side web
 search tool, since neither vendor exposes the search index directly. The
@@ -138,16 +148,30 @@ a natural-language variant (bucket `finance_nl`); **`filings`** —
 single-quarter 10-Q facts (default net income, operating income,
 diluted EPS; `--fields` can add revenue) from SEC XBRL, stratified by
 market cap; **`filingdoc`** —
-known-item filing retrieval, gold = the accession number. ~50% of
+known-item filing retrieval, gold = the accession number. The LLM sees the
+filing text without its hidden inline-XBRL header, and the bench rejects a
+query that still names an XBRL element (`lly:MounjaroMember`). EDGAR
+full-text search then looks for
+every query term (the quoted span plus each word outside the company name)
+in the company's filings within 45 days of the gold filing. If the gold
+filing matches, the other matches count as gold too (the earnings 8-K and
+the 10-Q for one quarter, the 424B2 and the 8-K for one note offering).
+~50% of
 `filings`/`filingdoc` queries carry operator syntax (`"quoted"`, `site:`,
 `after:`/`before:`), tagged in `query_origin.syntax`.
 
+Registry gold skips deprecated and ended Wikidata statements and prefers
+preferred rank; a CEO without preferred rank needs a start date, and every
+listed founding year counts.
+
 A deterministic matcher scores each field: nickname-tolerant person names,
-a 0.1% band for money, 15% for employee counts, country aliases,
+a 0.1% band for money, or the source's own rounding when it gives at least
+three significant digits and a scale word (`$28.9 million` for $28.857M),
+15% for employee counts, country aliases,
 registrable-domain match for websites, and required cue words for
 low-entropy fields so a stray number cannot score. Money also matches a
 bare table figure in thousands or millions (`801` for $801M, `185,808` for
-$185.8M) and a parenthesized loss (`(458)`, `$(3.98)`); a year or a
+$185.8M) and a parenthesized loss (`(458)`, `$(3.98)`, `$(0.07)`); a year or a
 percentage never counts. `--judge` adds an LLM backstop for non-money
 fields, consulted only for rejected results ranked ahead of the first
 deterministic hit — it can upgrade a miss but never revoke a hit. The report
@@ -176,10 +200,21 @@ needle scholar run --queries gold.jsonl --num-results 10 --search-concurrency 2 
 Gold comes from two suites (`--suites`): `arxiv` and `europepmc`, paired
 and balanced over `(domain × age)` cells. Scoring is deterministic: the scorer scans result
 URLs and snippets for arXiv ids, DOIs, and PMIDs; a query is a hit when an
-id matches the gold paper. The report separates per-bucket recall
-(`by_bucket`) and splits misses into system-specific vs universal. Pages
-with no inline identifier cannot match, so recall is a lower bound, the
-same for every engine.
+id matches the gold paper. An MDPI article URL
+(`mdpi.com/<issn>/<volume>/<issue>/<article>`) carries no DOI, so `generate`
+resolves each `10.3390/` gold DOI through doi.org and stores its landing
+path as an `mdpi` id; a result URL with that path matches. A result also
+matches when its title is the gold paper's title (case, punctuation and
+width folded), alone or beside a site name set off by ` | `, ` - ` or a
+similar separator, so a publisher page whose URL and snippet carry no
+identifier still counts. A title that only contains the paper's, such as
+`Correction to: ...`, does not match, and the snippet is not searched, since
+a citing page quotes the title. Only a gold title `generate` would accept
+(four words, specific) is matched. The
+report separates per-bucket recall
+(`by_bucket`) and splits misses into system-specific vs universal. A page
+with neither an inline identifier nor the paper's title cannot match, so
+recall is a lower bound.
 
 ## legal
 
@@ -194,13 +229,21 @@ needle legal run --queries legal.jsonl --out legal.json
 
 Two suites (`--suites`): **`caselaw`** — recent published opinions from the
 CourtListener API across 14 federal courts, one caption-style query per case
-(gold: reporter citations, docket + party tokens, cluster id); **`code`** —
+(gold: reporter citations, docket + party tokens, cluster id); each court
+searches `--months-per-court` (default 3) random months of the last
+`--months-back` (18), one request each, to stay under the token's 50
+searches/hour; **`code`** —
 eCFR sections; an LLM projects each into a query about the section's
 substance with one verbatim quoted span, and the bench rejects it if it
-leaks the citation (gold: the `title CFR section` citation). `run` scans
+leaks the citation (gold: the `title CFR section` citation, plus each copy
+of the same rule: a section that eCFR search finds with the span, the same
+heading, and similar text around the span, such as 12 CFR 226.46 and
+12 CFR 1026.46). `run` scans
 result URLs and snippets for reporter citations, docket numbers (scored only
-next to a gold party token), CourtListener/Justia URLs, and CFR citations;
-it breaks down by suite, syntax, and court.
+next to a gold party token; `2025-1075`, `25-01075`, and `25-1075P` all read
+as `25-1075`), CourtListener/Justia URLs, CFR citations, and CFR section URLs
+on Cornell, eCFR, GovInfo, FDA, and FindLaw; it breaks down by suite, syntax,
+and court.
 
 ## agentic_rare
 
@@ -255,11 +298,11 @@ the overlap and uniqueness stats exclude it.
 ## Continuous benchmarks
 
 [`bench.yaml`](.github/workflows/bench.yaml) runs against all registered
-engines: news hourly (`--limit 20`); daily with fresh gold — finance 00:17
-UTC (`--limit 120 --judge`), agentic_rare 06:17 (`--limit 100`), scholar
-12:17 (`--per-cell 7`), legal 18:17. Gold lives on `gh-pages` between runs;
-a daily bench also runs off-schedule when a manual dispatch selects it or
-when its gold file is missing. Each bench is its own job and publishes its
+engines: news hourly (`--limit 20`); twice daily with fresh gold — finance
+00:17/12:17 UTC (`--limit 120 --judge`), agentic_rare 03:17/15:17
+(`--limit 100`), scholar 06:17/18:17 (`--per-cell 7`), legal 09:17/21:17. Gold lives on `gh-pages` between runs;
+a manual dispatch runs only the benches it selects; a daily bench also runs
+at any scheduled hour when its gold file is missing. Each bench is its own job and publishes its
 own run, so a slow daily bench never delays the hourly news result. Each
 run appends summary rows
 (`history.jsonl`), engine-pair URL overlap (`overlap.jsonl`), and per-engine
@@ -267,7 +310,8 @@ unique-URL counts (`uniqueness.jsonl`) to `gh-pages`, and rewrites
 `independence.json` with their all-runs and last-7-days totals; the dashboard at
 <https://keenableai.github.io/needle/> renders `history.jsonl` and
 `independence.json`. Raw per-query latency samples (`lat_ms`) stay in
-`history.jsonl` for 7 days only. Each run also
+`history.jsonl` for 7 days only; older `overlap.jsonl` and
+`uniqueness.jsonl` rows merge into one row per day. Each run also
 archives full artifacts to the HF dataset
 [`keenable-ai/needle-results`](https://huggingface.co/datasets/keenable-ai/needle-results)
 (a slim `<bench>.json` per run plus `<bench>/<engine>.json` with each
@@ -275,7 +319,7 @@ engine's per-query results)
 and refreshes `daily_queries.jsonl` at the dataset root: a rolling window of
 the queries evaluated by runs from the last 24 hours
 (`scripts/daily_queries.py`; `backfill` rebuilds it from the archive). The
-workflow needs repo secrets `OPENROUTER_API_KEY`, `HF_TOKEN`, and the
+workflow needs repo secrets `OPENROUTER_API_KEY`, `HF_TOKEN`, `COURTLISTENER_API_TOKEN`, and the
 per-engine keys.
 
 The deployed site also serves the results page at

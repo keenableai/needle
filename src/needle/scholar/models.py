@@ -40,10 +40,11 @@ class Paper:
     doi: str | None = None
     pmid: str | None = None
     pmcid: str | None = None
+    mdpi: str | None = None
 
     @property
     def ids(self) -> dict[str, str]:
-        ids = {"arxiv": self.arxiv_id, "doi": self.doi, "pmid": self.pmid}
+        ids = {"arxiv": self.arxiv_id, "doi": self.doi, "pmid": self.pmid, "mdpi": self.mdpi}
         return {k: v for k, v in ids.items() if v}
 
     @property

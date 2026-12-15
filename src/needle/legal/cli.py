@@ -39,6 +39,7 @@ def _gold_legal(row: dict) -> GoldLegal:
         docket=str(ids.get("docket") or ""),
         cites=tuple(str(c) for c in ids.get("cites") or []),
         cfr=str(ids.get("cfr") or ""),
+        cfr_copies=tuple(str(c) for c in ids.get("cfr_copies") or []),
         party_tokens=tuple(str(t) for t in gold.get("party_tokens") or []),
         court=str(gold.get("court") or ""),
     )
@@ -52,6 +53,7 @@ class Legal:
         courts: str | tuple[str, ...] = DEFAULT_COURTS,
         per_court: int = 4,
         months_back: int = 18,
+        months_per_court: int = 3,
         titles: str | tuple[str, ...] = DEFAULT_TITLES,
         per_title: int = 6,
         seed: int | None = None,
@@ -84,6 +86,7 @@ class Legal:
                     courts=tuple(parse_csv(courts)),
                     per_court=per_court,
                     months_back=months_back,
+                    months_per_court=months_per_court,
                     titles=title_nums,
                     per_title=per_title,
                     seed=seed,
@@ -101,6 +104,7 @@ class Legal:
             f"code={stats.code_rows} of {stats.section_candidates} sections, "
             f"drops: fetch={stats.section_fetch_fail}, no_query={stats.code_no_query}, "
             f"rejected={stats.code_rejected}, llm_err={stats.llm_errors}, "
+            f"aliased={stats.code_aliased}, alias_lookup_failed={stats.code_lookup_failed}, "
             f"short_titles={stats.short_titles})",
             file=sys.stderr,
         )

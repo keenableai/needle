@@ -13,6 +13,7 @@ class FakeEngine:
     def __init__(self, engine, table):
         self.engine = engine
         self.latencies_ms = []
+        self.reconnects = 0
         self._table = table
 
     async def search(self, query, *, num_results=10):
@@ -32,6 +33,79 @@ def test_ids_match():
     assert ids_match({"doi": "10.1/x"}, PaperIds(doi={"10.1/other", "10.1/x"}))
     assert not ids_match({"arxiv": "2506.12345"}, PaperIds(arxiv={"2506.99999"}))
     assert not ids_match({"doi": "10.1/x"}, PaperIds())
+
+
+def test_ids_match_mdpi_landing_path_needs_the_same_journal():
+    gold = {"doi": "10.3390/ijms25010001", "mdpi": "1422-0067/25/1/1"}
+    assert ids_match(gold, PaperIds(mdpi={"1422-0067/25/1/1"}))
+    assert not ids_match(gold, PaperIds(mdpi={"1424-8220/25/1/1"}))
+    assert not ids_match({"doi": "10.3390/ijms25010001"}, PaperIds(mdpi={"1422-0067/25/1/1"}))
+
+
+async def test_archive_result_never_matches_even_with_the_gold_id_in_its_url():
+    gold = _gold("q1", "title", {"arxiv": "2506.00001"}, "2506.00001")
+    archive = _r("https://github.com/keenableai/needle/issues?q=arxiv.org/abs/2506.00001")
+    report = await run_papers([gold], {"e": FakeEngine("e", {"q1": [archive]})})
+    pq = report["engines"]["e"]["per_query"][0]
+    assert pq["results"][0]["ids"] == {"arxiv": ["2506.00001"]}
+    assert pq["hit_rank"] is None
+
+
+async def test_title_match_scores_a_page_with_no_inline_identifier():
+    title = "kelp mediated parasite removal by forage fish"
+    gold = _gold("q1", "body", {"doi": "10.1002/ece3.74809", "title": title}, "10.1002/ece3.74809")
+    table = {
+        "q1": [
+            _r("https://example.org/a", "Parasite removal in kelp forests"),
+            _r("https://example.org/b", "Kelp-Mediated Parasite Removal by Forage Fish | Ecology"),
+        ]
+    }
+    report = await run_papers([gold], {"e": FakeEngine("e", table)})
+    pq = report["engines"]["e"]["per_query"][0]
+    assert pq["hit_rank"] == 2
+    assert [r["matched"] for r in pq["results"]] == [False, True]
+    assert pq["results"][1]["ids"] == {"title": [title]}
+
+
+async def test_a_correction_naming_the_paper_is_not_the_paper():
+    title = "kelp mediated parasite removal by forage fish"
+    gold = _gold("q1", "title", {"doi": "10.1002/ece3.74809", "title": title}, "10.1002/ece3.74809")
+    table = {
+        "q1": [
+            _r(
+                "https://example.org/c",
+                "Correction to: Kelp-Mediated Parasite Removal by Forage Fish",
+            ),
+            _r("https://example.org/b", "Kelp-Mediated Parasite Removal by Forage Fish | Ecology"),
+        ]
+    }
+    report = await run_papers([gold], {"e": FakeEngine("e", table)})
+    pq = report["engines"]["e"]["per_query"][0]
+    assert pq["hit_rank"] == 2
+    assert [r["matched"] for r in pq["results"]] == [False, True]
+
+
+async def test_title_in_the_snippet_alone_is_not_a_match():
+    title = "kelp mediated parasite removal by forage fish"
+    gold = _gold("q1", "body", {"doi": "10.1002/ece3.74809", "title": title}, "10.1002/ece3.74809")
+    citing = _r(
+        "https://example.org/c",
+        "A review of cleaning symbioses",
+        "As shown in Kelp-Mediated Parasite Removal by Forage Fish, cleaning is common.",
+    )
+    report = await run_papers([gold], {"e": FakeEngine("e", {"q1": [citing]})})
+    assert report["engines"]["e"]["per_query"][0]["hit_rank"] is None
+
+
+async def test_archive_result_never_matches_by_title():
+    title = "kelp mediated parasite removal by forage fish"
+    gold = _gold("q1", "title", {"arxiv": "2506.00001", "title": title}, "2506.00001")
+    archive = _r(
+        "https://github.com/keenableai/needle/issues/1",
+        "Kelp-Mediated Parasite Removal by Forage Fish",
+    )
+    report = await run_papers([gold], {"e": FakeEngine("e", {"q1": [archive]})})
+    assert report["engines"]["e"]["per_query"][0]["hit_rank"] is None
 
 
 def _gold(text, bucket, ids, paper_key):
@@ -66,6 +140,7 @@ async def test_recall_mrr_and_rank():
     assert e["by_bucket"]["title"]["recall_at_k"] == 0.5
     assert e["latency"] == {
         "n": 1,
+        "reconnects": 0,
         "mean_ms": 50.0,
         "p50_ms": 50.0,
         "p95_ms": 50.0,

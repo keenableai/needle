@@ -9,6 +9,7 @@ from needle.shared.search.chatgpt import ChatGptSearchClient
 from needle.shared.search.claude import ClaudeSearchClient
 from needle.shared.search.context import ContextDevClient
 from needle.shared.search.deepseek import DeepSeekClient
+from needle.shared.search.epochal import EpochalClient
 from needle.shared.search.exa import ExaClient
 from needle.shared.search.firecrawl import FirecrawlClient
 from needle.shared.search.jina import JinaClient
@@ -19,9 +20,12 @@ from needle.shared.search.octen import OctenClient
 from needle.shared.search.parallel import ParallelClient
 from needle.shared.search.perplexity import PerplexityClient
 from needle.shared.search.searchapi import SearchApiClient
+from needle.shared.search.seltz import SeltzClient
 from needle.shared.search.serper import SerperClient
 from needle.shared.search.tavily import TavilyClient
 from needle.shared.search.tinyfish import TinyFishClient
+from needle.shared.search.webiq import WebIqClient
+from needle.shared.search.yep import YepClient
 from needle.shared.search.you import YouClient
 
 
@@ -103,6 +107,10 @@ def _build_tinyfish(api_key: str | None, snippet_chars: int) -> SearchClient:
     return TinyFishClient(api_key=api_key or "")
 
 
+def _build_yep(api_key: str | None, snippet_chars: int) -> SearchClient:
+    return YepClient(api_key=api_key or "")
+
+
 def _build_you(api_key: str | None, snippet_chars: int) -> SearchClient:
     return YouClient(api_key=api_key or "")
 
@@ -125,6 +133,18 @@ def _build_context(api_key: str | None, snippet_chars: int) -> SearchClient:
 
 def _build_deepseek(api_key: str | None, snippet_chars: int) -> SearchClient:
     return DeepSeekClient(api_key=api_key or "")
+
+
+def _build_seltz(api_key: str | None, snippet_chars: int) -> SearchClient:
+    return SeltzClient(api_key=api_key or "", snippet_chars=snippet_chars)
+
+
+def _build_webiq(api_key: str | None, snippet_chars: int) -> SearchClient:
+    return WebIqClient(api_key=api_key or "", snippet_chars=snippet_chars)
+
+
+def _build_epochal(api_key: str | None, snippet_chars: int) -> SearchClient:
+    return EpochalClient(api_key=api_key or "")
 
 
 def _build_claude(api_key: str | None, snippet_chars: int) -> SearchClient:
@@ -158,6 +178,9 @@ ENGINES: dict[str, EngineSpec] = {
     "parallel": EngineSpec(
         key_env="PARALLEL_API_KEY", key_required=True, build=_build_parallel("advanced")
     ),
+    "parallel-fast": EngineSpec(
+        key_env="PARALLEL_API_KEY", key_required=True, build=_build_parallel("fast")
+    ),
     "parallel-turbo": EngineSpec(
         key_env="PARALLEL_API_KEY", key_required=True, build=_build_parallel("turbo")
     ),
@@ -172,12 +195,16 @@ ENGINES: dict[str, EngineSpec] = {
     "tinyfish": EngineSpec(key_env="TINYFISH_API_KEY", key_required=True, build=_build_tinyfish),
     "octen": EngineSpec(key_env="OCTEN_API_KEY", key_required=True, build=_build_octen),
     "ceramic": EngineSpec(key_env="CERAMIC_API_KEY", key_required=True, build=_build_ceramic),
+    "yep": EngineSpec(key_env="YEP_API_KEY", key_required=True, build=_build_yep),
     "you": EngineSpec(key_env="YOU_API_KEY", key_required=True, build=_build_you),
     "firecrawl": EngineSpec(key_env="FIRECRAWL_API_KEY", key_required=True, build=_build_firecrawl),
     "kagi": EngineSpec(key_env="KAGI_API_KEY", key_required=True, build=_build_kagi),
     "jina": EngineSpec(key_env="JINA_API_KEY", key_required=True, build=_build_jina),
     "context": EngineSpec(key_env="CONTEXT_DEV_API_KEY", key_required=True, build=_build_context),
     "deepseek": EngineSpec(key_env="DEEPSEEK_API_KEY", key_required=True, build=_build_deepseek),
+    "seltz": EngineSpec(key_env="SELTZ_API_KEY", key_required=True, build=_build_seltz),
+    "webiq": EngineSpec(key_env="WEBIQ_API_TOKEN", key_required=True, build=_build_webiq),
+    "epochal": EngineSpec(key_env="EPOCHAL_API_KEY", key_required=True, build=_build_epochal),
     "claude-search": EngineSpec(
         key_env="ANTHROPIC_API_KEY", key_required=True, build=_build_claude
     ),

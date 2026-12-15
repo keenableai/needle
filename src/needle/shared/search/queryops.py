@@ -35,6 +35,18 @@ def clipped_text(text: str, max_chars: int) -> str:
     return text[:max_chars].rsplit(" ", 1)[0] if len(text) > max_chars else text
 
 
+def clipped_with_suffix(text: str, suffix: str, max_chars: int) -> str:
+    budget = max(max_chars - len(suffix) - 1, 0)
+    return " ".join(p for p in (clipped_text(text, budget), suffix) if p)
+
+
+def parse_iso_date(value: str) -> date | None:
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None
+
+
 def parse_ops(query: str) -> QueryOps:
     text_parts: list[str] = []
     sites: list[str] = []
@@ -51,10 +63,7 @@ def parse_ops(query: str) -> QueryOps:
                         sites.append(host)
                     continue
             elif key in ("after", "before"):
-                try:
-                    parsed = date.fromisoformat(value)
-                except ValueError:
-                    parsed = None
+                parsed = parse_iso_date(value)
                 if parsed is not None:
                     if key == "after":
                         after = parsed

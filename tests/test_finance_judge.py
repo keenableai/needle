@@ -28,6 +28,7 @@ class FakeEngine:
     def __init__(self, canned):
         self.canned = canned
         self.latencies_ms = []
+        self.reconnects = 0
 
     async def search(self, query, *, num_results=10):
         return self.canned.get(query, ([], None))
@@ -169,6 +170,26 @@ async def test_judge_not_called_at_or_after_deterministic_hit():
     assert llm.prompts == []
 
 
+async def test_archive_result_gets_no_credit_and_no_judge_call():
+    archive = _r(
+        "https://huggingface.co/datasets/keenable-ai/needle-results/blob/main/x.json",
+        "needle",
+        "nvidia ceo: CEO Jensen Huang",
+    )
+    engine = FakeEngine(
+        {CEO_Q.text: ([archive, _r("https://b.com", "NVIDIA founder", "longtime leader")], None)}
+    )
+    llm = FakeJudgeLLM(["yes"])
+    report = await run_answers([CEO_Q], {"fake": engine}, judge=llm)
+    pq = report["engines"]["fake"]["per_query"][0]
+    assert [(r["det_match"], r["judge_match"]) for r in pq["results"]] == [
+        (False, False),
+        (False, True),
+    ]
+    assert pq["hit_rank"] == 2 and pq["judge_errors"] == 0
+    assert len(llm.prompts) == 1 and "longtime leader" in llm.prompts[0]
+
+
 async def test_judge_no_keeps_miss():
     engine = FakeEngine({CEO_Q.text: ([_r("https://a.com", "NVIDIA", "GPU maker")], None)})
     report = await run_answers([CEO_Q], {"fake": engine}, judge=FakeJudgeLLM(["no"]))
@@ -199,7 +220,7 @@ async def test_judge_skips_money_fields_only():
         {
             income_q.text: (
                 [
-                    _r("https://a.com", "NVIDIA Q1", "net income of about $18.8 billion"),
+                    _r("https://a.com", "NVIDIA Q1", "net income of about $19 billion"),
                     _r("https://b.com", "Statement", "Net income 18,775 14,881"),
                 ],
                 None,

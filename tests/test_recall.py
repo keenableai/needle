@@ -52,6 +52,17 @@ def test_account_side_failures(error):
     assert account_side(error)
 
 
+def test_malformed_auth_token_is_account_side():
+    error = _http(
+        '400: {"data":null,"errors":[{"code":"general.malformed_token","message":"Token is'
+        " incorrectly formatted. It must be of form `Bearer TOKEN`, where `TOKEN` is a valid"
+        ' API or MCP key."}]}'
+    )
+    assert account_side(error)
+    assert not account_side(_http('400: {"error":{"message":"max_tokens: 64000 > 32000"}}'))
+    assert not account_side(_http('400: {"error":"invalid query syntax","query":"bearer bonds ("}'))
+
+
 @pytest.mark.parametrize(
     "error",
     [

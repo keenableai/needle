@@ -52,7 +52,7 @@ def hits_with_rows(
         if hit.url in seen:
             continue
         seen.add(hit.url)
-        row = rows.get(hit.url, {})
+        row = rows.get(strip_utm(hit.url), {})
         title = row.get("title") if isinstance(row.get("title"), str) else None
         snippet = row.get("snippet") if isinstance(row.get("snippet"), str) else None
         out.append(

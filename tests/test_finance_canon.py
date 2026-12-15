@@ -81,6 +81,54 @@ def test_money_tenth_percent_band():
     assert not gold_in_text("money", 416161000000, text="revenue of $410 billion")
 
 
+def test_money_accepts_three_digit_rounding_only():
+    assert gold_in_text("money", 28_857_000, text="net income of $28.9 million")
+    assert not gold_in_text("money", 28_857_000, text="net income of $28.8 million")
+    assert gold_in_text("money", 3_516_000_000, text="operating profit of $3.52 billion")
+    assert not gold_in_text("money", 1_229_189_000, text="net income was $1.2 billion")
+    assert not gold_in_text("money", 28_260_000, text="net income of $28 million")
+    assert not gold_in_text("money", 28_857_000, text="net income of 28.9 thousand")
+
+
+def test_money_currency_before_parenthesized_loss():
+    eps = cues_for("eps_diluted")
+    assert text_amounts("EPS of $(0.07)") == [-0.07]
+    assert text_amounts("EPS $ (0.07) 0.44") == [-0.07, 0.44]
+    assert gold_in_text("money", -0.07, text="GAAP diluted earnings per share of $(0.07)", cues=eps)
+    assert not gold_in_text(
+        "money", 0.07, text="GAAP diluted earnings per share of $(0.07)", cues=eps
+    )
+
+
+def test_money_scale_after_parenthesized_loss():
+    text = "Operating loss of $(28.9) million"
+    assert text_amounts(text) == [-28.9e6]
+    assert gold_in_text("money", -28_857_000, text=text)
+    assert not gold_in_text("money", -28.9, text=text)
+
+
+def test_money_matchers_survive_long_space_runs():
+    assert text_amounts("(" + " " * 400 + "-" + " " * 400 + "x $5") == [5.0]
+    assert not gold_in_text("money", 5e6, text="Revenue |" + " " * 1500 + "N/A")
+    assert not gold_in_text("money", 5e6, text="Revenue |" + " \n" * 800 + "N/A")
+    assert gold_in_text("money", 801e6, text="Net income |" + " " * 250 + "801")
+
+
+def test_eps_cues_need_earnings_context_for_common_share():
+    eps = cues_for("eps_diluted")
+    text = "Diluted net earnings (loss) attributable to stockholders per\ncommon share $ 0.15 0.47"
+    assert gold_in_text("money", 0.15, text=text, cues=eps)
+    text = "Diluted (loss) income per common share attributable to Sphere $ (1.07)"
+    assert gold_in_text("money", -1.07, text=text, cues=eps)
+    assert gold_in_text("money", 1.96, text="$4.1 billion, or $1.96 per diluted share", cues=eps)
+    text = "| Net Income Attributable to PepsiCo per Common Share | | | Diluted | $ 1.70 | 1.33 |"
+    assert gold_in_text("money", 1.7, text=text, cues=eps)
+    text = "The board declared a quarterly cash dividend of $0.15 per common share"
+    assert not gold_in_text("money", 0.15, text=text, cues=eps)
+    text = "Weighted-average diluted shares: 120 million. Cash dividend per common share: $0.15."
+    assert not gold_in_text("money", 0.15, text=text, cues=eps)
+
+
 def test_numeric_band_keeps_fifteen_percent():
     cues = ("employees",)
     assert gold_in_text("numeric_band", 36000, text="about 31,000 employees", cues=cues)

@@ -185,6 +185,23 @@ async def test_europepmc_recent_raises_on_http_error():
         await client.recent(from_date="2026-06-01", to_date="2026-06-02", n=5, seed=0)
 
 
+async def test_mdpi_path_reads_the_doi_redirect():
+    client = ArxivClient(delay_s=0)
+    location = {"location": "https://www.mdpi.com/1422-0067/25/1/1"}
+    client._send = _sending(response=httpx.Response(302, headers=location))
+    assert await client.mdpi_path("10.3390/ijms25010001") == "1422-0067/25/1/1"
+    client._send = _sending(response=httpx.Response(302, headers={"location": "https://x.org/a"}))
+    assert await client.mdpi_path("10.3390/ijms25010001") is None
+    client._send = _sending(response=httpx.Response(404))
+    assert await client.mdpi_path("10.3390/ijms25010001") is None
+    client._send = _sending(response=httpx.Response(403))
+    with pytest.raises(SourceError, match="arxiv: http_error: 403"):
+        await client.mdpi_path("10.3390/ijms25010001")
+    client._send = _sending(err={"error_type": "http_error", "error_message": "503: down"})
+    with pytest.raises(SourceError, match="arxiv: http_error: 503"):
+        await client.mdpi_path("10.3390/ijms25010001")
+
+
 OAI = """<?xml version="1.0" encoding="UTF-8"?>
 <OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/">
   <ListRecords>

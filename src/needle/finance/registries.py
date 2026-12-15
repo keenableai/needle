@@ -1,4 +1,6 @@
+import calendar
 import re
+from datetime import UTC, date, datetime
 from typing import Any
 
 from needle.shared.search.base import USER_AGENT, HttpSearchClient
@@ -20,6 +22,10 @@ COMPANY_CLASSES = {
 }
 
 TIME_YEAR_RE = re.compile(r"([+-]?\d{1,4})-")
+TIME_YMD_RE = re.compile(r"\+?(\d{1,4})-(\d{2})-(\d{2})")
+YEAR_PRECISION = 9
+MONTH_PRECISION = 10
+DAY_PRECISION = 11
 
 
 def _datavalue(stmt: dict) -> Any:
@@ -66,31 +72,75 @@ def _qual_year(stmt: dict, pcode: str) -> int | None:
     return None
 
 
+def _time_span(qualifier: dict) -> tuple[date, date] | None:
+    value = (qualifier.get("datavalue") or {}).get("value")
+    if not isinstance(value, dict):
+        return None
+    m = TIME_YMD_RE.search(value.get("time") or "")
+    if m is None or int(m.group(1)) < 1:
+        return None
+    year, month, day = map(int, m.groups())
+    precision = value.get("precision", DAY_PRECISION)
+    try:
+        if precision < YEAR_PRECISION:
+            years = 10 ** (YEAR_PRECISION - precision)
+            first = year // years * years
+            return date(max(first, 1), 1, 1), date(min(first + years - 1, 9999), 12, 31)
+        if precision < MONTH_PRECISION or month == 0:
+            return date(year, 1, 1), date(year, 12, 31)
+        if precision < DAY_PRECISION or day == 0:
+            return date(year, month, 1), date(year, month, calendar.monthrange(year, month)[1])
+        return date(year, month, day), date(year, month, day)
+    except ValueError:
+        return None
+
+
+def _in_effect(stmt: dict, today: date) -> bool:
+    qualifiers = stmt.get("qualifiers") or {}
+    for q in qualifiers.get("P580", []):
+        span = _time_span(q)
+        if span is not None and span[0] > today:
+            return False
+    for q in qualifiers.get("P582", []):
+        if q.get("snaktype") == "novalue":
+            continue
+        span = _time_span(q)
+        if span is None or span[1] < today:
+            return False
+    return True
+
+
+def _current_statements(claims: dict, pcode: str) -> list[dict]:
+    today = datetime.now(UTC).date()
+    live = [
+        stmt
+        for stmt in claims.get(pcode, [])
+        if stmt.get("rank") != "deprecated" and _in_effect(stmt, today)
+    ]
+    return sorted(live, key=lambda stmt: stmt.get("rank") != "preferred")
+
+
 def current_ceo(claims: dict) -> tuple[str | None, int | None]:
-    candidates = []
-    for stmt in claims.get("P169", []):
-        if stmt.get("rank") == "deprecated" or "P582" in (stmt.get("qualifiers") or {}):
-            continue
-        pid = _entity_id(stmt)
-        if not pid:
-            continue
-        candidates.append((stmt.get("rank") == "preferred", _qual_year(stmt, "P580") or 0, pid))
-    if not candidates:
+    candidates = [
+        (stmt.get("rank") == "preferred", _qual_year(stmt, "P580"), pid)
+        for stmt in _current_statements(claims, "P169")
+        if (pid := _entity_id(stmt))
+    ]
+    preferred = [c for c in candidates if c[0]]
+    pool = preferred or candidates
+    if not pool or (not preferred and any(year is None for _, year, _ in pool)):
         return None, None
-    _, year, pid = max(candidates)
-    return pid, year or None
+    _, year, pid = max(pool, key=lambda c: (c[1] or 0, c[2]))
+    return pid, year
 
 
-def founded_year(claims: dict) -> int | None:
-    for stmt in claims.get("P571", []):
-        y = _time_year(stmt)
-        if y:
-            return y
-    return None
+def founded_years(claims: dict) -> list[int]:
+    years = (_time_year(stmt) for stmt in _current_statements(claims, "P571"))
+    return list(dict.fromkeys(y for y in years if y))
 
 
 def website(claims: dict) -> str | None:
-    for stmt in claims.get("P856", []):
+    for stmt in _current_statements(claims, "P856"):
         url = _string(stmt)
         if url:
             return url
@@ -110,7 +160,7 @@ def employees(claims: dict) -> tuple[int | None, int | None]:
 
 
 def lei(claims: dict) -> str | None:
-    for stmt in claims.get("P1278", []):
+    for stmt in _current_statements(claims, "P1278"):
         value = _string(stmt)
         if value:
             return value

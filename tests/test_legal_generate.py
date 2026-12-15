@@ -42,21 +42,29 @@ def _case(n: int, court: str = "ca9") -> Case:
 class FakeCourtListener:
     def __init__(self, cases_by_court):
         self._by_court = cases_by_court
+        self.calls = []
 
     async def opinions(self, court, *, filed_after, filed_before):
+        self.calls.append((court, filed_after))
         return list(self._by_court.get(court, []))
 
 
 class FakeEcfr:
-    def __init__(self, sections, texts):
+    def __init__(self, sections, texts, phrase_hits=()):
         self._sections = sections
         self._texts = texts
+        self._phrase_hits = phrase_hits
+        self.phrase_calls = []
 
     async def sections(self, title_num, *, n, seed):
         return list(self._sections.get(title_num, []))[:n]
 
     async def section(self, title_num, part, identifier, heading):
         return self._texts.get((title_num, identifier))
+
+    async def phrase_sections(self, phrase):
+        self.phrase_calls.append(phrase)
+        return self._phrase_hits
 
 
 class FakeLLM:
@@ -78,6 +86,7 @@ async def test_caselaw_rows_cycle_syntaxes_and_dedupe():
         courts=("ca9",),
         per_court=12,
         months_back=1,
+        months_per_court=1,
         titles=(),
         per_title=0,
         seed=0,
@@ -89,6 +98,28 @@ async def test_caselaw_rows_cycle_syntaxes_and_dedupe():
     golds = [r["gold"] for r in rows]
     assert all(g["ids"]["cluster"] for g in golds)
     assert all(g["party_tokens"] for g in golds)
+
+
+async def test_caselaw_requests_capped_at_months_per_court():
+    courts = ("ca1", "ca2", "ca9")
+    client = FakeCourtListener({})
+    await run_generate(
+        courtlistener=client,
+        ecfr=None,
+        llm=None,
+        hour_ts=HOUR,
+        now=NOW,
+        courts=courts,
+        per_court=4,
+        months_back=18,
+        months_per_court=3,
+        titles=(),
+        per_title=0,
+        seed=0,
+    )
+    assert len(client.calls) == len(set(client.calls)) == 9
+    assert Counter(court for court, _ in client.calls) == dict.fromkeys(courts, 3)
+    assert len({month for _, month in client.calls}) > 3
 
 
 async def test_caselaw_selection_varies_with_seed():
@@ -104,6 +135,7 @@ async def test_caselaw_selection_varies_with_seed():
             courts=("ca9",),
             per_court=4,
             months_back=1,
+            months_per_court=1,
             titles=(),
             per_title=0,
             seed=seed,
@@ -132,13 +164,83 @@ async def test_code_rows_project_and_gate():
         courts=(),
         per_court=0,
         months_back=1,
+        months_per_court=1,
         titles=(17,),
         per_title=1,
         seed=0,
     )
     assert stats.code_rows == 1
     assert rows[0]["gold"]["ids"]["cfr"] == "17:240.10b-5"
+    assert rows[0]["gold"]["ids"]["cfr_copies"] == []
     assert rows[0]["query_origin"]["bucket"] == "code"
+
+
+async def test_code_gold_adds_copies_of_the_same_rule():
+    from needle.legal.models import CodeSection
+
+    section = CodeSection(
+        title_num=12,
+        part="226",
+        section="226.46",
+        heading="Special disclosure requirements for private education loans.",
+        text="Postsecondary educational expenses means any of the expenses listed here.",
+    )
+    shared = "(3) postsecondary educational expenses means any of the expenses listed"
+    hits = [
+        ("12:226.46", "Special disclosure requirements for private education loans.", shared),
+        ("12:1026.46", "Special disclosure requirements for private education loans.", shared),
+        ("12:1026.48", "Limitations on private education loans.", shared),
+        ("34:668.2", "Special disclosure requirements for private education loans.", "unrelated"),
+    ]
+    rows, stats = await run_generate(
+        courtlistener=None,
+        ecfr=FakeEcfr({12: [("226", "226.46", "x")]}, {(12, "226.46"): section}, hits),
+        llm=FakeLLM('private education loan "postsecondary educational expenses" disclosure'),
+        hour_ts=HOUR,
+        now=NOW,
+        courts=(),
+        per_court=0,
+        months_back=1,
+        months_per_court=1,
+        titles=(12,),
+        per_title=1,
+        seed=0,
+    )
+    assert rows[0]["gold"]["ids"]["cfr_copies"] == ["12:1026.46"]
+    assert stats.code_aliased == 1
+
+
+async def test_code_copy_lookup_runs_only_for_selected_rows_and_counts_failures():
+    from needle.legal.models import CodeSection
+
+    sections = {
+        (12, f"226.{n}"): CodeSection(
+            title_num=12,
+            part="226",
+            section=f"226.{n}",
+            heading="h",
+            text="postsecondary educational expenses means any of the expenses",
+        )
+        for n in (1, 2, 3)
+    }
+    ecfr = FakeEcfr({12: [("226", f"226.{n}", "x") for n in (1, 2, 3)]}, sections, phrase_hits=None)
+    rows, stats = await run_generate(
+        courtlistener=None,
+        ecfr=ecfr,
+        llm=FakeLLM('loan "postsecondary educational expenses" disclosure'),
+        hour_ts=HOUR,
+        now=NOW,
+        courts=(),
+        per_court=0,
+        months_back=1,
+        months_per_court=1,
+        titles=(12,),
+        per_title=1,
+        seed=0,
+    )
+    assert len(rows) == 1 and ecfr.phrase_calls == ["postsecondary educational expenses"]
+    assert rows[0]["gold"]["ids"]["cfr_copies"] == []
+    assert stats.code_lookup_failed == 1
 
 
 async def test_code_rows_drop_leaky_queries():
@@ -160,6 +262,7 @@ async def test_code_rows_drop_leaky_queries():
         courts=(),
         per_court=0,
         months_back=1,
+        months_per_court=1,
         titles=(17,),
         per_title=1,
         seed=0,
@@ -234,6 +337,7 @@ async def test_code_llm_errors_counted_with_sample():
         courts=(),
         per_court=0,
         months_back=1,
+        months_per_court=1,
         titles=(17,),
         per_title=1,
         seed=0,
