@@ -22,6 +22,8 @@
 \newcommand{\needle}{\textsc{Needle}\xspace}
 \newcommand{\ndcg}{nDCG@5\xspace}
 \newcommand{\shareci}[2]{{\scriptsize\textcolor{ink2}{#1--#2}}}
+\input{numbers.tex}
+\newcommand{\V}[1]{\ifcsname v@#1\endcsname\csname v@#1\endcsname\else\textbf{??#1}\fi}
 
 \title{\needle: A Live Benchmark of Web Search APIs for AI Agents}
 
@@ -38,14 +40,15 @@ APIs for AI agents. An agent
 sends such an API a text query and sees only the titles, URLs and
 snippets it returns. Agent benchmarks score the final answer, so they
 rarely test the search API alone. \needle scores the API response
-directly. Hourly and daily runs build new queries from public sources
+directly. Hourly and twice-daily runs build new queries from public sources
 for news, finance, research papers and law, and add a fixed stream of
 rare-word queries. We compare each engine with the ceiling: the best results that any
-tested engine found. We run \needle for ten weeks on 26 search engines from 20 vendors. In a
-12-day window with all engines, the benchmark orders 180 of the 210
-pairs of main engines, and the best engine reaches only 73\% of the
-ceiling. Title searches hide a large gap: most engines find a paper from
-its title, but much less often from keywords in its body. The code, prompts, queries and per-query
+tested engine found. In a \V{days}-day window with \V{engines} search
+engines from \V{vendors} vendors, the benchmark orders \V{ordered} of the
+\V{pairs} pairs of main engines, and the best engine reaches
+\V{lead-share}\% of the ceiling. Title searches hide large gaps: most
+engines find a paper from its title, but many find it much less often
+from keywords in its body. The code, prompts, queries and per-query
 results are public.
 \end{abstract}
 
@@ -53,9 +56,11 @@ results are public.
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{fig_weekly.pdf}
-\caption{Overall share by week for seven engines, 31 August--8 November
-2026. Overall share is the mean over the five tasks of an engine's score
-divided by the task ceiling. Bands show 95\% bootstrap intervals.}
+\caption{Overall share by week for seven engines, \V{week-first}--\V{week-last}
+2026, as published. Overall share is the mean over the five tasks of an
+engine's score divided by the task ceiling. The scoring rules changed
+during these weeks (Appendix~\ref{app:checks}). Bands show 95\% bootstrap
+intervals.}
 \label{fig:weekly}
 \end{figure}
 
@@ -66,17 +71,18 @@ divided by the task ceiling. Bands show 95\% bootstrap intervals.}
 \toprule
 Task & Query & Reference answer or profile \\
 \midrule
-news & Paramount Warner Bros takeover closes 2026 & judged: closing date, ephemeral event \\
-finance, fact & nvidia number of employees & 42,000, $\pm$15\% \\
-finance, money & ``servicenow'' q3 fiscal 2024 operating income & \$418M, $\pm$0.1\% \\
-scholar, title & optimally selling heterogeneous objects by quantity & arXiv 2610.36244 \\
-scholar, body & gap rent regularity & same paper \\
-legal, CFR & ``modify or waive any'' county committees authority & 7 CFR 1417.2 \\
-rare & ``Krasnogvardeysky District'' Russia & judged \\
+news & Mamdani tax hike push Hochul pledge 2026 & judged: Hochul's position, ephemeral event \\
+finance, fact & apple founded year & 1976 \\
+finance, money & caterpillar q2 fiscal 2026 diluted eps & \$7.77, $\pm$0.1\% \\
+scholar, title & the trace of a lucky answer measuring confidence on chain-following tasks & arXiv 2612.11641 \\
+scholar, body & ``randomized decoy that splits'' Gemma-4-31B & same paper \\
+legal, CFR & tobacco specifications Standardization Branch interpretations clarifications & 7 CFR 29.6096 \\
+rare & site:CelebDirtyLaundry ``next two weeks'' Victoria Kyle and Nick The Young and the Restless spoilers July 16 2022 & judged \\
 \bottomrule
 \end{tabular}
-\caption{Sample generated queries. News and rare have no reference answer.
-A judge rates their results against a query profile, shown here for news.}
+\caption{The first query of each type in the main window. News and rare
+have no reference answer. A judge rates their results against a query
+profile, shown here for news.}
 \label{tab:examples}
 \end{table*}
 
@@ -91,13 +97,13 @@ Engine & mean & 95\% CI & R@10 & \ndcg & R@5 & \ndcg & R@5 & requests, \% & $p_{
 \input{table_results.tex}
 \bottomrule
 \end{tabular*}
-\caption{Results on 276 shared runs, 17--28 October 2026 (12.4k
-query-runs, 21 engines). The ceiling also includes variants. Task cells
-are absolute metrics, with the best in bold.
+\caption{Results on \V{runs} shared runs, \V{window-from}--\V{window-to}
+2026 (\V{query-runs} query-runs, \V{main} engines). The ceiling also
+includes variants. Task cells are absolute metrics, with the best in bold.
 Scores exclude account-side failures, and Failed counts all request
-failures. Latency is the per-run median on
-news. $^\dagger$Server-side search tool, so latency includes answer
-generation. $^\S$Account-side exclusions leave rank uncertain.}
+failures. Latency is the per-run median on news. $^\dagger$Server-side
+search tool, so latency includes answer generation. $^\S$Account-side
+exclusions leave rank uncertain.}
 \label{tab:results}
 \end{table*}
 
@@ -128,18 +134,19 @@ whether the results contain it. Otherwise an LLM judge rates each result.
 We compare each engine with the \textbf{ceiling}: the best results that
 any tested engine found for that query.
 
-We ran \needle for ten weeks on 26 engines from 20 vendors. Our
-contributions:
+We report \V{weeks} weeks of runs and a \V{days}-day window with
+\V{engines} engines from \V{vendors} vendors. Our contributions:
 \begin{itemize}[nosep,leftmargin=1.2em]
 \item \textbf{A method to compare web search APIs.} \needle builds new queries
   for each run, scores each engine against the ceiling and tests which
   pairs of engines differ (Section~\ref{sec:bench}).
 \item \textbf{A public live benchmark.} The code, prompts, queries and
   per-query results of every run are public.
-\item \textbf{Three findings.} Most engine pairs have a clear winner
-  (Table~\ref{tab:results}). Title searches hide large gaps between
-  engines (Figure~\ref{fig:scholar}). One engine leads nine of ten
-  weeks (Figure~\ref{fig:weekly}).
+\item \textbf{Three findings.} Most engine pairs have a clear winner, but
+  the top \V{top-group-n} engines do not (Table~\ref{tab:results}). Title
+  searches hide large gaps between engines (Figure~\ref{fig:scholar}).
+  Weekly rankings are stable, but the leader changed
+  (Figure~\ref{fig:weekly}).
 \end{itemize}
 
 \section{Related Work}
@@ -181,16 +188,16 @@ test that gap live.
 \section{The Benchmark}
 \label{sec:bench}
 
-We test 26 engines from 20 vendors. The 21 \textbf{main engines} are
-one engine per vendor plus Brave's LLM-context endpoint. The other five
-are mode variants, such as Exa Instant.
+We test \V{engines} engines from \V{vendors} vendors. The \V{main}
+\textbf{main engines} are one engine per vendor plus Brave's LLM-context
+endpoint. The other \V{variants} are mode variants, such as Exa Lite.
 
-A \textbf{query-run} is one query issued in one run. We use three
-windows in 2026: ten weeks, 31 August--8 November
-(Figure~\ref{fig:weekly}), the \textbf{main window}, 17--28 October,
-with the 276 runs in which all main engines took part
-(Table~\ref{tab:results}), and 31 scholar runs, 29 September--28 October
-(Figure~\ref{fig:scholar}). Table~\ref{tab:protocol} lists the tasks.
+A \textbf{query-run} is one query issued in one run. We use two windows
+in 2026: \V{weeks} weeks, \V{week-first}--\V{week-last}
+(Figure~\ref{fig:weekly}), and the \textbf{main window},
+\V{window-from}--\V{window-to}, with the \V{runs} runs in which all main
+engines took part. Table~\ref{tab:results}, Figure~\ref{fig:scholar} and
+every check use the main window. Table~\ref{tab:protocol} lists the tasks.
 
 \subsection{Queries}
 
@@ -232,10 +239,10 @@ the client uses it.
 Task & Cadence & Queries/run & $k$ & Metric \\
 \midrule
 news & hourly & 20 & 5 & \ndcg \\
-finance & daily & 120 & 5 & recall@5 \\
-scholar & daily & up to 420 & 10 & recall@10 \\
-legal & daily & 40 + 0--20 & 5 & recall@5 \\
-rare & daily & 100 & 5 & \ndcg \\
+finance & twice daily & 120 & 5 & recall@5 \\
+scholar & twice daily & up to 420 & 10 & recall@10 \\
+legal & twice daily & 40 + up to 56 & 5 & recall@5 \\
+rare & twice daily & 100 & 5 & \ndcg \\
 \bottomrule
 \end{tabular}
 \caption{Benchmark tasks, run frequency and primary metrics. $k$ is the
@@ -249,11 +256,11 @@ queries with caption queries for recent court opinions.}
 \centering
 \includegraphics[width=\columnwidth]{fig_scholar.pdf}
 \caption{Engines that find papers from titles differ widely on body
-queries. Scholar recall@10 by query type: 31 runs, 29 September--28
-October 2026, with 2,600--3,005 query-runs per line and type. Lines show
-seven main engines, grey dots the other 19 engines, and dashes the
-pooled ceiling. Points are query-weighted means, and bars are 95\%
-run-level bootstrap intervals.}
+queries. Scholar recall@10 by query type: \V{sch-runs} runs in the main
+window, with \V{sch-qr-min} query-runs per line and type. Lines show
+seven main engines, grey dots the other \V{sch-others} engines,
+and dashes the pooled ceiling. Points are query-weighted means, and bars
+are 95\% run-level bootstrap intervals.}
 \label{fig:scholar}
 \end{figure}
 
@@ -275,19 +282,19 @@ rank $i$, we compute \ndcg \citep{jarvelin2002cumulated} as
 \[
 \mathrm{nDCG}_e(q)=\frac{1}{\mathrm{IDCG}(q)}\sum_{i=1}^{5}\frac{g(r_i)}{\log_2(i+1)}.
 \]
-IDCG is the same sum over the top five pooled ratings. Missing ranks contribute
-zero. Repeated normalized URLs receive zero gain except on
-\texttt{site:} queries. We drop a query-run from all engines if any
-judgment fails or no result reaches rating 2. The task score is the mean
-over retained query-runs.
+IDCG is the same sum over the top five pooled ratings. Missing ranks
+contribute zero, and repeated normalized URLs receive zero gain. We drop
+a query-run from all engines if any judgment fails or no result reaches
+rating 2. The task score is the mean over retained query-runs.
 
 \textbf{Scholar, legal and finance.} Recall@$k$ counts queries with a
-matching result in the top $k$. Scholar matches arXiv ids, DOIs and
-PMIDs. Legal matches citations, dockets and identifiers in URLs and
-snippets. Caselaw recall measures case identity, not necessarily the
-opinion page. Finance checks whether the snippets contain the answer,
-with a 0.1\% money band and a 15\% headcount band. The ceiling is a hit
-by any engine.
+matching result in the top $k$. Scholar matches arXiv ids, DOIs, PMIDs
+and the exact paper title in a result title. Legal matches citations,
+dockets and identifiers in URLs and snippets. Caselaw recall measures
+case identity, not necessarily the opinion page. Finance checks whether
+the snippets contain the answer, with a 0.1\% money band and a 15\%
+headcount band. The ceiling is a hit by any engine. On every task, a
+result from the benchmark's own public archive scores zero.
 
 \subsection{Overall share and failures}
 \label{sec:agg}
@@ -302,67 +309,74 @@ found, not the best the web contains.
 
 We exclude account-side failures (our quota, rate limit, login or
 credit) on every task, and other failures score zero. The exclusions
-remove up to 36\% of an engine's query-runs.
+remove up to \V{excl-max}\% of an engine's query-runs.
 
 \paragraph{Comparing two engines.}
 Some queries are hard for every engine, so intervals for single engines
 can overlap even when one engine beats another on the same queries. We
 therefore bootstrap the difference $S(a)-S(b)$. Within each task, we
-resample whole runs 2,000 times, using the same runs for every engine
-\citep{efron1993bootstrap}, and recompute the overall shares. Each
+resample whole runs \V{resamples} times, using the same runs for every
+engine \citep{efron1993bootstrap}, and recompute the overall shares. Each
 difference gets a normal-approximation interval with Bonferroni
-correction for all $\binom{21}{2}=210$ pairs at a 5\% familywise level
-\citep{carterette2012multiple}. An interval that excludes zero orders
-that pair. The intervals measure sampling uncertainty, not scorer error.
+correction for all $\binom{\V{main}}{2}=\V{pairs}$ pairs at a 5\%
+familywise level \citep{carterette2012multiple}. An interval that
+excludes zero orders that pair. The intervals measure sampling
+uncertainty, not scorer error.
 
 \subsection{Judge validation}
 \label{sec:validation}
 
-We sample 100 news and 100 rare queries, with six distinct top-five URLs
-per query (1,200 results). Four models judge them with the production
-prompt, input and settings: GPT-6 Luna (the production judge), Claude
-Opus 5.5, Gemini 4 Argon and Grok 4.7. We score each model against the
-mean grade of the other three. GPT-6 Luna agrees with this leave-one-out
-consensus at quadratic-weighted $\kappa=.89$
-\citep{cohen1968weighted}, and the other three models at .91--.92. Its mean grade
-of 1.59 is inside the 1.55--1.67 range of the others.
+We sample \V{judge-per} news and \V{judge-per} rare query-runs from the main window and take
+every distinct result in their pools (\V{judge-units} results). Three
+models grade them with the production prompt, input and settings: GPT-6
+Luna (the production judge, run again), Claude Opus 5.5 and Gemini 4
+Argon. We score each model against the mean grade of the other two.
+GPT-6 Luna agrees with this leave-one-out consensus at quadratic-weighted
+$\kappa=\V{judge-kappa}$ \citep{cohen1968weighted}, less than the other
+two models (\V{judge-others-min}--\V{judge-others-max}). It is also the
+strictest grader, with a mean grade of \V{judge-mean} against
+\V{judge-mean-min}--\V{judge-mean-max}.
 
-In a second check, Gemini and Grok grade the complete result pools of 100
-queries (5,698 results from all 21 main engines) from snippets, with a
-separate written guideline. The
-engine ranking from each rater agrees with the ranking from the
-production judge at Spearman .94. Neither rater separates Keenable from
-Exa on this sample. Both checks measure model agreement, not human
-validation.
+We also recompute \ndcg on these \V{judge-queries} query-runs from each model's grades.
+The engine order from Claude Opus 5.5 and Gemini 4 Argon agrees with the
+order from the stored production grades at Spearman
+\V{judge-rank-min}--\V{judge-rank-max}, so the stricter judge changes
+the scores more than the order. Both checks measure model agreement, not
+human validation.
 
 \section{Results}
 \label{sec:results}
 
-\paragraph{Most engine pairs have a clear winner, but not all.}
-For 180 of the 210 pairs of main engines, the adjusted interval for the
-score difference excludes zero, so one engine scores reliably higher
-than the other. Of these, 169 also hold
+\paragraph{Most engine pairs have a clear winner, but the top engines do not.}
+For \V{ordered} of the \V{pairs} pairs of main engines, the adjusted
+interval for the score difference excludes zero, so one engine scores
+reliably higher than the other. Of these, \V{ordered-robust} also hold
 when we resample days instead of runs and when we keep only query-runs
-with no account-side failure in any main engine. The other 30 pairs stay unordered, which does
-not mean equal scores. No engine leads
-every task (Table~\ref{tab:results}), so the overall lead depends on the
-task mix. Keenable leads Exa by 4.6 points, and
-scholar contributes 3.7 of them. With scholar dropped and the other four
-tasks at equal weight, the lead is 1.1 points.
+with no account-side failure in any main engine. The other
+\V{unordered} pairs stay unordered, which does not mean equal scores.
+They include every pair among \V{top-group}: \V{lead} leads \V{second}
+by \V{gap} points. No engine leads every task (Table~\ref{tab:results}),
+so the overall order depends on the task mix. Dropping any one task
+\V{drop-leader-kept} the leader, with a lead of \V{drop-gap-min} to
+\V{drop-gap-max} points.
 
 \paragraph{Title searches hide large gaps.}
 An agent that follows up a detail it read elsewhere has no title to
-search for. Over 31 scholar runs, all engines but Ceramic, DeepSeek and
-Octen reach recall@10 .71--.98 from titles. The same 23 engines span
-.08--.72 on body keywords (Figure~\ref{fig:scholar}), so title tests can overstate how well an
-engine serves such an agent. Keenable leads at .72, followed by its
-realtime mode (.71) and Kagi (.67).
+search for. In the main window, all main engines but \V{sch-low} reach
+recall@10 \V{sch-title-min}--\V{sch-title-max} from titles. The same
+\V{sch-high-n} engines span \V{sch-body-min}--\V{sch-body-max} on body
+keywords (Figure~\ref{fig:scholar}), so title tests can overstate how
+well an engine serves such an agent. \V{sch-body-lead} leads at
+\V{sch-body-lead-r}, followed by \V{sch-body-2} (\V{sch-body-2-r}) and
+\V{sch-body-3} (\V{sch-body-3-r}).
 
-\paragraph{Weekly rankings are stable, but not fixed.}
-Adjacent weekly rankings agree at Kendall's $\tau_b$
-\citep{kendall1945ties} .81--.94. Keenable leads nine of ten weeks. Perplexity
-leads the week of 2 November by 0.5 points, inside the intervals
-(Figure~\ref{fig:weekly}).
+\paragraph{Weekly rankings are stable, but the leader changed.}
+Adjacent weekly rankings of the \V{week-panel} main engines present in
+all \V{weeks} weeks agree at Kendall's $\tau_b$
+\citep{kendall1945ties} \V{week-tau-min}--\V{week-tau-max}.
+\V{weeks-leader} leads \V{weeks-led} of \V{weeks} weeks and
+\V{weeks-second} the other \V{weeks-second-n}, including
+\V{weeks-second-last4} of the last 4 (Figure~\ref{fig:weekly}).
 
 \section*{Limitations}
 
@@ -381,34 +395,36 @@ All audit raters are also LLMs, which cannot replace human validation
 reward query-term stuffing \citep{alaofi2024fooled} and favor some
 vendors or their own outputs
 \citep{balog2025rankers,soboroff2025dont,panickssery2024self}. The judge
-shares a vendor with ChatGPT search, and some audit raters share one
-with Claude search.
+shares a vendor with ChatGPT search, and the audit raters share vendors
+with Claude search and Google.
 
 \paragraph{Matcher error.}
-Identifier matching can miss a target page that lacks its id. Finance
+Identifier matching can miss a target page that lacks its id, and finance
 table figures can match the wrong period when snippets omit column
-headers. We bound this error only pooled over engines.
+headers. We audit \V{matcher-cell} hits and \V{matcher-cell} misses per
+engine and recall task (Appendix~\ref{app:matcher}), so per-engine error
+rates have wide intervals.
 
 \paragraph{Coverage and weights.}
 Queries are English and US-centric. Equal task weights do not estimate
-agent traffic, and the lead depends strongly on scholar. Default API tiers
-need not be each vendor's best. ChatGPT and Claude search return sources
-through answer-generating tools, so their quality scores are comparable
-but their latency and cost are not. The ceiling depends on the engine
-pool \citep{buckley2007bias}, so compare shares only within a common
-window.
+agent traffic, and the order of the top engines depends on the weights.
+Default API tiers need not be each vendor's best. ChatGPT and Claude
+search return sources through answer-generating tools, so their quality
+scores are comparable but their latency and cost are not. The ceiling
+depends on the engine pool \citep{buckley2007bias}, so compare shares
+only within a common window.
 
 \paragraph{Failures and timing.}
 Excluding account-side failures assumes those requests would score like
-the rest. Without that assumption, Claude search can take any rank from
-3 to 20 and TinyFish from 11 to 20. Engines process
+the rest. Without that assumption, \V{uncertain}. Engines process
 queries at different speeds, so slow engines see news later. A
-five-minute dispatch filter leaves the news order unchanged.
+\V{lag-minutes}-minute dispatch filter leaves the news order unchanged.
 
 \paragraph{Reproducibility.}
 Public sources and queries permit tuning or special handling of benchmark
 traffic. The archive holds the queries, reference answers, results and
-judgments of the studied runs, but not each run's code revision.
+judgments of every run. All main-window runs used the code at commit
+\texttt{bd549ea4}. Earlier weeks used earlier scoring rules.
 
 \bibliography{needle}
 
@@ -418,11 +434,13 @@ judgments of the studied runs, but not each run's code revision.
 \section{API Settings and Data Sources}
 \label{app:examples}
 
-All engines receive the same query and requested result count.
-Each engine processes one request at a time, and engines run
-concurrently. Requests have a 30-second timeout and up to three attempts,
-with exponential back-off from 1 to 30 seconds on HTTP 429, 5xx and
-timeouts. Short result lists score as returned.
+All engines receive the same query and requested result count. Each
+engine has one request in flight at a time (two on scholar), and
+engines run concurrently. Requests have a 30-second timeout and up to
+three attempts (six on HTTP 429), with exponential back-off from 1 to 60
+seconds on HTTP 429, 5xx and transport errors. Latency leaves out the
+requests that open an engine's first connections in a run. Short result
+lists score as returned.
 
 The generators and judge use GPT-6 Luna (\texttt{openai/gpt-6-luna})
 through OpenRouter, with temperature 0 and high reasoning effort.
@@ -437,11 +455,11 @@ Appendix~\ref{app:prompts} links the prompts.
 Vendor & Endpoint & Variant or non-default parameters \\
 \midrule
 Keenable & api.keenable.ai & default, realtime variant \\
-Exa & api.exa.ai & \texttt{type=auto}, instant and lite variants \\
+Exa & api.exa.ai & \texttt{type=auto}, lite variant \\
 Google & google.serper.dev (Serper) & default \\
 Bing & searchapi.io (SearchAPI) & engine \texttt{bing} \\
 Brave & api.search.brave.com & web search, LLM-context endpoint \\
-Parallel & api.parallel.ai & default processor, turbo variant \\
+Parallel & api.parallel.ai & advanced processor, fast and turbo variants \\
 Perplexity & api.perplexity.ai & search API, fast variant \\
 Tavily & api.tavily.com & default \\
 Linkup & api.linkup.so & default \\
@@ -454,6 +472,10 @@ Kagi & kagi.com/api/v1 & default \\
 Jina & s.jina.ai & default \\
 Context & api.context.dev/v1 & default \\
 DeepSeek & api.deepseek.com & \texttt{/v1/tools/search}, default \\
+Seltz & api.seltz.ai & \texttt{/v1/search}, default scope and tier \\
+Microsoft Web IQ & api.microsoft.ai & \texttt{/v3/search/web}, \texttt{contentFormat=passage}, region US \\
+Epochal & api.epochal.com & \texttt{/v1/search}, snippets only \\
+Yep & platform.yep.com & \texttt{/api/v1/search}, balanced search in English \\
 Claude search & api.anthropic.com & \texttt{claude-sonnet-5}, \texttt{web\_search} \\
 ChatGPT search & api.openai.com & \texttt{gpt-5.5}, \texttt{web\_search}, \texttt{search\_context\_size=low} \\
 \bottomrule
@@ -464,16 +486,15 @@ filters.}
 \label{tab:config}
 \end{table*}
 
-The rare stream draws from DeepResearchGym
-\citep{coelho2026deepresearchgym,ning2026agentic} (59\%, CC BY 4.0),
-OpenResearcher \citep{li2026openresearcher} (39\%, MIT) and LRAT-Train
-\citep{zhou2026lrat} (1\%, no stated license). Source terms govern query
+Of the \V{rare-n} main-window rare queries, \V{rare-drg}\% come from
+DeepResearchGym \citep{coelho2026deepresearchgym,ning2026agentic} (CC BY
+4.0), \V{rare-or}\% from OpenResearcher \citep{li2026openresearcher}
+(MIT) and \V{rare-lrat-n} from LRAT-Train \citep{zhou2026lrat} (no stated
+license). Source terms govern query
 texts. Our code is MIT, and our CC BY 4.0 license covers results,
-judgments and metadata, not source text. LRAT contributes 17 of 1,200
-main-window rare queries, and removing them changes no mean rare \ndcg by
-more than .003. Queries can contain personal information, and
-we accept private removal requests. API output records remain subject to
-vendor terms.
+judgments and metadata, not source text. Queries can contain personal
+information, and we accept private removal requests. API output records
+remain subject to vendor terms.
 
 \section{Query Filters}
 \label{app:leak}
@@ -493,17 +514,16 @@ all four filters:
   content tokens shared with the title, with no quotes, decimal,
   five-digit number or coined title/abstract term.
 \end{itemize}
-One logged run accepts 323 of 572 candidate papers (56\%).
-The effect of rejecting other papers on engine order is untested.
 
 News draws from 124 feeds and Google Trends RSS for 52 US geographies.
 Prompts reject evergreen items and request two-to-six-word event queries.
-Legal captions come from 14 federal courts on CourtListener. CFR queries
-contain one verbatim two-to-eight-word span but no citation or target
-section number. Only the quoted variant retains quotation marks.
-Rare queries must pass fastText English language ID
-\citep{joulin2017bag,joulin2016fasttextzip} and contain a word split into
-at least five BERT WordPieces \citep{wu2016gnmt,devlin2019bert}.
+Legal captions come from 14 federal courts on CourtListener, three random
+months of the last 18 per court. CFR queries contain one verbatim
+two-to-eight-word span but no citation or target section number. Only
+the quoted variant retains quotation marks. Rare queries must pass
+fastText English language ID \citep{joulin2017bag,joulin2016fasttextzip}
+and contain a word split into at least five BERT WordPieces
+\citep{wu2016gnmt,devlin2019bert}.
 
 \section{Statistical Checks and Ranking Sensitivity}
 \label{app:checks}
@@ -518,65 +538,64 @@ Engine & All & Matched & $\Delta$ matched & 95\% CI for $\Delta$ \\
 \input{table_ci.tex}
 \bottomrule
 \end{tabular}
-\caption{Overall shares in percent. All uses the 12,313 query-runs of the
-274 main-window runs that have per-query files, so it can differ from
-Table~\ref{tab:results} by 0.1. Matched restricts these to 4,048
-query-runs with no account failure in any main engine. $\Delta$ is
-Matched minus All, in percentage points, with a paired run-bootstrap
-interval.}
+\caption{Overall shares in percent. All is the score of
+Table~\ref{tab:results}. Matched restricts the \V{query-runs-exact}
+main-window query-runs to the \V{matched-query-runs} with no account
+failure in any main engine. $\Delta$ is Matched minus All, in percentage
+points, with a paired run-bootstrap interval.}
 \label{tab:ci}
 \end{table*}
 
 \paragraph{Paired intervals.}
-The main window has 12 scholar, 232 news, 10 finance, 12 rare and 10 legal
-runs. For pair $(a,b)$, let $\widehat{\Delta}_{ab}=S(a)-S(b)$ and let
-$s_{ab}$ be the standard deviation of its 2,000 bootstrap differences.
-The adjusted interval is $\widehat{\Delta}_{ab}\pm z\,s_{ab}$ with
-$z=3.68$, the two-sided Bonferroni value for 210 comparisons at
-familywise level .05. The single-engine intervals in
+The main window has \V{runs-scholar} scholar, \V{runs-news} news,
+\V{runs-finance} finance, \V{runs-agentic_rare} rare and \V{runs-legal}
+legal runs. For pair $(a,b)$, let $\widehat{\Delta}_{ab}=S(a)-S(b)$ and
+let $s_{ab}$ be the standard deviation of its \V{resamples} bootstrap
+differences. The adjusted interval is $\widehat{\Delta}_{ab}\pm z\,s_{ab}$
+with $z=\V{z}$, the two-sided Bonferroni value for \V{pairs} comparisons
+at familywise level .05. The single-engine intervals in
 Table~\ref{tab:results} instead use the 2.5th and 97.5th bootstrap
 percentiles. Their overlap is not a test of the difference between two
 engines.
 
 \paragraph{Dependence and missing requests.}
-We repeat the comparisons by resampling days, and by clustering exact
-query text (target paper for scholar) across runs. The latter checks
-repeated targets, which day resampling alone does not address.
-We also restrict the data to query-runs with no account-side failure in
-any main engine. Of the 180 pairs whose primary adjusted intervals
-exclude zero, 169 also exclude zero under both day resampling and this
-matched-support check.
+We repeat the comparisons by resampling the \V{days} days of the window
+instead of runs, which ordered \V{ordered-day} pairs, and by keeping only
+query-runs with no account-side failure in any main engine, which ordered
+\V{ordered-matched}. Of the \V{ordered} pairs that the primary intervals
+order, \V{ordered-robust} keep their order under both checks.
 
-Table~\ref{tab:ci} shows the effect of matching, which retains 4,048 of
-the 12,313 query-runs that have per-query files. Claude search moves
-from 51.4 to 52.6. The matched order has $\tau_b=.91$ against
-Table~\ref{tab:results}, with Keenable and Exa still first and second.
-If one engine's excluded requests instead score zero or at the ceiling,
-Claude search can take any rank from 3 to 20, TinyFish from 11 to 20,
-Kagi from 10 to 16 and ChatGPT search from 9 to 15. Missing requests
-therefore limit the rank claims for these four engines.
-
-The published per-run scores, which Figure~\ref{fig:weekly} uses, count
-account-side failures on news and rare as zero until 28 October and
-exclude them after that date. Under the first rule, Claude
-search scores 45.1 instead of 51.3 in the main window, and no other
-engine moves by more than 0.9 points. Legal sampling and docket matching
-changed on 2--3 November. Mean legal recall over the main engines is .54
-in the week of 26 October and .69 in the week of 2 November, so the last
-plotted week is not fully comparable with the earlier weeks.
+Table~\ref{tab:ci} shows the effect of matching. The matched order has
+$\tau_b=\V{matched-tau}$ against Table~\ref{tab:results}, with
+\V{matched-first} and \V{matched-second} first and second. The largest
+move is \V{matched-moved}, from \V{matched-moved-from} to
+\V{matched-moved-to}. If one engine's excluded requests instead score
+zero or at the ceiling, \V{uncertain}. Missing requests therefore limit
+the rank claims for these engines.
 
 \paragraph{Normalization, weights and timing.}
 Removing an engine's own results from the ceiling changes its overall
-share by at most 0.8 points. Dropping any one task preserves the leader.
-The Keenable--Exa gap then ranges from 1.1 points (without scholar) to
-6.2 points (without finance).
+share by at most \V{loo-max} points (\V{loo-max-engine}), and the order
+then has $\tau_b=\V{loo-tau}$. Dropping any one task
+\V{drop-leader-kept} the leader, with a lead of \V{drop-gap-min} points
+without \V{drop-gap-min-task} and \V{drop-gap-max} points without
+\V{drop-gap-max-task}. Restricting news comparisons to requests sent
+within \V{lag-minutes} minutes of the first engine retains
+\V{lag-kept}\% of scored pairs, gives a news order with
+$\tau_b=\V{lag-tau}$ and moves no mean \ndcg by more than \V{lag-move}.
 
-Among the 15 engines present in all ten plotted weeks, adjacent
-rankings have $\tau_b=.85$--.94. In the first eight weeks, fixing the
-news pool to those 15 changes no sampled weekly order. Restricting news comparisons to requests sent
-within five minutes of the first engine retains 96\% of scored pairs,
-leaves the order unchanged and moves no mean \ndcg by more than .010.
-These checks address changing engine participation and dispatch lag.
+\paragraph{Weekly scores.}
+Figure~\ref{fig:weekly} shows the published weekly scores, which the
+scoring code produced at the time of each run. The rules changed during
+these weeks. The failure rules changed on 28 and 31 October, and the
+finance money rules on 31 October. Repeated URLs on \texttt{site:}
+queries kept their gain until 17 November. The finance and legal matchers
+widened on 30 November. On 3 December, finance and legal reference
+answers gained aliases and archive results started to score zero.
+Scholar title matching started on 7 December. Some of these changes alter the queries,
+so earlier runs cannot be rescored under the current rules. The weekly
+rankings use the \V{week-panel} main engines present in all \V{weeks}
+weeks.
 
 \section{Scholar Query Types and Paired Differences}
 \label{app:scholarpaired}
@@ -584,38 +603,34 @@ These checks address changing engine participation and dispatch lag.
 \begin{table*}[t]
 \centering\small
 \setlength{\tabcolsep}{8pt}
-\begin{tabular}{@{}lrrrrrr@{}}
+\begin{tabular}{@{}lrrrrr@{}}
 \toprule
-Engine & Title & Body keyword & Body question & Tip of tongue & Runs & Query-runs \\
+Engine & Title & Body keyword & Body question & Tip of tongue & Query-runs \\
 \midrule
 \input{table_buckets.tex}
 \bottomrule
 \end{tabular}
-\caption{Scholar recall@10 by query type, 31 runs, 29 September--28 October
-2026. The last column sums all four types. Runs hold 332--420 queries
-each, 12,020 in total, and counts fall after account failures. Exa Lite
-has only one run. Bold marks the best engine per type.}
+\caption{Scholar recall@10 by query type, \V{sch-runs} main-window runs.
+The last column sums all four types. Runs hold
+\V{sch-q-min}--\V{sch-q-max} queries each, \V{sch-qr-total} in total,
+and counts fall after account failures. Bold marks the best engine per
+type.}
 \label{tab:buckets}
 \end{table*}
 
-Table~\ref{tab:buckets} gives every engine and its sample size. In the
-main window, Keenable's recall lead over Exa is .38 for 7-day
-papers, .10 for 30-day papers and .03 for one-year papers. In health
-sciences, the lead is negative ($-.10$). The advantage is not uniform
-across age or domain.
+Table~\ref{tab:buckets} gives every engine and its sample size. For
+paired comparisons, we keep the papers for which both compared cells
+have a score (\V{sch-paired-n} paper-runs for \V{sch-body-lead}'s title
+and body queries). Account-side failures exclude a query, and other
+failures score zero. We use stored matcher hits and \V{resamples} paired
+run-bootstrap resamples.
 
-For paired query-type comparisons, we retain 2,629 paper-runs from 29 runs
-where Keenable, its realtime mode, Kagi, Exa and ChatGPT search all have
-scores for all four types (10,516 query-runs). Account-side failures
-exclude the paper from all five engines, and other failures score zero.
-We use stored identifier hits and 2,000 paired run-bootstrap resamples.
-
-Body-keyword recall is .154 lower than title recall for Keenable and .802
-lower for ChatGPT search. On body keywords, Keenable leads its realtime
-mode by .012, Kagi by .048, Exa by .199 and ChatGPT search by .644. The
-95\% intervals of all these paired differences exclude zero. They use
-common papers, unlike the available-case means in
-Table~\ref{tab:buckets}, and do not measure identifier-matcher error.
+Body-keyword recall is \V{sch-gap-lead} lower than title recall for
+\V{sch-body-lead} and \V{sch-gap-widest} lower for
+\V{sch-gap-widest-engine}, the widest gap among main engines. The 95\%
+intervals of these two gaps \V{sch-gap-sep} zero. On body keywords,
+\V{sch-body-lead} leads \V{sch-vs}. These paired differences use common
+papers, unlike the available-case means in Table~\ref{tab:buckets}.
 
 \section{Judge Sensitivity Checks}
 \label{app:validation}
@@ -629,88 +644,75 @@ Table~\ref{tab:buckets}, and do not measure identifier-matcher error.
 \cmidrule(lr){2-4}
 Model & News & Rare & All & $\rho$ & Exact & Mean \\
 \midrule
-GPT-6 Luna & .88 & .89 & .89 & .90 & 69 & 1.59 \\
-Claude Opus 5.5 & .91 & .90 & .91 & .93 & 71 & 1.67 \\
-Gemini 4 Argon & .90 & .92 & .91 & .93 & 74 & 1.63 \\
-Grok 4.7 & .91 & .92 & .92 & .93 & 73 & 1.55 \\
+\input{table_raters.tex}
 \bottomrule
 \end{tabular}
-\caption{Each model against the leave-one-out consensus of the other
-three on 1,194 results. $\kappa$ is quadratic-weighted, $\rho$ is
+\caption{Each model against the leave-one-out consensus of the other two
+on \V{judge-scored} results. $\kappa$ is quadratic-weighted, $\rho$ is
 Spearman, Exact is the share of identical grades in percent, and Mean is
 the mean grade.}
 \label{tab:raters}
 \end{table}
 
 \paragraph{Audit protocol.}
-The 200 queries in Section~\ref{sec:validation} come from runs of 17--29
-October with at least 19 engines, one day past the main window. Each
-model receives the production system prompt, the query profile, the URL,
-the title and the snippet at temperature 0 with high reasoning effort.
-Claude Opus 5.5 refuses the six results of one rare query, so all
-numbers use the other 1,194. $\kappa$ and Exact use the consensus rounded
-to a grade, and $\rho$ uses the mean. The 95\% interval of GPT-6 Luna's
-$\kappa$ from a query bootstrap is .87--.91, which overlaps the
-intervals of the other models. Pairwise $\kappa$ is .86--.92. The new
-GPT-6 Luna grades agree with the stored production grades at .92, with
-83\% identical, so repeated runs of one judge already differ.
+The \V{judge-queries} query-runs in Section~\ref{sec:validation} are a random sample
+of the main-window news and rare query-runs that have a non-empty
+ceiling. A distinct result is a distinct normalized URL, title and
+snippet, as in production. Each model receives the production system
+prompt, the query profile, the URL, the title and the snippet at
+temperature 0 with high reasoning effort. The stored records lack the
+publication date that the production judge saw. Results from the
+benchmark's archive keep their rating of 0. \V{judge-failed}
+$\kappa$ and Exact use the consensus rounded to a
+grade, and $\rho$ uses the mean. The 95\% interval of GPT-6 Luna's
+$\kappa$ from a query bootstrap is \V{judge-kappa-lo}--\V{judge-kappa-hi}.
+Pairwise $\kappa$ is \V{judge-pair-min}--\V{judge-pair-max}. The new
+GPT-6 Luna grades agree with the stored production grades at
+$\kappa=\V{judge-rerun}$, with \V{judge-rerun-exact}\% identical, so
+repeated runs of one judge already differ. On the \V{judge-queries} query-runs, the
+engine order from the new GPT-6 Luna grades agrees with the stored order
+at Spearman \V{judge-rank-rerun}.
 
-\paragraph{Literal quotes.}
-Of 1,200 rare query-runs, 504 contain quotes. On unquoted queries,
-Exa, Perplexity and Brave (LLM ctx) lead, and Keenable is fourth.
-Replacing the rare score with its unquoted-only value gives overall
-$\tau_b=.96$ and a 3.2-point Keenable lead over Exa. Literal phrase
-matching therefore affects the rare ranking even when the overall order
-changes little. These checks use LLM judgments, not human labels.
-
-\section{Finance Matching and Checks}
-\label{app:finance}
+\section{Matcher Rules and Checks}
+\label{app:matcher}
 
 \paragraph{Matching rules.}
 A scale word fixes a money figure's scale. Bare figures,
 including parenthesized losses, can mean thousands or millions only when
 the preceding 200 characters contain a currency or financial cue. Years,
 percentages and multiples do not qualify. Diluted EPS also needs
-``EPS'', ``per share'' or ``earnings per''. Money gets no LLM backstop.
-Other fields can receive an upgrade, never a revoked hit. The full rules
-are in \path{src/needle/finance/canon.py}.
+``EPS'', ``per share'' or ``earnings per''. A stated amount with a scale
+word and at least three significant digits also matches within its own
+rounding. Money gets no LLM backstop. Other finance fields can receive an
+upgrade from the LLM, never a revoked hit, and a miss with a failed LLM
+check is dropped. A filing query also accepts other filings of the same
+company within 45 days that contain every query term. A CFR target also
+accepts sections with the same rule text. The full rules are in
+\path{src/needle/finance/canon.py} and \path{src/needle/legal/score.py}.
 
-\paragraph{Why the narrow money band?}
-An LLM audit of 399 results from production runs checks company, period
-and line item.
-Money-hit precision without table reading is .93 at the 0.1\% band and
-.88 at 2\%: the wider band admits more wrong periods and related line
-items. Money backstop upgrades have precision .36, which motivates
-excluding them. These are model judgments, not human gold labels.
-
-\paragraph{Fresh sample.}
-The fresh sample has 307 new queries (146 money, 161 other), tested on
-17 engines. An LLM checks the first matching result for 335
-table-reading hits, 100 exact-band money hits and 50 other-field hits,
-using at least the full 2,000-character input. Exact-band precision is .93, as in the production audit.
-Of 335 table-reading hits, 235 confirm the correct figure and period
-(.70), 95 omit period labels and five contradict the answer.
-Confirmation rates differ by engine: for
-example, 13/43 for Firecrawl and 42/44 for Exa. Pooled precision cannot
-establish each engine's error rate.
-
-\paragraph{Effect on reported ranks.}
-Discounting each engine's main-window table-reading hits by its
-unconfirmed fraction in the fresh sample lowers finance recall by up to
-6.0 points. Dropping table reading entirely lowers finance recall by
-0.1--7.5 points, with finance $\tau_b=.84$. In both checks, the overall
-order has $\tau_b=.98$ against Table~\ref{tab:results} and overall ranks
-1--10 stay fixed. The check bounds one scoring choice,
-not all matcher error. The fresh sample has more money queries than
-production and lacks the non-money backstop, so it cannot replace the
-main table.
+\paragraph{Matcher audit.}
+For each main engine and recall task, we sample \V{matcher-cell} hits and
+\V{matcher-cell} misses from the main window (\V{matcher-items} query-runs
+in all). Grok 4.7, from a vendor without a tested engine, sees the
+target, the query and the engine's results, and decides whether any
+result shows the target. Hit precision is \V{matcher-prec-finance} on
+finance, \V{matcher-prec-legal} on legal and \V{matcher-prec-scholar} on
+scholar. The share of misses that show the target is
+\V{matcher-fm-finance}, \V{matcher-fm-legal} and \V{matcher-fm-scholar}.
+Correcting each engine's recall with its own audited rates gives an
+overall order with $\tau_b=\V{matcher-tau}$ against
+Table~\ref{tab:results} and puts \V{matcher-top} first to
+\V{matcher-top-last}. These are model
+judgments, not human labels, and \V{matcher-cell} items per cell give wide
+per-engine intervals.
 
 \section{Prompts}
 \label{app:prompts}
 
 The query-generation and judge prompts are Jinja templates in the public
 repository\footnote{\url{https://github.com/keenableai/needle}} at commit
-\texttt{2e48f194}, in the \texttt{prompts} folder of each task under
-\texttt{src/needle}. Scholar title queries use no prompt.
+\texttt{bd549ea4}, in the \texttt{prompts} folder of each task under
+\texttt{src/needle}. Scholar title queries use no prompt. The analysis
+scripts and audit outputs are in \texttt{paper/analysis}.
 
 \end{document}

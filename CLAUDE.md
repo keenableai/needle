@@ -154,7 +154,7 @@ Sources:
 16. Figures pass the Figure guide checklist.
 17. Spell checked; printed and read once.
 18. Within the page limit plus references and appendix; submitted before the deadline [SPJ].
-19. Numbers in the paper come from `paper/table_*.tex` or files under `paper/analysis/`; none are typed by hand.
+19. Numbers in the paper come from `\V{key}` macros in `paper/numbers.tex` or from `paper/table_*.tex`; `paper/analysis/paper_numbers.py` writes both, and none are typed by hand.
 
 ## Figure guide
 
