@@ -153,7 +153,7 @@ Sources:
 15. At least two readers outside the project read the introduction and said where they got lost.
 16. Figures pass the Figure guide checklist.
 17. Spell checked; printed and read once.
-18. Within the page limit plus references and appendix; submitted before the deadline [SPJ].
+18. Within the page limit plus references and appendix; submitted before the deadline [SPJ]. The build of `paper/needle.tex` stops when the main text or one of its floats ends after page 4; `\mainend` marks where the main text ends, before Limitations.
 19. Numbers in the paper come from `\V{key}` macros in `paper/numbers.tex` or from `paper/table_*.tex`; `paper/analysis/paper_numbers.py` writes both, and none are typed by hand.
 
 ## Figure guide

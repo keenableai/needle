@@ -24,6 +24,21 @@
 \newcommand{\shareci}[2]{{\scriptsize\textcolor{ink2}{#1--#2}}}
 \input{numbers.tex}
 \newcommand{\V}[1]{\ifcsname v@#1\endcsname\csname v@#1\endcsname\else\textbf{??#1}\fi}
+\makeatletter
+\newcommand{\needle@limit}{4}
+\newwrite\needle@pages
+\immediate\openout\needle@pages=\jobname.pages
+\newif\ifneedle@main \needle@maintrue
+\let\needle@onpage\relax
+\g@addto@macro\@floatboxreset{\ifneedle@main\edef\needle@tmp{\write\needle@pages
+  {\needle@onpage{a \@captype}{\noexpand\thepage}}}\needle@tmp\fi}
+\newcommand{\mainend}{\write\needle@pages{\needle@onpage{the main
+  text}{\thepage}}\global\needle@mainfalse}
+\AtEndDocument{\clearpage\immediate\closeout\needle@pages
+  \def\needle@onpage#1#2{\ifnum#2>\needle@limit\relax\PackageError{needle}{#1
+    ends on page #2; the main text must end by page \needle@limit}{}\fi}%
+  \makeatletter\input{\jobname.pages}}
+\makeatother
 
 \title{\needle: A Live Benchmark of Web Search APIs for AI Agents}
 
@@ -99,11 +114,10 @@ Engine & mean & 95\% CI & R@10 & \ndcg & R@5 & \ndcg & R@5 & requests, \% & $p_{
 \end{tabular*}
 \caption{Results on \V{runs} shared runs, \V{window-from}--\V{window-to}
 2026 (\V{query-runs} query-runs, \V{main} engines). The ceiling also
-includes variants. Task cells are absolute metrics, with the best in bold.
-Scores exclude account-side failures, and Failed counts all request
-failures. Latency is the per-run median on news. $^\dagger$Server-side
-search tool, so latency includes answer generation. $^\S$Account-side
-exclusions leave rank uncertain.}
+includes variants. Bold marks the best task score. Scores exclude
+account-side failures, and Failed counts all request failures. Latency is
+the per-run median on news. $^\dagger$Latency includes answer generation.
+$^\S$Account-side exclusions leave rank uncertain.}
 \label{tab:results}
 \end{table*}
 
@@ -188,20 +202,19 @@ test that gap live.
 \section{The Benchmark}
 \label{sec:bench}
 
-We test \V{engines} engines from \V{vendors} vendors. The \V{main}
-\textbf{main engines} are one engine per vendor plus Brave's LLM-context
-endpoint. The other \V{variants} are mode variants, such as Exa Lite.
+Of the \V{engines} engines, the \V{main} \textbf{main engines} are one
+engine per vendor plus Brave's LLM-context endpoint. The other
+\V{variants} are mode variants, such as Exa Lite.
 
 A \textbf{query-run} is one query issued in one run. We use two windows
 in 2026: \V{weeks} weeks, \V{week-first}--\V{week-last}
 (Figure~\ref{fig:weekly}), and the \textbf{main window},
 \V{window-from}--\V{window-to}, with the \V{runs} runs in which all main
 engines took part. Table~\ref{tab:results}, Figure~\ref{fig:scholar} and
-every check use the main window. Table~\ref{tab:protocol} lists the tasks.
+every check use the main window. Table~\ref{tab:protocol} lists the
+tasks, and Table~\ref{tab:examples} gives examples.
 
 \subsection{Queries}
-
-Table~\ref{tab:examples} gives example queries for each task.
 
 \textbf{News.} Each hour an LLM writes 20 event queries from news feeds
 and Google Trends, rejecting evergreen items.
@@ -217,19 +230,19 @@ paper yields four paired known-item queries
 its normalized \textbf{title}, \textbf{body keywords} for a detail absent
 from title and abstract, a \textbf{body question} about that detail, and
 a \textbf{tip-of-tongue} description \citep{arguello2021tot} without
-names or exact values. All four must pass the filters.
+names or exact values.
 
 \textbf{Legal.} CourtListener opinions yield caption queries, and eCFR
 sections yield queries based on verbatim spans. Filters reject citation
 leaks.
 
 \textbf{Rare.} We sample a fixed public stream of English agent queries
-containing rare words (\mbox{\citealp{ning2026agentic}}; \mbox{\citealp{li2026openresearcher}}; \mbox{\citealp{zhou2026lrat}}).
+containing rare words
+\citep{ning2026agentic,li2026openresearcher,zhou2026lrat}.
 
 At least half of the legal queries and of the finance money and filing
 queries carry a search operator: quotes, \texttt{site:}, \texttt{after:}
-or \texttt{before:}. Where an API has a native filter for an operator,
-the client uses it.
+or \texttt{before:}.
 
 \begin{table}[ht]
 \centering\footnotesize
@@ -245,10 +258,9 @@ legal & twice daily & 40 + up to 56 & 5 & recall@5 \\
 rare & twice daily & 100 & 5 & \ndcg \\
 \bottomrule
 \end{tabular}
-\caption{Benchmark tasks, run frequency and primary metrics. $k$ is the
-number of search results requested per query. Query counts can fall below
-the targets after source and query filtering. Legal combines 40 CFR
-queries with caption queries for recent court opinions.}
+\caption{Benchmark tasks. $k$ is the number of results requested per
+query. Filters can leave fewer queries than the target. Legal adds
+caption queries for recent court opinions to 40 CFR queries.}
 \label{tab:protocol}
 \end{table}
 
@@ -290,8 +302,7 @@ rating 2. The task score is the mean over retained query-runs.
 \textbf{Scholar, legal and finance.} Recall@$k$ counts queries with a
 matching result in the top $k$. Scholar matches arXiv ids, DOIs, PMIDs
 and the exact paper title in a result title. Legal matches citations,
-dockets and identifiers in URLs and snippets. Caselaw recall measures
-case identity, not necessarily the opinion page. Finance checks whether
+dockets and identifiers in URLs and snippets. Finance checks whether
 the snippets contain the answer, with a 0.1\% money band and a 15\%
 headcount band. The ceiling is a hit by any engine. On every task, a
 result from the benchmark's own public archive scores zero.
@@ -304,24 +315,22 @@ For task metric $M_t$, an engine's overall share is
 S(e)=\frac{1}{5}\sum_{t=1}^{5}
 \frac{M_t(e)}{M_t(\mathrm{ceiling})}.
 \]
-The tasks have equal weight. The ceiling is the best the tested engines
-found, not the best the web contains.
+The ceiling is the best the tested engines found, not the best the web
+contains.
 
 We exclude account-side failures (our quota, rate limit, login or
-credit) on every task, and other failures score zero. The exclusions
+credit); other failures score zero. The exclusions
 remove up to \V{excl-max}\% of an engine's query-runs.
 
 \paragraph{Comparing two engines.}
-Some queries are hard for every engine, so intervals for single engines
-can overlap even when one engine beats another on the same queries. We
-therefore bootstrap the difference $S(a)-S(b)$. Within each task, we
-resample whole runs \V{resamples} times, using the same runs for every
-engine \citep{efron1993bootstrap}, and recompute the overall shares. Each
+Intervals for single engines can overlap even when one engine beats
+another on the same queries, so we bootstrap the difference $S(a)-S(b)$.
+Within each task, we resample whole runs \V{resamples} times, the same
+runs for every engine \citep{efron1993bootstrap}. Each
 difference gets a normal-approximation interval with Bonferroni
 correction for all $\binom{\V{main}}{2}=\V{pairs}$ pairs at a 5\%
 familywise level \citep{carterette2012multiple}. An interval that
-excludes zero orders that pair. The intervals measure sampling
-uncertainty, not scorer error.
+excludes zero orders that pair.
 
 \subsection{Judge validation}
 \label{sec:validation}
@@ -331,28 +340,24 @@ every distinct result in their pools (\V{judge-units} results). Three
 models grade them with the production prompt, input and settings: GPT-6
 Luna (the production judge, run again), Claude Opus 5.5 and Gemini 4
 Argon. We score each model against the mean grade of the other two.
-GPT-6 Luna agrees with this leave-one-out consensus at quadratic-weighted
-$\kappa=\V{judge-kappa}$ \citep{cohen1968weighted}, less than the other
+GPT-6 Luna agrees at quadratic-weighted $\kappa=\V{judge-kappa}$ \citep{cohen1968weighted}, less than the other
 two models (\V{judge-others-min}--\V{judge-others-max}). It is also the
 strictest grader, with a mean grade of \V{judge-mean} against
 \V{judge-mean-min}--\V{judge-mean-max}.
 
-We also recompute \ndcg on these \V{judge-queries} query-runs from each model's grades.
-The engine order from Claude Opus 5.5 and Gemini 4 Argon agrees with the
-order from the stored production grades at Spearman
-\V{judge-rank-min}--\V{judge-rank-max}, so the stricter judge changes
-the scores more than the order. Both checks measure model agreement, not
-human validation.
+With \ndcg recomputed from each model's grades, the engine order from
+Claude Opus 5.5 and Gemini 4 Argon agrees with the order from the
+production grades at Spearman \V{judge-rank-min}--\V{judge-rank-max},
+so the stricter judge moves scores more than the order.
 
 \section{Results}
 \label{sec:results}
 
 \paragraph{Most engine pairs have a clear winner, but the top engines do not.}
 For \V{ordered} of the \V{pairs} pairs of main engines, the adjusted
-interval for the score difference excludes zero, so one engine scores
-reliably higher than the other. Of these, \V{ordered-robust} also hold
-when we resample days instead of runs and when we keep only query-runs
-with no account-side failure in any main engine. The other
+interval for the score difference excludes zero. Of these, \V{ordered-robust} also hold
+when we resample days or drop query-runs with an account-side failure in
+any main engine. The other
 \V{unordered} pairs stay unordered, which does not mean equal scores.
 They include every pair among \V{top-group}: \V{lead} leads \V{second}
 by \V{gap} points. No engine leads every task (Table~\ref{tab:results}),
@@ -362,13 +367,13 @@ so the overall order depends on the task mix. Dropping any one task
 
 \paragraph{Title searches hide large gaps.}
 An agent that follows up a detail it read elsewhere has no title to
-search for. In the main window, all main engines but \V{sch-low} reach
+search for. All main engines but \V{sch-low} reach
 recall@10 \V{sch-title-min}--\V{sch-title-max} from titles. The same
 \V{sch-high-n} engines span \V{sch-body-min}--\V{sch-body-max} on body
 keywords (Figure~\ref{fig:scholar}), so title tests can overstate how
-well an engine serves such an agent. \V{sch-body-lead} leads at
-\V{sch-body-lead-r}, followed by \V{sch-body-2} (\V{sch-body-2-r}) and
-\V{sch-body-3} (\V{sch-body-3-r}).
+well an engine serves such an agent. On body keywords, \V{sch-body-lead}
+(\V{sch-body-lead-r}), \V{sch-body-2} (\V{sch-body-2-r}) and
+\V{sch-body-3} (\V{sch-body-3-r}) lead.
 
 \paragraph{Weekly rankings are stable, but the leader changed.}
 Adjacent weekly rankings of the \V{week-panel} main engines present in
@@ -377,6 +382,7 @@ all \V{weeks} weeks agree at Kendall's $\tau_b$
 \V{weeks-leader} leads \V{weeks-led} of \V{weeks} weeks and
 \V{weeks-second} the other \V{weeks-second-n}, including
 \V{weeks-second-last4} of the last 4 (Figure~\ref{fig:weekly}).
+\mainend
 
 \section*{Limitations}
 
@@ -394,14 +400,16 @@ All audit raters are also LLMs, which cannot replace human validation
 \citep{faggioli2023perspectives,clarke2025llmbased}. LLM judges can
 reward query-term stuffing \citep{alaofi2024fooled} and favor some
 vendors or their own outputs
-\citep{balog2025rankers,soboroff2025dont,panickssery2024self}. The judge
+\citep{balog2025rankers,soboroff2025dont,panickssery2024self}. The
+bootstrap intervals measure sampling uncertainty, not scorer error. The judge
 shares a vendor with ChatGPT search, and the audit raters share vendors
 with Claude search and Google.
 
 \paragraph{Matcher error.}
 Identifier matching can miss a target page that lacks its id, and finance
 table figures can match the wrong period when snippets omit column
-headers. We audit \V{matcher-cell} hits and \V{matcher-cell} misses per
+headers. Caselaw recall measures case identity, not necessarily the
+opinion page. We audit \V{matcher-cell} hits and \V{matcher-cell} misses per
 engine and recall task (Appendix~\ref{app:matcher}), so per-engine error
 rates have wide intervals.
 
@@ -481,8 +489,8 @@ ChatGPT search & api.openai.com & \texttt{gpt-5.5}, \texttt{web\_search}, \textt
 \bottomrule
 \end{tabular}
 \caption{Search clients and settings by vendor. Clients live in
-\texttt{src/needle/shared/search/} and also implement the native query
-filters.}
+\texttt{src/needle/shared/search/} and use an API's native filter for a
+search operator where one exists.}
 \label{tab:config}
 \end{table*}
 
