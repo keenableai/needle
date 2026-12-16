@@ -179,7 +179,7 @@ def shares_from(groups, engines):
     return {e: {b: (out[b][e], out[b][e] / out[b]["_u"]) for b in out} for e in engines + [ULT]}
 
 
-def results_table(sh, order, samples, errors, latency, notes):
+def results_table(sh, order, samples, errors, latency):
     best = {b: max(round(sh[e][b][0], 3) for e in order) for b, _ in BENCHES}
     lines = []
     for i, e in enumerate(order):
@@ -187,7 +187,7 @@ def results_table(sh, order, samples, errors, latency, notes):
         cells = [rf"\textbf{{{r3(sh[e][b][0])}}}" if round(sh[e][b][0], 3) == best[b] else r3(sh[e][b][0]) for b, _ in BENCHES]
         share = pts(overall(sh, e)) if i else rf"\textbf{{{pts(overall(sh, e))}}}"
         lines.append(("\\addlinespace[3pt]\n" if i and i % 5 == 0 else "")
-                     + rf"{NAMES[e]}{notes.get(e, '')} & {share} & \shareci{{{pts(lo)}}}{{{pts(hi)}}} & "
+                     + rf"{NAMES[e]} & {share} & \shareci{{{pts(lo)}}}{{{pts(hi)}}} & "
                      + " & ".join(cells) + rf" & {errors[e]:.1f} & {latency[e]} \\")
     lines.append("\\midrule\n" + r"\textit{Pooled ceiling} & \textit{100} & & " + " & ".join(rf"\textit{{{r3(sh[ULT][b][0])}}}" for b, _ in BENCHES) + r" & -- & -- \\")
     return "\n".join(lines) + "\n"
@@ -312,9 +312,7 @@ for e in MAIN:
     errors[e] = 100 * k / n
     xs = [r["p50_ms"] for r in w if r["engine"] == e and r["bench"] == "news" and r.get("p50_ms")]
     latency[e] = count(round(statistics.median(xs)))
-notes = {e: r"\smash{$^{\dagger" + (r"\S" if e in uncertain else "") + "}$}" for e in ("chatgpt-search", "claude-search")}
-notes.update({e: r"\smash{$^\S$}" for e in uncertain if e not in notes})
-(PAPER / "table_results.tex").write_text(results_table(sh, order, samples, errors, latency, notes))
+(PAPER / "table_results.tex").write_text(results_table(sh, order, samples, errors, latency))
 lead, second = order[0], order[1]
 gap = base[lead] - base[second]
 contrib = {b: (sh[lead][b][1] - sh[second][b][1]) / len(BENCHES) for b, _ in BENCHES}

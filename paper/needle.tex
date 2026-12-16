@@ -116,8 +116,7 @@ Engine & mean & 95\% CI & R@10 & \ndcg & R@5 & \ndcg & R@5 & requests, \% & $p_{
 2026 (\V{query-runs} query-runs, \V{main} engines). The ceiling also
 includes variants. Bold marks the best task score. Scores exclude
 account-side failures, and Failed counts all request failures. Latency is
-the per-run median on news. $^\dagger$Latency includes answer generation.
-$^\S$Account-side exclusions leave rank uncertain.}
+the per-run median on news.}
 \label{tab:results}
 \end{table*}
 
@@ -239,8 +238,10 @@ sections yield queries based on verbatim spans. Filters reject citation
 leaks.
 
 \textbf{Rare.} We sample a fixed public stream of English agent queries
-containing rare words
-\citep{ning2026agentic,li2026openresearcher,zhou2026lrat}.
+with rare words from DeepResearchGym
+\citep{coelho2026deepresearchgym,ning2026agentic}, OpenResearcher
+\citep{li2026openresearcher} and LRAT-Train \citep{zhou2026lrat}
+(Appendix~\ref{app:examples}).
 
 At least half of the legal queries and of the finance money and filing
 queries carry a search operator: quotes, \texttt{site:}, \texttt{after:}
