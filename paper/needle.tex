@@ -411,33 +411,17 @@ bootstrap intervals measure sampling uncertainty, not scorer error. The judge
 shares a vendor with ChatGPT search, and the audit raters share vendors
 with Claude search and Google.
 
-\paragraph{Matcher error.}
-Identifier matching can miss a target page that lacks its id, and finance
-table figures can match the wrong period when snippets omit column
-headers. Caselaw recall measures case identity, not necessarily the
-opinion page. We audit \V{matcher-cell} hits and \V{matcher-cell} misses per
-engine and recall task, so per-engine error
-rates have wide intervals.
-
 \paragraph{Coverage and weights.}
 Queries are English and US-centric. Equal task weights do not estimate
 agent traffic, and the order of the top engines depends on the weights.
-Default API tiers need not be each vendor's best. ChatGPT and Claude
+ChatGPT and Claude
 search return sources through answer-generating tools, so their quality
-scores are comparable but their latency and cost are not. The ceiling
-depends on the engine pool \citep{buckley2007bias}, so compare shares
-only within a common window.
-
-\paragraph{Timing.}
-Engines process
-queries at different speeds, so slow engines see news later. A
-\V{lag-minutes}-minute dispatch filter leaves the news order unchanged.
+scores are comparable but their latency and cost are not.
 
 \paragraph{Reproducibility.}
 Public sources and queries permit tuning or special handling of benchmark
 traffic. The archive holds the queries, reference answers, results and
-judgments of every run. All main-window runs used the code at commit
-\texttt{bd549ea4}.
+judgments of every run.
 
 \bibliography{needle}
 
