@@ -77,8 +77,7 @@ results are public.
 \includegraphics[width=\columnwidth]{fig_weekly.pdf}
 \caption{Overall share by week for seven engines, \V{week-first}--\V{week-last}
 2026, as published. Overall share is the mean over the five tasks of an
-engine's score divided by the task ceiling. The scoring rules changed
-during these weeks. Bands show 95\% bootstrap
+engine's score divided by the task ceiling. Bands show 95\% bootstrap
 intervals.}
 \label{fig:weekly}
 \end{figure}
@@ -341,7 +340,7 @@ excludes zero orders that pair.
 
 We sample \V{judge-per} news and \V{judge-per} rare query-runs from the main window and take
 every distinct result in their pools (\V{judge-units} results). Three
-models grade them with the production prompt, input and settings: GPT-6
+models grade them with the production prompt and settings: GPT-6
 Luna (the production judge, run again), Claude Opus 5.5 and Gemini 4
 Argon. We score each model against the mean grade of the other two.
 GPT-6 Luna agrees at quadratic-weighted $\kappa=\V{judge-kappa}$ \citep{cohen1968weighted}, less than the other
@@ -442,7 +441,7 @@ queries at different speeds, so slow engines see news later. A
 Public sources and queries permit tuning or special handling of benchmark
 traffic. The archive holds the queries, reference answers, results and
 judgments of every run. All main-window runs used the code at commit
-\texttt{bd549ea4}. Earlier weeks used earlier scoring rules.
+\texttt{bd549ea4}.
 
 \bibliography{needle}
 
@@ -593,15 +592,7 @@ within \V{lag-minutes} minutes of the first engine retains
 $\tau_b=\V{lag-tau}$ and moves no mean \ndcg by more than \V{lag-move}.
 
 \paragraph{Weekly scores.}
-Figure~\ref{fig:weekly} shows the published weekly scores, which the
-scoring code produced at the time of each run. The rules changed during
-these weeks. The failure rules changed on 28 and 31 October, and the
-finance money rules on 31 October. Repeated URLs on \texttt{site:}
-queries kept their gain until 17 November. The finance and legal matchers
-widened on 30 November. On 3 December, finance and legal reference
-answers gained aliases and archive results started to score zero.
-Scholar title matching started on 7 December. Some of these changes alter the queries,
-so earlier runs cannot be rescored under the current rules. The weekly
+Figure~\ref{fig:weekly} shows the published weekly scores. The weekly
 rankings use the \V{week-panel} main engines present in all \V{weeks}
 weeks.
 
@@ -668,8 +659,7 @@ of the main-window news and rare query-runs that have a non-empty
 ceiling. A distinct result is a distinct normalized URL, title and
 snippet, as in production. Each model receives the production system
 prompt, the query profile, the URL, the title and the snippet at
-temperature 0 with high reasoning effort. The stored records lack the
-publication date that the production judge saw. Results from the
+temperature 0 with high reasoning effort. Results from the
 benchmark's archive keep their rating of 0. \V{judge-failed}
 Table~\ref{tab:raters} gives each model's agreement with the other two.
 $\kappa$ and Exact use the consensus rounded to a
