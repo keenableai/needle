@@ -10,7 +10,7 @@ from common import AXIS, COLORS, GRID, INK, INK2, MUTED, NAMES, SCHOLAR_SERIES, 
 
 HERE = Path(__file__).resolve().parent
 data = json.load(open(HERE / "numbers.json"))
-MARKERS = {"keenable": "o", "exa": "s", "perplexity": "^", "parallel": "D", "google": "v", "chatgpt-search": "P",
+MARKERS = {"keenable-realtime": "o", "exa": "s", "perplexity": "^", "parallel": "D", "google": "v", "chatgpt-search": "P",
            "claude-search": "X", "epochal": "h", "ultimate": "o"}
 FIELD = "#bab9b1"
 plt.rcParams.update({

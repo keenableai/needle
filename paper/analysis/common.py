@@ -16,28 +16,28 @@ BENCHES = [("scholar", "recall"), ("news", "ndcg"), ("finance", "recall"), ("age
 REPORTS = {"scholar": "scholar.json", "news": "ndcg.json", "finance": "recall.json", "agentic_rare": "agentic_rare.json", "legal": "legal.json"}
 QUERY_FILES = {"scholar": "scholar.jsonl", "finance": "gold.jsonl", "legal": "legal.jsonl"}
 ULT = "ultimate"
-VARIANTS = {"keenable-realtime": "keenable", "exa-lite": "exa", "parallel-turbo": "parallel", "parallel-fast": "parallel",
+VARIANTS = {"keenable": "keenable-realtime", "exa-lite": "exa", "parallel-turbo": "parallel", "parallel-fast": "parallel",
             "perplexity-fast": "perplexity", "exa-instant": "exa"}
-MAIN = ("keenable exa google bing brave brave-llmcontext parallel perplexity tavily linkup tinyfish octen ceramic you "
+MAIN = ("keenable-realtime exa google bing brave brave-llmcontext parallel perplexity tavily linkup tinyfish octen ceramic you "
         "firecrawl kagi jina context deepseek claude-search chatgpt-search seltz webiq epochal yep").split()
 NAMES = {
-    "keenable": "Keenable", "exa": "Exa", "brave-llmcontext": "Brave (LLM ctx)", "perplexity": "Perplexity",
+    "keenable-realtime": "Keenable", "exa": "Exa", "brave-llmcontext": "Brave (LLM ctx)", "perplexity": "Perplexity",
     "parallel": "Parallel", "brave": "Brave", "you": "You.com", "linkup": "Linkup", "deepseek": "DeepSeek",
     "context": "Context", "kagi": "Kagi", "firecrawl": "Firecrawl", "chatgpt-search": "ChatGPT search",
     "google": "Google (Serper)", "octen": "Octen", "bing": "Bing (SearchAPI)", "claude-search": "Claude search",
     "jina": "Jina", "tavily": "Tavily", "tinyfish": "TinyFish", "ceramic": "Ceramic", "seltz": "Seltz",
     "webiq": "Microsoft Web IQ", "epochal": "Epochal", "yep": "Yep",
-    "keenable-realtime": "Keenable realtime", "exa-lite": "Exa Lite", "parallel-turbo": "Parallel Turbo",
+    "keenable": "Keenable Pro", "exa-lite": "Exa Lite", "parallel-turbo": "Parallel Turbo",
     "parallel-fast": "Parallel Fast", "perplexity-fast": "Perplexity Fast", "exa-instant": "Exa Instant",
 }
 COLORS = {
-    "keenable": "#0072B2", "exa": "#009E73", "perplexity": "#D55E00", "parallel": "#E69F00",
+    "keenable-realtime": "#0072B2", "exa": "#009E73", "perplexity": "#D55E00", "parallel": "#E69F00",
     "google": "#56B4E9", "chatgpt-search": "#000000", "claude-search": "#CC79A7", "brave-llmcontext": "#F0E442",
     "epochal": "#7A7A00", "ultimate": "#898781",
 }
 INK, INK2, MUTED, GRID, AXIS, SURFACE = "#0b0b0b", "#52514e", "#898781", "#e1e0d9", "#c3c2b7", "#fcfcfb"
 RESAMPLES = 2000
-SERIES = ["keenable", "exa", "perplexity", "parallel", "google", "chatgpt-search", "claude-search"]
+SERIES = ["keenable-realtime", "exa", "perplexity", "parallel", "google", "chatgpt-search", "claude-search"]
 SCHOLAR_SERIES = [*SERIES, "epochal"]
 
 

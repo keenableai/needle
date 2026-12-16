@@ -31,18 +31,13 @@
  "unordered": [
   [
    "perplexity",
-   "keenable",
-   0.5607801833433568
-  ],
-  [
-   "perplexity",
    "epochal",
    1.4456060740629217
   ],
   [
-   "keenable",
    "epochal",
-   0.884825890719565
+   "keenable-realtime",
+   0.2198808869785962
   ],
   [
    "exa",
@@ -162,8 +157,8 @@
  ],
  "order": [
   "perplexity",
-  "keenable",
   "epochal",
+  "keenable-realtime",
   "exa",
   "brave-llmcontext",
   "parallel",
@@ -220,7 +215,7 @@
   "you": 0.6561600014056896
  },
  "matched": {
-  "keenable": 0.8059536269912625,
+  "keenable-realtime": 0.7954473616828514,
   "exa": 0.7634470721465809,
   "google": 0.47955437063188544,
   "bing": 0.4873665866369201,
@@ -249,36 +244,36 @@
  "drop_one": {
   "scholar": {
    "leader": "perplexity",
-   "gap": 0.006323881235550499,
+   "gap": 0.011603291681224537,
    "tau": 0.92
   },
   "news": {
    "leader": "perplexity",
-   "gap": 0.0056591509663661554,
-   "tau": 0.9
+   "gap": 0.019597331490480152,
+   "tau": 0.8933333333333333
   },
   "finance": {
    "leader": "perplexity",
-   "gap": 0.0022943188290550642,
+   "gap": 0.013723761600334505,
    "tau": 0.9133333333333333
   },
   "agentic_rare": {
    "leader": "perplexity",
-   "gap": 0.007792705178292225,
+   "gap": 0.01053480220598646,
    "tau": 0.9133333333333333
   },
   "legal": {
    "leader": "perplexity",
-   "gap": 0.005968952957903451,
+   "gap": 0.016821116725120433,
    "tau": 0.9533333333333334
   }
  },
  "gap_by_task": {
-  "scholar": 0.0005486968449931462,
-  "news": 0.001080481060340488,
-  "finance": 0.003772346770189383,
-  "agentic_rare": -0.0006263623092002569,
-  "legal": 0.0008326394671107406
+  "scholar": 0.00517342739564961,
+  "news": -0.0012218044517549487,
+  "finance": 0.003477051460361591,
+  "agentic_rare": 0.006028218975840072,
+  "legal": 0.0009991673605329154
  },
  "table": {
   "bing": {
@@ -624,7 +619,7 @@
  "loo": {
   "by_task": {
    "scholar": {
-    "keenable": 0.0,
+    "keenable-realtime": 0.00034621054464667456,
     "exa": 0.0,
     "google": 0.0,
     "bing": 0.0,
@@ -651,7 +646,7 @@
     "yep": 0.0
    },
    "news": {
-    "keenable": 0.0003221659208344496,
+    "keenable-realtime": 0.00015661202946715136,
     "exa": 0.0015470192887372392,
     "google": 0.00017527915847836972,
     "bing": 9.979663560327756e-05,
@@ -678,7 +673,7 @@
     "yep": 0.0005108272135397329
    },
    "finance": {
-    "keenable": 0.0,
+    "keenable-realtime": 0.0,
     "exa": 0.0,
     "google": 0.0,
     "bing": 0.0,
@@ -705,7 +700,7 @@
     "yep": 0.0
    },
    "agentic_rare": {
-    "keenable": 0.0027509227366002698,
+    "keenable-realtime": 0.003136755528394264,
     "exa": 0.0015446857342861775,
     "google": 0.00017594160295444916,
     "bing": 0.00015487244887599227,
@@ -732,7 +727,7 @@
     "yep": 0.0011756580761314583
    },
    "legal": {
-    "keenable": 0.0,
+    "keenable-realtime": 0.0,
     "exa": 0.0,
     "google": 0.0,
     "bing": 0.0,
@@ -760,7 +755,7 @@
    }
   },
   "overall": {
-   "keenable": 0.0006146177314869439,
+   "keenable-realtime": 0.000727915620501618,
    "exa": 0.0006183410046046833,
    "google": 7.024415228656377e-05,
    "bing": 5.093381689585397e-05,
@@ -789,7 +784,7 @@
  },
  "lag": {
   "full": {
-   "keenable": 0.7206746635945748,
+   "keenable-realtime": 0.6956206934525561,
    "exa": 0.6761068350204084,
    "google": 0.28026106519648136,
    "bing": 0.3192599546265744,
@@ -816,7 +811,7 @@
    "yep": 0.49430446085905405
   },
   "subset": {
-   "keenable": 0.7206746635945748,
+   "keenable-realtime": 0.6956206934525561,
    "exa": 0.6761068350204084,
    "google": 0.28026106519648136,
    "bing": 0.3192599546265744,
@@ -843,7 +838,7 @@
    "yep": 0.49430446085905405
   },
   "n_full": {
-   "keenable": 2912,
+   "keenable-realtime": 2912,
    "exa": 2912,
    "google": 2912,
    "bing": 2912,
@@ -870,7 +865,7 @@
    "yep": 2912
   },
   "n_subset": {
-   "keenable": 2912,
+   "keenable-realtime": 2912,
    "exa": 2912,
    "google": 2912,
    "bing": 2912,
@@ -1955,10 +1950,10 @@
  },
  "scholar_paired": {
   "gaps": {
-   "keenable": {
-    "diff": 0.15987701767870868,
-    "lo": 0.13622291021671826,
-    "hi": 0.18479087452471482,
+   "keenable-realtime": {
+    "diff": 0.15526518063028438,
+    "lo": 0.13217938630999213,
+    "hi": 0.1805026656511805,
     "n": 1301
    },
    "exa": {
@@ -2113,10 +2108,10 @@
     "hi": 0.028059236165237724,
     "n": 1301
    },
-   "keenable": {
-    "diff": 0.03228285933897002,
-    "lo": 0.010061919504643963,
-    "hi": 0.054657428791377985,
+   "keenable-realtime": {
+    "diff": 0.026902382782475018,
+    "lo": 0.003933910306845004,
+    "hi": 0.05,
     "n": 1301
    },
    "brave": {
@@ -2155,7 +2150,7 @@
     "firecrawl": 0.5200417574913925,
     "google": 0.49050475075349026,
     "kagi": 0.5847084236828642,
-    "keenable": 0.7393843513675014,
+    "keenable-realtime": 0.7274991085327631,
     "octen": 0.4298375927496039,
     "parallel": 0.59928902829971,
     "perplexity": 0.5585809919502859,
@@ -2172,7 +2167,7 @@
     "firecrawl": 0.5491131989775975,
     "google": 0.5115696114263153,
     "kagi": 0.5706660090120048,
-    "keenable": 0.7349091743037933,
+    "keenable-realtime": 0.7261019669903027,
     "octen": 0.4329757303962004,
     "parallel": 0.657028655991427,
     "perplexity": 0.5820252546828252,
@@ -2192,7 +2187,7 @@
     "google": 0.5065918193591478,
     "jina": 0.478025449488744,
     "kagi": 0.5890396479972757,
-    "keenable": 0.7280240750256864,
+    "keenable-realtime": 0.7232934885114504,
     "octen": 0.42553227145383576,
     "parallel": 0.6433662217266852,
     "perplexity": 0.5994616121922334,
@@ -2212,7 +2207,7 @@
     "google": 0.5029164028552269,
     "jina": 0.47650681233030073,
     "kagi": 0.5776436712416841,
-    "keenable": 0.7449128847706135,
+    "keenable-realtime": 0.7391111854150489,
     "octen": 0.4299613708490698,
     "parallel": 0.6422368234702115,
     "perplexity": 0.6369729677817186,
@@ -2233,7 +2228,7 @@
     "google": 0.49854355386392835,
     "jina": 0.45920630056687867,
     "kagi": 0.5696840764377684,
-    "keenable": 0.7274512797761135,
+    "keenable-realtime": 0.7226923839910742,
     "octen": 0.44398761301261586,
     "parallel": 0.6334744433381855,
     "perplexity": 0.6383416487291952,
@@ -2254,7 +2249,7 @@
     "google": 0.49742951533584323,
     "jina": 0.46194645563364495,
     "kagi": 0.566588982884382,
-    "keenable": 0.7368581437541273,
+    "keenable-realtime": 0.7341076493243979,
     "linkup": 0.5942278808414425,
     "octen": 0.4624977713060964,
     "parallel": 0.6251195092352178,
@@ -2277,7 +2272,7 @@
     "google": 0.48116384762616926,
     "jina": 0.45212810869277964,
     "kagi": 0.5144191844249584,
-    "keenable": 0.7451525835235978,
+    "keenable-realtime": 0.7355379611053794,
     "linkup": 0.5699498377087904,
     "octen": 0.4791320140498815,
     "parallel": 0.6089822014760428,
@@ -2300,7 +2295,7 @@
     "google": 0.47791850632868915,
     "jina": 0.4451120317573622,
     "kagi": 0.524173697796657,
-    "keenable": 0.7315753015989366,
+    "keenable-realtime": 0.7250738236391857,
     "linkup": 0.5821998463052069,
     "octen": 0.5133309168527088,
     "parallel": 0.6469550097406785,
@@ -2323,7 +2318,7 @@
     "google": 0.45727941713861187,
     "jina": 0.40167363096010134,
     "kagi": 0.48812307056328424,
-    "keenable": 0.7083954005042694,
+    "keenable-realtime": 0.7050135522272383,
     "linkup": 0.5523297882002932,
     "octen": 0.4856977235368851,
     "parallel": 0.6614918786508117,
@@ -2346,7 +2341,7 @@
     "google": 0.4646692021219777,
     "jina": 0.40159295356887614,
     "kagi": 0.5040686796508506,
-    "keenable": 0.7479557186900143,
+    "keenable-realtime": 0.7422460019108774,
     "linkup": 0.6119623952804732,
     "octen": 0.49557147492236925,
     "parallel": 0.6966439866488505,
@@ -2369,7 +2364,7 @@
     "google": 0.4643900221612426,
     "jina": 0.4163609441500423,
     "kagi": 0.5637300713900808,
-    "keenable": 0.7745891423793558,
+    "keenable-realtime": 0.7718693604947408,
     "linkup": 0.6258609029415573,
     "octen": 0.5149220493365891,
     "parallel": 0.6982641630778508,
@@ -2392,7 +2387,7 @@
     "google": 0.4731287375165623,
     "jina": 0.4202390405182797,
     "kagi": 0.5645013018968552,
-    "keenable": 0.769460927826928,
+    "keenable-realtime": 0.7656334339704775,
     "linkup": 0.6177660999024028,
     "octen": 0.6146688136339458,
     "parallel": 0.7113883806698278,
@@ -2416,7 +2411,7 @@
     "firecrawl": 0.4937189117188748,
     "google": 0.4842013689711536,
     "jina": 0.4324082774248811,
-    "keenable": 0.7726657842342057,
+    "keenable-realtime": 0.7713979734466292,
     "linkup": 0.6366953331656137,
     "octen": 0.6325553654767708,
     "parallel": 0.7147300367959293,
@@ -2441,7 +2436,7 @@
     "google": 0.48552720791061843,
     "jina": 0.43580295265042335,
     "kagi": 0.6858864738914906,
-    "keenable": 0.7942443890249637,
+    "keenable-realtime": 0.7933962667559193,
     "linkup": 0.6850228766269504,
     "octen": 0.6448268044107365,
     "parallel": 0.7194118267882665,
@@ -2467,7 +2462,7 @@
     "google": 0.4775646468730609,
     "jina": 0.4320738840420617,
     "kagi": 0.6833787037019494,
-    "keenable": 0.8017625909408084,
+    "keenable-realtime": 0.7933114451757179,
     "linkup": 0.6926869944385009,
     "octen": 0.6770827913126694,
     "parallel": 0.7267059655398767,
@@ -2482,9 +2477,9 @@
   },
   "ci": {
    "2026-W36": {
-    "keenable": [
-     0.7299708083728699,
-     0.7487000928029934
+    "keenable-realtime": [
+     0.7177699856095797,
+     0.737577716883288
     ],
     "exa": [
      0.7139743437708892,
@@ -2504,9 +2499,9 @@
     ]
    },
    "2026-W37": {
-    "keenable": [
-     0.7224616043810295,
-     0.74393844148218
+    "keenable-realtime": [
+     0.7111737209238864,
+     0.7374056999244786
     ],
     "exa": [
      0.6978146448828979,
@@ -2526,9 +2521,9 @@
     ]
    },
    "2026-W38": {
-    "keenable": [
-     0.7162758005363081,
-     0.7384019522164276
+    "keenable-realtime": [
+     0.7113015222839009,
+     0.7335649378041307
     ],
     "exa": [
      0.6680264779092342,
@@ -2556,9 +2551,9 @@
     ]
    },
    "2026-W39": {
-    "keenable": [
-     0.737318555124151,
-     0.7519561678325324
+    "keenable-realtime": [
+     0.7316906975941139,
+     0.7459998532610559
     ],
     "exa": [
      0.7033714914856338,
@@ -2586,9 +2581,9 @@
     ]
    },
    "2026-W40": {
-    "keenable": [
-     0.7183154909789724,
-     0.7364122242369003
+    "keenable-realtime": [
+     0.713418862512408,
+     0.7314138229926845
     ],
     "exa": [
      0.6589441292299891,
@@ -2616,9 +2611,9 @@
     ]
    },
    "2026-W41": {
-    "keenable": [
-     0.7193165886712677,
-     0.7517665145964166
+    "keenable-realtime": [
+     0.7160718351531828,
+     0.7487448124711801
     ],
     "exa": [
      0.6816652166678263,
@@ -2646,9 +2641,9 @@
     ]
    },
    "2026-W42": {
-    "keenable": [
-     0.7318944656050018,
-     0.7581911818971034
+    "keenable-realtime": [
+     0.7220662605517191,
+     0.748653502966384
     ],
     "exa": [
      0.6559419872605952,
@@ -2676,9 +2671,9 @@
     ]
    },
    "2026-W43": {
-    "keenable": [
-     0.7213205286992219,
-     0.7421559313954974
+    "keenable-realtime": [
+     0.7156466964335959,
+     0.7347471591443254
     ],
     "exa": [
      0.6695694461272006,
@@ -2706,9 +2701,9 @@
     ]
    },
    "2026-W44": {
-    "keenable": [
-     0.6954952210666615,
-     0.7210673328745154
+    "keenable-realtime": [
+     0.6921150724927289,
+     0.7176895149101059
     ],
     "exa": [
      0.6503994232901695,
@@ -2736,9 +2731,9 @@
     ]
    },
    "2026-W45": {
-    "keenable": [
-     0.7349123468337904,
-     0.7613997432252079
+    "keenable-realtime": [
+     0.7290193309578982,
+     0.7556336001162636
     ],
     "exa": [
      0.7037160264166686,
@@ -2766,9 +2761,9 @@
     ]
    },
    "2026-W46": {
-    "keenable": [
-     0.7675695699401553,
-     0.7814004647576797
+    "keenable-realtime": [
+     0.7649913008473437,
+     0.7785131050727637
     ],
     "exa": [
      0.714785896628521,
@@ -2796,9 +2791,9 @@
     ]
    },
    "2026-W47": {
-    "keenable": [
-     0.7630918240690898,
-     0.7755250044484248
+    "keenable-realtime": [
+     0.7593938760490474,
+     0.7719141773664422
     ],
     "exa": [
      0.7368441376002627,
@@ -2826,9 +2821,9 @@
     ]
    },
    "2026-W48": {
-    "keenable": [
-     0.7659979757846794,
-     0.7792539847178084
+    "keenable-realtime": [
+     0.7647470129851321,
+     0.7782023712203626
     ],
     "exa": [
      0.7600876644545582,
@@ -2856,9 +2851,9 @@
     ]
    },
    "2026-W49": {
-    "keenable": [
-     0.7826023308221378,
-     0.8039267226648267
+    "keenable-realtime": [
+     0.7818874211859319,
+     0.8030922426588474
     ],
     "exa": [
      0.7549644139901189,
@@ -2886,9 +2881,9 @@
     ]
    },
    "2026-W50": {
-    "keenable": [
-     0.7939988106423969,
-     0.8089023686367321
+    "keenable-realtime": [
+     0.7863104150202606,
+     0.7992803919309079
     ],
     "exa": [
      0.7553781700642811,
@@ -2917,18 +2912,18 @@
    }
   },
   "leaders": [
-   "keenable",
-   "keenable",
-   "keenable",
-   "keenable",
-   "keenable",
-   "keenable",
-   "keenable",
-   "keenable",
-   "keenable",
+   "keenable-realtime",
+   "keenable-realtime",
+   "keenable-realtime",
+   "keenable-realtime",
+   "keenable-realtime",
+   "keenable-realtime",
+   "keenable-realtime",
+   "keenable-realtime",
+   "keenable-realtime",
    "perplexity",
-   "keenable",
-   "keenable",
+   "keenable-realtime",
+   "keenable-realtime",
    "perplexity",
    "perplexity",
    "perplexity"
@@ -2941,7 +2936,7 @@
    "exa",
    "firecrawl",
    "google",
-   "keenable",
+   "keenable-realtime",
    "octen",
    "parallel",
    "perplexity",
@@ -3017,21 +3012,21 @@
    0.8991043705155721
   ],
   "rank_rho": {
-   "gpt-6-luna": 0.9853846153846154,
-   "claude-opus-5.5": 0.9884615384615385,
-   "gemini-4-argon": 0.9646153846153847
+   "gpt-6-luna": 0.9815384615384616,
+   "claude-opus-5.5": 0.9869230769230769,
+   "gemini-4-argon": 0.9638461538461538
   }
  },
  "matcher": {
   "rates": {
    "finance": {
     "precision": 0.932,
-    "false_miss": 0.076,
+    "false_miss": 0.084,
     "n_hit": 250,
     "n_miss": 250
    },
    "legal": {
-    "precision": 0.908,
+    "precision": 0.916,
     "false_miss": 0.152,
     "n_hit": 250,
     "n_miss": 250
@@ -3044,7 +3039,7 @@
    }
   },
   "corrected": {
-   "keenable": 0.7708540315825065,
+   "keenable-realtime": 0.7990067823903443,
    "exa": 0.7494173960455416,
    "google": 0.46249578903556154,
    "bing": 0.47339683533740773,
@@ -3072,8 +3067,8 @@
   },
   "order": [
    "epochal",
+   "keenable-realtime",
    "perplexity",
-   "keenable",
    "brave-llmcontext",
    "exa",
    "parallel",
@@ -3106,7 +3101,6 @@
   "pairs": "300",
   "runs": "199",
   "query-runs": "12.0k",
-  "query-runs-exact": "12,015",
   "runs-scholar": 13,
   "runs-news": 149,
   "runs-finance": 12,
@@ -3116,15 +3110,15 @@
   "window-from": "8",
   "window-to": "14 December",
   "z": "3.76",
-  "ordered": 274,
-  "unordered": 26,
-  "ordered-robust": 271,
-  "ordered-day-kept": 271,
-  "ordered-day": 271,
-  "ordered-matched": 272,
-  "top-group": "Perplexity, Keenable and Epochal",
-  "top-group-n": 3,
-  "matched-query-runs": "9,678",
+  "ordered": 275,
+  "unordered": 25,
+  "ordered-robust": 272,
+  "ordered-day-kept": 272,
+  "ordered-day": 272,
+  "ordered-matched": 273,
+  "top-group": "Perplexity and Epochal",
+  "top-group-n": 2,
+  "top-group-pairs": "the pair of Perplexity and Epochal",
   "matched-tau": ".97",
   "matched-moved": "Seltz",
   "matched-moved-from": "53.2",
@@ -3132,18 +3126,18 @@
   "matched-first": "Perplexity",
   "matched-second": "Keenable",
   "lead": "Perplexity",
-  "second": "Keenable",
+  "second": "Epochal",
   "top-share-min": "80",
   "top-share-max": "81",
-  "gap": "0.6",
-  "gap-top-task": "finance",
-  "gap-top-contrib": "0.4",
+  "gap": "1.4",
+  "gap-top-task": "rare",
+  "gap-top-contrib": "0.6",
   "drop-leader-kept": "keeps",
-  "drop-gap-min": "0.2",
-  "drop-gap-min-task": "finance",
-  "drop-gap-max": "0.8",
-  "drop-gap-max-task": "rare",
-  "drop-gap-top": "0.2",
+  "drop-gap-min": "1.1",
+  "drop-gap-min-task": "rare",
+  "drop-gap-max": "2.0",
+  "drop-gap-max-task": "news",
+  "drop-gap-top": "1.1",
   "loo-max": "0.5",
   "loo-max-engine": "Epochal",
   "loo-tau": "1.00",
@@ -3166,12 +3160,12 @@
   "sch-body-2": "Brave (LLM ctx)",
   "sch-body-2-r": ".85",
   "sch-body-3": "Keenable",
-  "sch-body-3-r": ".83",
+  "sch-body-3-r": ".84",
   "sch-gap-lead": ".131",
   "sch-gap-widest": ".812",
   "sch-gap-widest-engine": "Microsoft Web IQ",
   "sch-paired-n": "1,301",
-  "sch-vs": "Brave (LLM ctx) by .012 (95\\% CI $-$.003 to .028), Keenable by .032 (95\\% CI .010 to .055) and Brave by .035 (95\\% CI .021 to .050)",
+  "sch-vs": "Brave (LLM ctx) by .012 (95\\% CI $-$.003 to .028), Keenable by .027 (95\\% CI .004 to .050) and Brave by .035 (95\\% CI .021 to .050)",
   "sch-gap-sep": "exclude",
   "weeks": 15,
   "weeks-led": 11,
@@ -3184,7 +3178,7 @@
   "week-tau-max": ".98",
   "week-first": "31 August",
   "week-last": "13 December",
-  "week-others": "Perplexity leads the week of 2 November by 0.5 points; Perplexity leads the week of 23 November by 1.9 points; Perplexity leads the week of 30 November by 0.5 points; Perplexity leads the week of 7 December by 0.9 points",
+  "week-others": "Perplexity leads the week of 2 November by 1.1 points; Perplexity leads the week of 23 November by 2.1 points; Perplexity leads the week of 30 November by 0.6 points; Perplexity leads the week of 7 December by 1.8 points",
   "judge-queries": 100,
   "judge-per": 50,
   "judge-units": "12,915",
@@ -3204,24 +3198,23 @@
   "judge-rerun-exact": "80",
   "judge-rank-min": ".96",
   "judge-rank-max": ".99",
-  "judge-rank-rerun": ".99",
+  "judge-rank-rerun": ".98",
   "judge-cost": "454",
   "matcher-items": "1,498",
   "matcher-cell": 10,
   "matcher-prec-finance": ".93",
-  "matcher-prec-legal": ".91",
+  "matcher-prec-legal": ".92",
   "matcher-prec-scholar": ".96",
   "matcher-fm-finance": ".08",
   "matcher-fm-legal": ".15",
   "matcher-fm-scholar": ".03",
-  "matcher-prec-min": ".91",
+  "matcher-prec-min": ".92",
   "matcher-prec-max": ".96",
   "matcher-fm-min": ".03",
   "matcher-fm-max": ".15",
   "matcher-tau": ".92",
-  "matcher-top": "Epochal, Perplexity and Keenable",
-  "matcher-top-last": "third",
-  "matcher-cost": "12",
+  "matcher-top": "Epochal, Keenable and Perplexity",
+  "matcher-cost": "13",
   "rare-drg": "61",
   "rare-or": "38",
   "rare-lrat": "1",
@@ -3252,7 +3245,7 @@
    "2026-12-15T00:00Z"
   ],
   "main": [
-   "keenable",
+   "keenable-realtime",
    "exa",
    "google",
    "bing",
@@ -3280,7 +3273,7 @@
   ],
   "variants": [
    "exa-lite",
-   "keenable-realtime",
+   "keenable",
    "parallel-fast",
    "parallel-turbo",
    "perplexity-fast"

@@ -357,9 +357,9 @@ scores more than the order.
 For the recall tasks, Grok 4.7 checks \V{matcher-cell} matcher hits and
 \V{matcher-cell} misses per main engine and task. Hit precision is \V{matcher-prec-min}--\V{matcher-prec-max},
 and \V{matcher-fm-min}--\V{matcher-fm-max} of misses show the target.
-Recall re-estimated from each engine's audited hit and miss rates keeps
-the same \V{top-group-n} engines on top, in the order \V{matcher-top}, with
-$\tau_b=\V{matcher-tau}$ against Table~\ref{tab:results}.
+Recall re-estimated from each engine's audited hit and miss rates puts
+\V{matcher-top} first, in that order, with $\tau_b=\V{matcher-tau}$
+against Table~\ref{tab:results}.
 
 \section{Results}
 \label{sec:results}
@@ -369,7 +369,7 @@ For \V{ordered} of the \V{pairs} pairs of main engines, the adjusted
 interval excludes zero. Of these, \V{ordered-day-kept} also hold
 when we resample days instead of runs. The other
 \V{unordered} pairs stay unordered, which does not mean equal scores.
-They include every pair among \V{top-group}: the point estimates put
+They include \V{top-group-pairs}: the point estimates put
 \V{lead} \V{gap} points above \V{second}. Dropping any one task \V{drop-leader-kept} \V{lead}
 \V{drop-gap-min} to \V{drop-gap-max} points above \V{second}.
 
@@ -470,7 +470,7 @@ task under \texttt{src/needle}.
 \toprule
 Vendor & Endpoint & Variant or non-default parameters \\
 \midrule
-Keenable & api.keenable.ai & default, realtime variant \\
+Keenable & api.keenable.ai & \texttt{mode=realtime}; Pro variant \texttt{mode=pro} \\
 Exa & api.exa.ai & \texttt{type=auto}, lite variant \\
 Google & google.serper.dev (Serper) & default \\
 Bing & searchapi.io (SearchAPI) & engine \texttt{bing} \\
@@ -545,9 +545,7 @@ Engine & All & Matched & $\Delta$ matched & 95\% CI for $\Delta$ \\
 \bottomrule
 \end{tabular}
 \caption{Overall shares in percent. All is the score of
-Table~\ref{tab:results}. Matched restricts the \V{query-runs-exact}
-main-window query-runs to the \V{matched-query-runs} with no account
-failure in any main engine. $\Delta$ is Matched minus All, in percentage
+Table~\ref{tab:results}. $\Delta$ is Matched minus All, in percentage
 points, with a paired run-bootstrap interval.}
 \label{tab:ci}
 \end{table*}
@@ -697,8 +695,8 @@ scholar. The share of misses that show the target is
 \V{matcher-fm-finance}, \V{matcher-fm-legal} and \V{matcher-fm-scholar}.
 Correcting each engine's recall with its own audited rates gives an
 overall order with $\tau_b=\V{matcher-tau}$ against
-Table~\ref{tab:results} and puts \V{matcher-top} first to
-\V{matcher-top-last}. These are model
+Table~\ref{tab:results} and puts \V{matcher-top} in the first three
+places. These are model
 judgments, not human labels, and \V{matcher-cell} items per cell give wide
 per-engine intervals.
 

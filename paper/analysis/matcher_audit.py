@@ -6,7 +6,7 @@ import re
 import sys
 from pathlib import Path
 
-from common import MAIN, QUERY_FILES, REPORTS, load_history, window_rows
+from common import QUERY_FILES, REPORTS, load_history, window_rows
 
 OUT = Path(__file__).resolve().parent / "audit" / "matcher"
 PER_CELL = 10
@@ -28,12 +28,14 @@ def target(bench, row):
     return {"gold": gold, "source": origin.get("provenance", {})}
 
 
-def sample(hist_path, runs_dir):
+def sample(hist_path, runs_dir, seed, engines):
     w = window_rows(load_history(hist_path))
-    rng = random.Random(2026)
+    rng = random.Random(seed)
+    path = OUT / "items.json"
+    old = json.load(open(path)) if path.exists() else []
     items = []
     for bench in TASKS:
-        cells = {e: ([], []) for e in MAIN}
+        cells = {e: ([], []) for e in engines}
         for ts in sorted({r["ts"] for r in w if r["bench"] == bench}):
             d = Path(runs_dir) / "runs" / ts.replace(":", "")
             rep = json.load(open(d / REPORTS[bench]))
@@ -42,7 +44,7 @@ def sample(hist_path, runs_dir):
                 if line.strip():
                     row = json.loads(line)
                     gold[row["query_text"]] = target(bench, row)
-            for e in MAIN:
+            for e in engines:
                 for i, q in enumerate(json.load(open(d / rep["engines"][e]["per_query_path"]))["per_query"]):
                     if q["search_error"] is not None:
                         continue
@@ -53,11 +55,11 @@ def sample(hist_path, runs_dir):
         for hits, misses in cells.values():
             for pool in (hits, misses):
                 items += rng.sample(pool, min(PER_CELL, len(pool)))
-    for i, it in enumerate(items):
+    for i, it in enumerate(items, len(old)):
         it["id"] = i
     OUT.mkdir(parents=True, exist_ok=True)
-    json.dump(items, open(OUT / "items.json", "w"), indent=1)
-    print(len(items), "items", sum(not it["results"] for it in items), "with no results")
+    json.dump(old + items, open(path, "w"), indent=1)
+    print(len(items), "new items", sum(not it["results"] for it in items), "with no results")
 
 
 def prompt(it):
@@ -131,6 +133,6 @@ def corrected_recall(items, labels, sh, engines):
 
 if __name__ == "__main__":
     if sys.argv[1] == "sample":
-        sample(sys.argv[2], sys.argv[3])
+        sample(sys.argv[2], sys.argv[3], int(sys.argv[4]), sys.argv[5:])
     else:
         asyncio.run(label(sys.argv[2]))

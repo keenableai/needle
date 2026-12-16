@@ -224,7 +224,7 @@ days = sorted({r["ts"][:10] for b in runs for r in runs[b]})
 V.update({
     "engines": len(engines), "vendors": len(vendors), "main": len(MAIN), "variants": len(variants),
     "pairs": count(len(MAIN) * (len(MAIN) - 1) // 2), "runs": count(sum(runs_n.values())),
-    "query-runs": f"{sum(queries_n.values()) / 1000:.1f}k", "query-runs-exact": count(sum(queries_n.values())),
+    "query-runs": f"{sum(queries_n.values()) / 1000:.1f}k",
     **{f"runs-{b}": runs_n[b] for b in runs_n}, "days": len(days),
     "window-from": datetime.strptime(WINDOW[0], "%Y-%m-%dT%H:%MZ").strftime("%-d"), "window-to": datetime.strptime(days[-1], "%Y-%m-%d").strftime("%-d %B"),
 })
@@ -259,12 +259,13 @@ assert all(not sig(primary, a, b) for a, b in itertools.combinations(top_group, 
 V.update({"z": f"{z:.2f}", "ordered": n_primary, "unordered": len(unordered), "ordered-robust": robust,
           "ordered-day-kept": sum(1 for (a, b), ok in primary.items() if ok and sig(by_day, a, b)),
           "ordered-day": sum(by_day.values()), "ordered-matched": sum(by_matched.values()),
-          "top-group": join([NAMES[e] for e in top_group]), "top-group-n": len(top_group)})
+          "top-group": join([NAMES[e] for e in top_group]), "top-group-n": len(top_group),
+          "top-group-pairs": (f"the pair of {join([NAMES[e] for e in top_group])}" if len(top_group) == 2
+                              else f"every pair among {join([NAMES[e] for e in top_group])}")})
 OUT["unordered"] = [(a, b, 100 * (base[a] - base[b])) for a, b in unordered]
 
-m_queries = sum(sum(not a for a in run["acct"]) for b in runs for run in runs[b])
 moved = max(MAIN, key=lambda e: abs(matched[e] - base[e]))
-V.update({"matched-query-runs": count(m_queries), "matched-tau": r2(order_tau(order, m_order)),
+V.update({"matched-tau": r2(order_tau(order, m_order)),
           "matched-moved": NAMES[moved], "matched-moved-from": pts(base[moved]), "matched-moved-to": pts(matched[moved]),
           "matched-first": NAMES[m_order[0]], "matched-second": NAMES[m_order[1]]})
 ci_lines = []
@@ -552,7 +553,7 @@ if (matcher_dir / "labels.json").exists():
 
     items = json.load(open(matcher_dir / "items.json"))
     labels = json.load(open(matcher_dir / "labels.json"))
-    ok = [it for it in items if labels.get(str(it["id"]), {}).get("verdict") is not None]
+    ok = [it for it in items if it["engine"] in MAIN and labels.get(str(it["id"]), {}).get("verdict") is not None]
     rate = {}
     for b in ("finance", "legal", "scholar"):
         hits = [labels[str(it["id"])]["verdict"] for it in ok if it["bench"] == b and it["hit"]]
@@ -567,10 +568,9 @@ if (matcher_dir / "labels.json").exists():
         "matcher-prec-min": r2(min(r["precision"] for r in rate.values())), "matcher-prec-max": r2(max(r["precision"] for r in rate.values())),
         "matcher-fm-min": r2(min(r["false_miss"] for r in rate.values())), "matcher-fm-max": r2(max(r["false_miss"] for r in rate.values())),
         "matcher-tau": r2(order_tau(order, c_order)),
-        "matcher-top": join([NAMES[e] for e in c_order[:len(top_group)]]), "matcher-top-last": ["first", "second", "third", "fourth", "fifth"][len(top_group) - 1],
+        "matcher-top": join([NAMES[e] for e in c_order[:3]]),
         "matcher-cost": f"{sum(v.get('cost', 0) for v in labels.values()):.0f}",
     })
-    assert set(c_order[:len(top_group)]) == set(top_group)
     OUT["matcher"] = {"rates": rate, "corrected": c_over, "order": c_order}
 
 sources = collections.Counter()
