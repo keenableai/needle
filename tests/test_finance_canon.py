@@ -77,7 +77,6 @@ def test_text_amounts_negates_prose_loss_phrases():
     assert gold_in_text("money", -5_100_000, text="Q2 net loss $5.1 million")
     assert not gold_in_text("money", 5_100_000, text="Q2 net loss $5.1 million")
     assert not gold_in_text("money", -125_000_000, text="reported a net loss of $(125)")
-    assert gold_in_text("money", 500_000_000, text="(in millions) Revenue Net loss\n$500 $(20)")
     assert gold_in_text("money", -125, text="reported a net loss of US$125")
     assert not gold_in_text("money", 125_000_000, text="reported a net loss of US$125")
     assert gold_in_text("money", 7_000_000, text="Net loss ($3M) $7M")

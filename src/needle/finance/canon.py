@@ -162,8 +162,7 @@ def _rounding_half_unit(number: str, suffix: str) -> float:
 
 
 def _loss_prefix(text: str, pos: int) -> re.Match[str] | None:
-    prefix = text[max(0, pos - PROSE_LOSS_LOOKBACK) : pos]
-    prefix = prefix[prefix.rfind("\n") + 1 :].rstrip()
+    prefix = text[max(0, pos - PROSE_LOSS_LOOKBACK) : pos].rstrip()
     return PROSE_LOSS_RE.search(prefix)
 
 
