@@ -63,7 +63,7 @@ AMOUNT_SCALES = {
     "k": 1e3,
 }
 TABLE_FIGURE_RE = re.compile(
-    r"(?=\S)(?<![\w.])(\()?\s*+\$?\s*+(-)?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s*(\))?"
+    r"(?=\S)(?:(?<![\w.])|(?<=[A-Za-z])(?=[$€£¥]))([$€£¥]\s*+(?=\())?(\()?\s*+([$€£¥])?\s*+(-)?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s*(\))?"
     rf"(?:\s*({'|'.join(sorted(AMOUNT_SCALES, key=len, reverse=True))})\b|(?![\w.]))"
     r"(?!\s*(?:%|percent\b|per cent\b|x\b|times\b))",
     re.IGNORECASE,
@@ -73,6 +73,16 @@ MONEY_CONTEXT_RE = re.compile(
     r"|\b(?:revenues?|sales|income|loss(?:es)?|earnings|profits?|eps)\b",
     re.IGNORECASE,
 )
+PROSE_LOSS_RE = re.compile(
+    r"\b(?:net\s+loss|operating\s+loss|gaap\s+loss"
+    r"|(?:(?:basic|diluted)\s+)?loss\s+per\s+(?:(?:basic|diluted|common)\s+)*share"
+    r"|was\s+a\s+loss)\b"
+    r"(?:\s*\([^)\d$€£¥]{0,16}\))?"
+    r"(?:\s*[:—–-]|(?P<prose_conn>\s+(?:of|was|were|is|at)\b))?"
+    r"(?:\s+(?:usd|us|eur|gbp)\b)?$",
+    re.IGNORECASE,
+)
+PROSE_LOSS_LOOKBACK = 120
 MONEY_CONTEXT_CHARS = 200
 MONEY_REL_TOL = 0.001
 ROUNDED_MIN_SIG_DIGITS = 3
@@ -151,8 +161,14 @@ def _rounding_half_unit(number: str, suffix: str) -> float:
     return 0.5 * 10**-decimals * AMOUNT_SCALES[suffix.lower()]
 
 
+def _loss_prefix(text: str, pos: int) -> re.Match[str] | None:
+    prefix = text[max(0, pos - PROSE_LOSS_LOOKBACK) : pos].rstrip()
+    return PROSE_LOSS_RE.search(prefix)
+
+
 def _amounts(raw_text: str, *, skip_year_like: bool) -> Iterator[tuple[float, float]]:
-    for match in AMOUNT_RE.finditer(SPACE_RUN_RE.sub(" ", raw_text)):
+    normalized = SPACE_RUN_RE.sub(" ", raw_text)
+    for match in AMOUNT_RE.finditer(normalized):
         if skip_year_like and _year_like(match):
             continue
         suffix = match.group("suffix") or match.group("paren_suffix") or ""
@@ -161,7 +177,12 @@ def _amounts(raw_text: str, *, skip_year_like: bool) -> Iterator[tuple[float, fl
         signed = match.group("sign_before") or match.group("sign_after")
         currency = match.group("paren_currency") or match.group("currency")
         accounting = match.group("paren") and (currency or suffix)
-        if signed or accounting:
+        prose_loss = (
+            bool(currency or suffix)
+            and amount > 0
+            and _loss_prefix(normalized, match.start()) is not None
+        )
+        if signed or accounting or prose_loss:
             amount = -amount
         yield amount, _rounding_half_unit(match.group("number"), suffix)
 
@@ -300,7 +321,10 @@ def _match_amount(value: Any, aliases: tuple[str, ...], raw_text: str, *, rel_to
 def _table_amounts(raw_text: str) -> Iterator[float]:
     raw_text = SPACE_RUN_RE.sub(" ", raw_text)
     for match in TABLE_FIGURE_RE.finditer(raw_text):
-        paren_open, minus, digits, decimals, paren_close, unit = match.groups()
+        paren_currency, paren_open, currency, minus, digits, decimals, paren_close, unit = (
+            match.groups()
+        )
+        currency = (paren_currency or "").strip() or currency
         figure = float(digits.replace(",", "") + (decimals or ""))
         if figure < 1:
             continue
@@ -308,13 +332,19 @@ def _table_amounts(raw_text: str) -> Iterator[float]:
         money_context = MONEY_CONTEXT_RE.search(
             raw_text, max(0, match.start() - MONEY_CONTEXT_CHARS), match.end()
         )
+        explicit_neg = bool(minus or (paren_open and paren_close))
+        loss_match = _loss_prefix(raw_text, match.start()) if (unit or currency) else None
+        prose_loss = loss_match is not None
+        prose_connected = loss_match is not None and loss_match.group("prose_conn") is not None
         if unit:
             scales: tuple[float, ...] = (AMOUNT_SCALES[unit.lower()],)
+        elif prose_connected:
+            scales = (1.0,)
         elif money_context and figure < 1e6 and not year_like:
             scales = (1.0, 1e3, 1e6)
         else:
             scales = (1.0,)
-        sign = -1.0 if minus or (paren_open and paren_close) else 1.0
+        sign = -1.0 if explicit_neg or prose_loss else 1.0
         yield from (sign * figure * scale for scale in scales)
 
 
