@@ -421,3 +421,14 @@ async def test_run_ndcg_reports_when_each_engine_was_queried(monkeypatch):
     assert report["engines"]["e1"]["per_query"][0]["queried_at"] == "2026-07-01T00:00:01.000Z"
     assert report["engines"]["e2"]["per_query"][0]["queried_at"] == "2026-07-01T00:00:02.000Z"
     assert report["engines"]["ultimate"]["per_query"][0]["queried_at"] is None
+
+
+async def test_run_ndcg_reports_published_date():
+    docs = [
+        SearchResult(url="https://a", title="GOODDOC", published_date="2026-06-30"),
+        SearchResult(url="https://b", title="GOODDOC"),
+    ]
+    report = await run_ndcg([q("one")], {"e": FakeEngine(docs)}, FakeJudge())
+    for name in ("e", "ultimate"):
+        results = report["engines"][name]["per_query"][0]["results"]
+        assert [r["published_date"] for r in results] == ["2026-06-30", None]
