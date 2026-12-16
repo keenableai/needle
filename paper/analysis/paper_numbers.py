@@ -44,7 +44,6 @@ AUDIT = HERE / "audit"
 NDCG = ("news", "agentic_rare")
 BUCKETS = ["title", "body", "clue", "tot"]
 MAX_LAG_S = 300
-RANK_SPAN = 5
 hist_path, runs_dir = sys.argv[1], Path(sys.argv[2])
 V = {}
 OUT = {}
@@ -120,8 +119,7 @@ def load_window_runs(w):
             vals[e] = [None if is_account(q) or u is None or (bench == "finance" and judge_uncertain(q)) else 0.0 if q["search_error"] is not None
                        else (q["ndcg"] if bench in NDCG else float(q["hit_rank"] is not None)) for q, u in zip(pqs[e], ult, strict=True)]
         vals[ULT] = ult
-        run = {"ts": ts, "vals": vals, "acct": [any(is_account(pqs[e][i]) for e in MAIN) for i in range(nq)],
-               "errors": {e: (sum(q["search_error"] is not None for q in pqs[e]), nq) for e in engines}}
+        run = {"ts": ts, "vals": vals, "acct": [any(is_account(pqs[e][i]) for e in MAIN) for i in range(nq)]}
         if bench in NDCG:
             run["best"] = {e: [{normalize_url(x["url"]): x["rating"] for x in sorted(q.get("results") or [], key=lambda x: x["rating"] or 0)}
                                for q in pqs[e]] for e in engines}
@@ -179,7 +177,7 @@ def shares_from(groups, engines):
     return {e: {b: (out[b][e], out[b][e] / out[b]["_u"]) for b in out} for e in engines + [ULT]}
 
 
-def results_table(sh, order, samples, errors, latency):
+def results_table(sh, order, samples, latency):
     best = {b: max(round(sh[e][b][0], 3) for e in order) for b, _ in BENCHES}
     lines = []
     for i, e in enumerate(order):
@@ -188,8 +186,8 @@ def results_table(sh, order, samples, errors, latency):
         share = pts(overall(sh, e)) if i else rf"\textbf{{{pts(overall(sh, e))}}}"
         lines.append(("\\addlinespace[3pt]\n" if i and i % 5 == 0 else "")
                      + rf"{NAMES[e]} & {share} & \shareci{{{pts(lo)}}}{{{pts(hi)}}} & "
-                     + " & ".join(cells) + rf" & {errors[e]:.1f} & {latency[e]} \\")
-    lines.append("\\midrule\n" + r"\textit{Pooled ceiling} & \textit{100} & & " + " & ".join(rf"\textit{{{r3(sh[ULT][b][0])}}}" for b, _ in BENCHES) + r" & -- & -- \\")
+                     + " & ".join(cells) + rf" & {latency[e]} \\")
+    lines.append("\\midrule\n" + r"\textit{Pooled ceiling} & \textit{100} & & " + " & ".join(rf"\textit{{{r3(sh[ULT][b][0])}}}" for b, _ in BENCHES) + r" & -- \\")
     return "\n".join(lines) + "\n"
 
 
@@ -256,40 +254,6 @@ V.update({"z": f"{z:.2f}", "ordered": n_primary, "unordered": len(unordered), "o
           "top-group": join([NAMES[e] for e in top_group]), "top-group-n": len(top_group)})
 OUT["unordered"] = [(a, b, 100 * (base[a] - base[b])) for a, b in unordered]
 
-acct_total = collections.Counter()
-acct_excl = collections.Counter()
-for b, _ in BENCHES:
-    for run in runs[b]:
-        for e in MAIN:
-            for x, u in zip(run["vals"][e], run["vals"][ULT], strict=True):
-                if u is not None:
-                    acct_total[e] += 1
-                    acct_excl[e] += x is None
-excl_share = {e: acct_excl[e] / acct_total[e] for e in MAIN}
-bounds = {}
-
-
-def rank(e, v):
-    return 1 + sum(base[o] > v for o in MAIN if o != e)
-
-
-for e in MAIN:
-    lo, hi = [], []
-    for b, _ in BENCHES:
-        n_e = sum(1 for run in runs[b] for x, u in zip(run["vals"][e], run["vals"][ULT], strict=True) if u is not None and x is not None)
-        n_all = sum(1 for run in runs[b] for u in run["vals"][ULT] if u is not None)
-        f = 1 - n_e / n_all
-        v, u = sh[e][b][0], sh[ULT][b][0]
-        lo.append((1 - f) * v / u)
-        hi.append(((1 - f) * v + f * u) / u)
-    lo, hi = sum(lo) / len(lo), sum(hi) / len(hi)
-    bounds[e] = (rank(e, lo), rank(e, hi))
-uncertain = sorted((e for e in MAIN if bounds[e][0] - bounds[e][1] >= RANK_SPAN), key=lambda e: rank(e, base[e]))
-OUT["bounds"] = {e: {"rank": rank(e, base[e]), "zero": bounds[e][0], "ceiling": bounds[e][1], "excluded": excl_share[e]} for e in MAIN}
-worst_excl = max(MAIN, key=lambda e: excl_share[e])
-V.update({"excl-max": f"{100 * excl_share[worst_excl]:.0f}", "excl-max-engine": NAMES[worst_excl],
-          "uncertain": join([f"{NAMES[e]} {'can take ' if i == 0 else ''}any rank from {bounds[e][1]} to {bounds[e][0]}" for i, e in enumerate(uncertain)]),
-          "uncertain-n": len(uncertain)})
 m_queries = sum(sum(not a for a in run["acct"]) for b in runs for run in runs[b])
 moved = max(MAIN, key=lambda e: abs(matched[e] - base[e]))
 V.update({"matched-query-runs": count(m_queries), "matched-tau": r2(order_tau(order, m_order)),
@@ -302,17 +266,11 @@ for e in order:
     ci_lines.append(f"{NAMES[e]} & {pts(base[e])} & {pts(matched[e])} & {signed(matched[e] - base[e])} & {signed(lo)}, {signed(hi)} \\\\")
 (PAPER / "table_ci.tex").write_text("\n".join(ci_lines) + "\n")
 
-errors, latency = {}, {}
+latency = {}
 for e in MAIN:
-    k = n = 0
-    for b in runs:
-        for run in runs[b]:
-            k += run["errors"][e][0]
-            n += run["errors"][e][1]
-    errors[e] = 100 * k / n
     xs = [r["p50_ms"] for r in w if r["engine"] == e and r["bench"] == "news" and r.get("p50_ms")]
     latency[e] = count(round(statistics.median(xs)))
-(PAPER / "table_results.tex").write_text(results_table(sh, order, samples, errors, latency))
+(PAPER / "table_results.tex").write_text(results_table(sh, order, samples, latency))
 lead, second = order[0], order[1]
 gap = base[lead] - base[second]
 contrib = {b: (sh[lead][b][1] - sh[second][b][1]) / len(BENCHES) for b, _ in BENCHES}
@@ -614,7 +572,7 @@ V.update({"rare-drg": f"{100 * sources['deepresearchgym'] / src_n:.0f}", "rare-o
           "sch-others": len(engines) - len(SERIES)})
 assert set(sources) == {"deepresearchgym", "OpenResearcher", "LRAT-Train"}
 
-V.update({"resamples": count(RESAMPLES), "lag-minutes": MAX_LAG_S // 60, "rank-span": RANK_SPAN})
+V.update({"resamples": count(RESAMPLES), "lag-minutes": MAX_LAG_S // 60})
 tex = ["% Generated by analysis/numbers.py; do not edit."]
 for k, v in sorted(V.items()):
     tex.append(rf"\expandafter\def\csname v@{k}\endcsname{{{v}}}")

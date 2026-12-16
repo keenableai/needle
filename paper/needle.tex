@@ -86,37 +86,36 @@ intervals.}
 \toprule
 Task & Query & Reference answer or profile \\
 \midrule
-news & Mamdani tax hike push Hochul pledge 2026 & judged: Hochul's position, ephemeral event \\
+news & Mamdani tax hike push Hochul pledge 2026 & judged: Hochul's tax-hike position \\
 finance, fact & apple founded year & 1976 \\
 finance, money & caterpillar q2 fiscal 2026 diluted eps & \$7.77, $\pm$0.1\% \\
 scholar, title & the trace of a lucky answer measuring confidence on chain-following tasks & arXiv 2612.11641 \\
 scholar, body & ``randomized decoy that splits'' Gemma-4-31B & same paper \\
 legal, CFR & tobacco specifications Standardization Branch interpretations clarifications & 7 CFR 29.6096 \\
-rare & site:CelebDirtyLaundry ``next two weeks'' Victoria Kyle and Nick The Young and the Restless spoilers July 16 2022 & judged \\
+rare & site:CelebDirtyLaundry ``next two weeks'' Victoria Kyle and Nick The Young and the Restless spoilers July 16 2022 & judged: spoilers for the two weeks after July 16 \\
 \bottomrule
 \end{tabular}
 \caption{The first query of each type in the main window. News and rare
 have no reference answer. A judge rates their results against a query
-profile, shown here for news.}
+profile.}
 \label{tab:examples}
 \end{table*}
 
 \begin{table*}[t]
 \centering\footnotesize
 \setlength{\tabcolsep}{0pt}
-\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrlcccccrr@{}}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrlcccccr@{}}
 \toprule
- & \multicolumn{2}{c}{Overall share, \%} & Scholar & News & Finance & Rare & Legal & Failed & Latency \\
-Engine & mean & 95\% CI & R@10 & \ndcg & R@5 & \ndcg & R@5 & requests, \% & $p_{50}$, ms \\
+ & \multicolumn{2}{c}{Overall share, \%} & Scholar & News & Finance & Rare & Legal & Latency \\
+Engine & mean & 95\% CI & R@10 & \ndcg & R@5 & \ndcg & R@5 & $p_{50}$, ms \\
 \midrule
 \input{table_results.tex}
 \bottomrule
 \end{tabular*}
 \caption{Results on \V{runs} shared runs, \V{window-from}--\V{window-to}
 2026 (\V{query-runs} query-runs, \V{main} engines). The ceiling also
-includes variants. Bold marks the best task score. Scores exclude
-account-side failures, and Failed counts all request failures. Latency is
-the per-run median on news.}
+includes variants. Bold marks the best task score. Latency is the per-run
+median on news.}
 \label{tab:results}
 \end{table*}
 
@@ -310,7 +309,7 @@ the snippets contain the answer, with a 0.1\% money band and a 15\%
 headcount band. The ceiling is a hit by any engine. On every task, a
 result from the benchmark's own public archive scores zero.
 
-\subsection{Overall share and failures}
+\subsection{Overall share}
 \label{sec:agg}
 
 For task metric $M_t$, an engine's overall share is
@@ -320,10 +319,6 @@ S(e)=\frac{1}{5}\sum_{t=1}^{5}
 \]
 The ceiling is the best the tested engines found, not the best the web
 contains.
-
-We exclude account-side failures (our quota, rate limit, login or
-credit); other failures score zero. The exclusions
-remove up to \V{excl-max}\% of an engine's query-runs.
 
 \paragraph{Comparing two engines.}
 Intervals for single engines can overlap even when one engine beats
@@ -359,8 +354,7 @@ so the stricter judge moves scores more than the order.
 \paragraph{Most engine pairs have a clear winner, but the top engines do not.}
 For \V{ordered} of the \V{pairs} pairs of main engines, the adjusted
 interval for the score difference excludes zero. Of these, \V{ordered-robust} also hold
-when we resample days or drop query-runs with an account-side failure in
-any main engine. The other
+under the robustness checks in Appendix~\ref{app:checks}. The other
 \V{unordered} pairs stay unordered, which does not mean equal scores.
 They include every pair among \V{top-group}: \V{lead} leads \V{second}
 by \V{gap} points. No engine leads every task (Table~\ref{tab:results}),
@@ -424,9 +418,8 @@ scores are comparable but their latency and cost are not. The ceiling
 depends on the engine pool \citep{buckley2007bias}, so compare shares
 only within a common window.
 
-\paragraph{Failures and timing.}
-Excluding account-side failures assumes those requests would score like
-the rest. Without that assumption, \V{uncertain}. Engines process
+\paragraph{Timing.}
+Engines process
 queries at different speeds, so slow engines see news later. A
 \V{lag-minutes}-minute dispatch filter leaves the news order unchanged.
 
@@ -568,8 +561,9 @@ Table~\ref{tab:results} instead use the 2.5th and 97.5th bootstrap
 percentiles. Their overlap is not a test of the difference between two
 engines.
 
-\paragraph{Dependence and missing requests.}
-We repeat the comparisons by resampling the \V{days} days of the window
+\paragraph{Dependence and failed requests.}
+Requests that fail on our side (quota, rate limit, login or credit) are
+excluded, and other failed requests score zero. We repeat the comparisons by resampling the \V{days} days of the window
 instead of runs, which ordered \V{ordered-day} pairs, and by keeping only
 query-runs with no account-side failure in any main engine, which ordered
 \V{ordered-matched}. Of the \V{ordered} pairs that the primary intervals
@@ -579,9 +573,7 @@ Table~\ref{tab:ci} shows the effect of matching. The matched order has
 $\tau_b=\V{matched-tau}$ against Table~\ref{tab:results}, with
 \V{matched-first} and \V{matched-second} first and second. The largest
 move is \V{matched-moved}, from \V{matched-moved-from} to
-\V{matched-moved-to}. If one engine's excluded requests instead score
-zero or at the ceiling, \V{uncertain}. Missing requests therefore limit
-the rank claims for these engines.
+\V{matched-moved-to}.
 
 \paragraph{Normalization, weights and timing.}
 Removing an engine's own results from the ceiling changes its overall

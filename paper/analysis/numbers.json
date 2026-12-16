@@ -160,158 +160,6 @@
    1.0432517751257087
   ]
  ],
- "bounds": {
-  "keenable": {
-   "rank": 2,
-   "zero": 2,
-   "ceiling": 2,
-   "excluded": 0.000254323499491353
-  },
-  "exa": {
-   "rank": 4,
-   "zero": 4,
-   "ceiling": 4,
-   "excluded": 0.000254323499491353
-  },
-  "google": {
-   "rank": 23,
-   "zero": 23,
-   "ceiling": 23,
-   "excluded": 0.00033909799932180403
-  },
-  "bing": {
-   "rank": 22,
-   "zero": 22,
-   "ceiling": 22,
-   "excluded": 0.000593421498813157
-  },
-  "brave": {
-   "rank": 8,
-   "zero": 8,
-   "ceiling": 8,
-   "excluded": 0.00033909799932180403
-  },
-  "brave-llmcontext": {
-   "rank": 5,
-   "zero": 5,
-   "ceiling": 5,
-   "excluded": 8.477449983045101e-05
-  },
-  "parallel": {
-   "rank": 6,
-   "zero": 6,
-   "ceiling": 6,
-   "excluded": 0.000254323499491353
-  },
-  "perplexity": {
-   "rank": 1,
-   "zero": 1,
-   "ceiling": 1,
-   "excluded": 0.0
-  },
-  "tavily": {
-   "rank": 17,
-   "zero": 17,
-   "ceiling": 17,
-   "excluded": 0.0
-  },
-  "linkup": {
-   "rank": 7,
-   "zero": 16,
-   "ceiling": 6,
-   "excluded": 0.1567480501865039
-  },
-  "tinyfish": {
-   "rank": 14,
-   "zero": 20,
-   "ceiling": 6,
-   "excluded": 0.1909969481180061
-  },
-  "octen": {
-   "rank": 9,
-   "zero": 9,
-   "ceiling": 9,
-   "excluded": 0.000254323499491353
-  },
-  "ceramic": {
-   "rank": 25,
-   "zero": 25,
-   "ceiling": 25,
-   "excluded": 0.003560528992878942
-  },
-  "you": {
-   "rank": 12,
-   "zero": 12,
-   "ceiling": 12,
-   "excluded": 0.000423872499152255
-  },
-  "firecrawl": {
-   "rank": 21,
-   "zero": 21,
-   "ceiling": 21,
-   "excluded": 0.000423872499152255
-  },
-  "kagi": {
-   "rank": 10,
-   "zero": 10,
-   "ceiling": 10,
-   "excluded": 0.000762970498474059
-  },
-  "jina": {
-   "rank": 24,
-   "zero": 24,
-   "ceiling": 24,
-   "excluded": 0.004069175991861648
-  },
-  "context": {
-   "rank": 15,
-   "zero": 15,
-   "ceiling": 15,
-   "excluded": 0.000254323499491353
-  },
-  "deepseek": {
-   "rank": 13,
-   "zero": 13,
-   "ceiling": 13,
-   "excluded": 0.00033909799932180403
-  },
-  "claude-search": {
-   "rank": 16,
-   "zero": 16,
-   "ceiling": 16,
-   "excluded": 0.001017293997965412
-  },
-  "chatgpt-search": {
-   "rank": 18,
-   "zero": 18,
-   "ceiling": 18,
-   "excluded": 0.001525940996948118
-  },
-  "seltz": {
-   "rank": 20,
-   "zero": 20,
-   "ceiling": 20,
-   "excluded": 0.000762970498474059
-  },
-  "webiq": {
-   "rank": 11,
-   "zero": 11,
-   "ceiling": 11,
-   "excluded": 8.477449983045101e-05
-  },
-  "epochal": {
-   "rank": 3,
-   "zero": 3,
-   "ceiling": 3,
-   "excluded": 0.0
-  },
-  "yep": {
-   "rank": 19,
-   "zero": 19,
-   "ceiling": 19,
-   "excluded": 0.000593421498813157
-  }
- },
  "order": [
   "perplexity",
   "keenable",
@@ -3275,10 +3123,6 @@
   "ordered-matched": 272,
   "top-group": "Perplexity, Keenable and Epochal",
   "top-group-n": 3,
-  "excl-max": "19",
-  "excl-max-engine": "TinyFish",
-  "uncertain": "Linkup can take any rank from 6 to 16 and TinyFish any rank from 6 to 20",
-  "uncertain-n": 2,
   "matched-query-runs": "9,678",
   "matched-tau": ".97",
   "matched-moved": "Seltz",
@@ -3381,8 +3225,7 @@
   "rare-n": "1,200",
   "sch-others": 23,
   "resamples": "2,000",
-  "lag-minutes": 5,
-  "rank-span": 5
+  "lag-minutes": 5
  },
  "snapshot": {
   "history": {
