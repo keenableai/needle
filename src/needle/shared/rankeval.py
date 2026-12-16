@@ -95,6 +95,7 @@ def _score_query(
             "url": r.url,
             "title": r.title,
             "snippet": r.snippet,
+            "published_date": r.published_date,
             "rating": j.rating if j is not None else None,
             "label": j.label if j is not None else None,
             "reasoning": j.reasoning if j is not None else None,
