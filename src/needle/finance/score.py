@@ -19,7 +19,6 @@ from needle.shared.search import (
     SearchClient,
     SearchResult,
     capped_snippet,
-    titled_snippet,
 )
 
 
@@ -37,7 +36,7 @@ class GoldQuery:
 
 
 def result_answers(query: GoldQuery, result: SearchResult, *, snippet_chars: int) -> bool:
-    text = titled_snippet(result, snippet_chars)
+    text = "\n".join(p for p in (result.title, capped_snippet(result, snippet_chars)) if p)
     return not result.archive and gold_in_text(
         query.field_type,
         query.value,

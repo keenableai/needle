@@ -63,7 +63,7 @@ AMOUNT_SCALES = {
     "k": 1e3,
 }
 TABLE_FIGURE_RE = re.compile(
-    r"(?=\S)(?<![\w.])(\()?\s*+([$€£¥])?\s*+(-)?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s*(\))?"
+    r"(?=\S)(?:(?<![\w.])|(?<=[A-Za-z])(?=[$€£¥]))([$€£¥]\s*+(?=\())?(\()?\s*+([$€£¥])?\s*+(-)?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s*(\))?"
     rf"(?:\s*({'|'.join(sorted(AMOUNT_SCALES, key=len, reverse=True))})\b|(?![\w.]))"
     r"(?!\s*(?:%|percent\b|per cent\b|x\b|times\b))",
     re.IGNORECASE,
@@ -77,7 +77,7 @@ PROSE_LOSS_RE = re.compile(
     r"\b(?:net\s+loss|operating\s+loss|gaap\s+loss"
     r"|(?:(?:basic|diluted)\s+)?loss\s+per\s+(?:(?:basic|diluted|common)\s+)*share"
     r"|was\s+a\s+loss)\b"
-    r"(?:\s*\([^)]{0,16}\))?"
+    r"(?:\s*\([^)\d$€£¥]{0,16}\))?"
     r"(?:\s*[:—–-]|(?P<prose_conn>\s+(?:of|was|were|is|at)\b))?"
     r"(?:\s+(?:usd|us|eur|gbp)\b)?$",
     re.IGNORECASE,
@@ -162,7 +162,8 @@ def _rounding_half_unit(number: str, suffix: str) -> float:
 
 
 def _loss_prefix(text: str, pos: int) -> re.Match[str] | None:
-    prefix = text[max(0, pos - PROSE_LOSS_LOOKBACK) : pos].rstrip()
+    prefix = text[max(0, pos - PROSE_LOSS_LOOKBACK) : pos]
+    prefix = prefix[prefix.rfind("\n") + 1 :].rstrip()
     return PROSE_LOSS_RE.search(prefix)
 
 
@@ -321,7 +322,10 @@ def _match_amount(value: Any, aliases: tuple[str, ...], raw_text: str, *, rel_to
 def _table_amounts(raw_text: str) -> Iterator[float]:
     raw_text = SPACE_RUN_RE.sub(" ", raw_text)
     for match in TABLE_FIGURE_RE.finditer(raw_text):
-        paren_open, currency, minus, digits, decimals, paren_close, unit = match.groups()
+        paren_currency, paren_open, currency, minus, digits, decimals, paren_close, unit = (
+            match.groups()
+        )
+        currency = (paren_currency or "").strip() or currency
         figure = float(digits.replace(",", "") + (decimals or ""))
         if figure < 1:
             continue

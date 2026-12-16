@@ -81,6 +81,11 @@ def test_result_answers_and_snippet_cap():
     assert result_answers(CEO_Q, hit, snippet_chars=50) is False
 
 
+def test_title_loss_label_does_not_sign_snippet_amount():
+    hit = _r("https://a.com", "NVIDIA swings to net loss", "$130.497 billion in revenue")
+    assert result_answers(REV_Q, hit, snippet_chars=0) is True
+
+
 def test_field_cues_applied_from_spec():
     hit = _r("https://a.com", None, "NVIDIA has 34,000 employees worldwide")
     miss = _r("https://a.com", None, "34,000 people work at the company")
