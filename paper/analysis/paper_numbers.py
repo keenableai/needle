@@ -119,7 +119,9 @@ def load_window_runs(w):
             vals[e] = [None if is_account(q) or u is None or (bench == "finance" and judge_uncertain(q)) else 0.0 if q["search_error"] is not None
                        else (q["ndcg"] if bench in NDCG else float(q["hit_rank"] is not None)) for q, u in zip(pqs[e], ult, strict=True)]
         vals[ULT] = ult
-        run = {"ts": ts, "vals": vals, "acct": [any(is_account(pqs[e][i]) for e in MAIN) for i in range(nq)]}
+        run = {"ts": ts, "vals": vals, "acct": [any(is_account(pqs[e][i]) for e in MAIN) for i in range(nq)],
+               "snip": {e: (sum(len(r.get("snippet") or "") for q in pqs[e] for r in q.get("results") or []),
+                            sum(len(q.get("results") or []) for q in pqs[e])) for e in engines}}
         if bench in NDCG:
             run["best"] = {e: [{normalize_url(x["url"]): x["rating"] for x in sorted(q.get("results") or [], key=lambda x: x["rating"] or 0)}
                                for q in pqs[e]] for e in engines}
@@ -177,17 +179,17 @@ def shares_from(groups, engines):
     return {e: {b: (out[b][e], out[b][e] / out[b]["_u"]) for b in out} for e in engines + [ULT]}
 
 
-def results_table(sh, order, samples, latency):
+def results_table(sh, order, samples, snippet, latency, top):
     best = {b: max(round(sh[e][b][0], 3) for e in order) for b, _ in BENCHES}
     lines = []
     for i, e in enumerate(order):
         lo, hi = ci(samples[e])
         cells = [rf"\textbf{{{r3(sh[e][b][0])}}}" if round(sh[e][b][0], 3) == best[b] else r3(sh[e][b][0]) for b, _ in BENCHES]
-        share = pts(overall(sh, e)) if i else rf"\textbf{{{pts(overall(sh, e))}}}"
+        share = rf"\textbf{{{pts(overall(sh, e))}}}" if e in top else pts(overall(sh, e))
         lines.append(("\\addlinespace[3pt]\n" if i and i % 5 == 0 else "")
                      + rf"{NAMES[e]} & {share} & \shareci{{{pts(lo)}}}{{{pts(hi)}}} & "
-                     + " & ".join(cells) + rf" & {latency[e]} \\")
-    lines.append("\\midrule\n" + r"\textit{Pooled ceiling} & \textit{100} & & " + " & ".join(rf"\textit{{{r3(sh[ULT][b][0])}}}" for b, _ in BENCHES) + r" & -- \\")
+                     + " & ".join(cells) + rf" & {snippet[e]} & {latency[e]} \\")
+    lines.append("\\midrule\n" + r"\textit{Pooled ceiling} & \textit{100} & & " + " & ".join(rf"\textit{{{r3(sh[ULT][b][0])}}}" for b, _ in BENCHES) + r" & -- & -- \\")
     return "\n".join(lines) + "\n"
 
 
@@ -267,11 +269,13 @@ for e in order:
     ci_lines.append(f"{NAMES[e]} & {pts(base[e])} & {pts(matched[e])} & {signed(matched[e] - base[e])} & {signed(lo)}, {signed(hi)} \\\\")
 (PAPER / "table_ci.tex").write_text("\n".join(ci_lines) + "\n")
 
-latency = {}
+latency, snippet = {}, {}
 for e in MAIN:
+    chars = sum(run["snip"][e][0] for b in runs for run in runs[b])
+    snippet[e] = count(round(chars / sum(run["snip"][e][1] for b in runs for run in runs[b])))
     xs = [r["p50_ms"] for r in w if r["engine"] == e and r["bench"] == "news" and r.get("p50_ms")]
     latency[e] = count(round(statistics.median(xs)))
-(PAPER / "table_results.tex").write_text(results_table(sh, order, samples, latency))
+(PAPER / "table_results.tex").write_text(results_table(sh, order, samples, snippet, latency, top_group))
 lead, second = order[0], order[1]
 gap = base[lead] - base[second]
 contrib = {b: (sh[lead][b][1] - sh[second][b][1]) / len(BENCHES) for b, _ in BENCHES}
@@ -285,9 +289,9 @@ for b, _ in BENCHES:
 gmin = min(drop, key=lambda b: drop[b]["gap"])
 gmax = max(drop, key=lambda b: drop[b]["gap"])
 TASK = {"scholar": "scholar", "news": "news", "finance": "finance", "agentic_rare": "rare", "legal": "legal"}
-V.update({"lead": NAMES[lead], "second": NAMES[second], "lead-share": f"{100 * base[lead]:.0f}", "gap": pts(gap),
+V.update({"lead": NAMES[lead], "second": NAMES[second], "top-share-min": f"{100 * min(base[e] for e in top_group):.0f}", "top-share-max": f"{100 * max(base[e] for e in top_group):.0f}", "gap": pts(gap),
           "gap-top-task": TASK[top_bench], "gap-top-contrib": pts(contrib[top_bench]),
-          "drop-leader-kept": "preserves" if all(d["leader"] == lead for d in drop.values()) else "does not always preserve",
+          "drop-leader-kept": "keeps" if all(d["leader"] == lead for d in drop.values()) else "does not always keep",
           "drop-gap-min": pts(drop[gmin]["gap"]), "drop-gap-min-task": TASK[gmin],
           "drop-gap-max": pts(drop[gmax]["gap"]), "drop-gap-max-task": TASK[gmax],
           "drop-gap-top": pts(drop[top_bench]["gap"])})

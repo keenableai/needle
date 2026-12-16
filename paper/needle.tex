@@ -64,8 +64,8 @@ for news, finance, research papers and law, and add a fixed stream of
 rare-word queries. We compare each engine with the ceiling: the best results that any
 tested engine found. In a \V{days}-day window with \V{engines} search
 engines from \V{vendors} vendors, the benchmark orders \V{ordered} of the
-\V{pairs} pairs of main engines, and the best engine reaches
-\V{lead-share}\% of the ceiling. Title searches hide large gaps: most
+\V{pairs} pairs of main engines, and the top \V{top-group-n} engines reach
+\V{top-share-min}--\V{top-share-max}\% of the ceiling. Title searches hide large gaps: most
 engines find a paper from its title, but many find it much less often
 from keywords in its body. The code, prompts, queries and per-query
 results are public.
@@ -107,18 +107,17 @@ profile.}
 \begin{table*}[t]
 \centering\footnotesize
 \setlength{\tabcolsep}{0pt}
-\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrlcccccr@{}}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrlcccccrr@{}}
 \toprule
- & \multicolumn{2}{c}{Overall share, \%} & Scholar & News & Finance & Rare & Legal & Latency \\
-Engine & mean & 95\% CI & R@10 & \ndcg & R@5 & \ndcg & R@5 & $p_{50}$, ms \\
+ & \multicolumn{2}{c}{Overall share, \%} & Scholar & News & Finance & Rare & Legal & Snippet & Latency \\
+Engine & mean & 95\% CI & R@10 & \ndcg & R@5 & \ndcg & R@5 & chars & $p_{50}$, ms \\
 \midrule
 \input{table_results.tex}
 \bottomrule
 \end{tabular*}
-\caption{Results on \V{runs} shared runs, \V{window-from}--\V{window-to}
-2026 (\V{query-runs} query-runs, \V{main} engines). The ceiling also
-includes variants. Bold marks the best task score. Latency is the per-run
-median on news.}
+\caption{Main window, \V{window-from}--\V{window-to} 2026. Bold marks the top \V{top-group-n} shares, which
+the paired test does not order, and the best task scores. Snippet is the
+mean snippet length; latency is the per-run median on news.}
 \label{tab:results}
 \end{table*}
 
@@ -160,7 +159,7 @@ We report \V{weeks} weeks and a \V{days}-day window with
 \item \textbf{Three findings.} Most engine pairs have a clear winner, but
   the top \V{top-group-n} engines do not (Table~\ref{tab:results}). Title
   searches hide large gaps between engines (Figure~\ref{fig:scholar}).
-  Weekly rankings are stable, but the leader changed
+  Weekly rankings are stable, but the highest-scoring engine changed
   (Figure~\ref{fig:weekly}).\pagelimit{1}{the introduction}
 \end{itemize}
 
@@ -353,12 +352,11 @@ production grades at Spearman \V{judge-rank-min}--\V{judge-rank-max},
 so the stricter judge moves scores more than the order.
 
 For the recall tasks, Grok 4.7 checks \V{matcher-cell} matcher hits and
-\V{matcher-cell} misses per main engine and task (\V{matcher-items}
-query-runs). Hit precision is \V{matcher-prec-min}--\V{matcher-prec-max},
+\V{matcher-cell} misses per main engine and task. Hit precision is \V{matcher-prec-min}--\V{matcher-prec-max},
 and \V{matcher-fm-min}--\V{matcher-fm-max} of misses show the target.
 Recall re-estimated from each engine's audited hit and miss rates keeps
-\V{matcher-top} on top, with $\tau_b=\V{matcher-tau}$ against the stored
-order.
+\V{matcher-top} on top, with $\tau_b=\V{matcher-tau}$ against
+Table~\ref{tab:results}.
 
 \section{Results}
 \label{sec:results}
@@ -368,11 +366,11 @@ For \V{ordered} of the \V{pairs} pairs of main engines, the adjusted
 interval for the score difference excludes zero. Of these, \V{ordered-day-kept} also hold
 when we resample days instead of runs. The other
 \V{unordered} pairs stay unordered, which does not mean equal scores.
-They include every pair among \V{top-group}: \V{lead} leads \V{second}
-by \V{gap} points. No engine leads every task (Table~\ref{tab:results}),
-so the overall order depends on the task mix. Dropping any one task
-\V{drop-leader-kept} the leader, with a lead of \V{drop-gap-min} to
-\V{drop-gap-max} points.
+They include every pair among \V{top-group}: the point estimates put
+\V{lead} \V{gap} points above \V{second}. No engine has the best score on
+every task (Table~\ref{tab:results}), so the overall order depends on the
+task mix. Dropping any one task \V{drop-leader-kept} \V{lead}
+\V{drop-gap-min} to \V{drop-gap-max} points above \V{second}.
 
 \paragraph{Title searches hide large gaps.}
 An agent that follows up a detail it read elsewhere has no title to
@@ -382,14 +380,14 @@ recall@10 \V{sch-title-min}--\V{sch-title-max} from titles. The same
 keywords (Figure~\ref{fig:scholar}), so title tests can overstate how
 well an engine serves such an agent. On body keywords, \V{sch-body-lead}
 (\V{sch-body-lead-r}), \V{sch-body-2} (\V{sch-body-2-r}) and
-\V{sch-body-3} (\V{sch-body-3-r}) lead.
+\V{sch-body-3} (\V{sch-body-3-r}) score highest.
 
-\paragraph{Weekly rankings are stable, but the leader changed.}
+\paragraph{Weekly rankings are stable, but the highest-scoring engine changed.}
 Adjacent weekly rankings of the \V{week-panel} main engines present in
 all \V{weeks} weeks agree at Kendall's $\tau_b$
 \citep{kendall1945ties} \V{week-tau-min}--\V{week-tau-max}.
-\V{weeks-leader} leads \V{weeks-led} of \V{weeks} weeks and
-\V{weeks-second} the other \V{weeks-second-n}, including
+\V{weeks-leader} has the highest share in \V{weeks-led} of \V{weeks}
+weeks and \V{weeks-second} in the other \V{weeks-second-n}, including
 \V{weeks-second-last4} of the last 4 (Figure~\ref{fig:weekly}).\mainend
 
 \clearpage
@@ -585,7 +583,7 @@ move is \V{matched-moved}, from \V{matched-moved-from} to
 Removing an engine's own results from the ceiling changes its overall
 share by at most \V{loo-max} points (\V{loo-max-engine}), and the order
 then has $\tau_b=\V{loo-tau}$. Dropping any one task
-\V{drop-leader-kept} the leader, with a lead of \V{drop-gap-min} points
+\V{drop-leader-kept} \V{lead} above \V{second}, by \V{drop-gap-min} points
 without \V{drop-gap-min-task} and \V{drop-gap-max} points without
 \V{drop-gap-max-task}. Restricting news comparisons to requests sent
 within \V{lag-minutes} minutes of the first engine retains
@@ -647,7 +645,7 @@ Body-keyword recall is \V{sch-gap-lead} lower than title recall for
 \V{sch-body-lead} and \V{sch-gap-widest} lower for
 \V{sch-gap-widest-engine}, the widest gap among main engines. The 95\%
 intervals of these two gaps \V{sch-gap-sep} zero. On body keywords,
-\V{sch-body-lead} leads \V{sch-vs}. These paired differences use common
+\V{sch-body-lead} scores above \V{sch-vs}. These paired differences use common
 papers, unlike the available-case means in Table~\ref{tab:buckets}.
 
 \section{Judge Sensitivity Checks}
