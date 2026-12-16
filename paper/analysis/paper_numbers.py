@@ -250,6 +250,7 @@ unordered = [(a, b) for (a, b), ok in primary.items() if not ok]
 top_group = [order[0]] + [b for a, b in unordered if a == order[0]]
 assert all(not sig(primary, a, b) for a, b in itertools.combinations(top_group, 2))
 V.update({"z": f"{z:.2f}", "ordered": n_primary, "unordered": len(unordered), "ordered-robust": robust,
+          "ordered-day-kept": sum(1 for (a, b), ok in primary.items() if ok and sig(by_day, a, b)),
           "ordered-day": sum(by_day.values()), "ordered-matched": sum(by_matched.values()),
           "top-group": join([NAMES[e] for e in top_group]), "top-group-n": len(top_group)})
 OUT["unordered"] = [(a, b, 100 * (base[a] - base[b])) for a, b in unordered]
@@ -568,7 +569,7 @@ for run in runs["agentic_rare"]:
             sources[json.loads(json.loads(line)["query_origin"])["provenance"]["source"]] += 1
 src_n = sum(sources.values())
 V.update({"rare-drg": f"{100 * sources['deepresearchgym'] / src_n:.0f}", "rare-or": f"{100 * sources['OpenResearcher'] / src_n:.0f}",
-          "rare-lrat": f"{100 * sources['LRAT-Train'] / src_n:.0f}", "rare-lrat-n": sources["LRAT-Train"], "rare-n": count(src_n),
+          "rare-lrat": f"{100 * sources['LRAT-Train'] / src_n:.0f}",
           "sch-others": len(engines) - len(SERIES)})
 assert set(sources) == {"deepresearchgym", "OpenResearcher", "LRAT-Train"}
 

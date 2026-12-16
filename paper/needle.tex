@@ -74,7 +74,7 @@ results are public.
 \caption{Overall share by week for seven engines, \V{week-first}--\V{week-last}
 2026, as published. Overall share is the mean over the five tasks of an
 engine's score divided by the task ceiling. The scoring rules changed
-during these weeks (Appendix~\ref{app:checks}). Bands show 95\% bootstrap
+during these weeks. Bands show 95\% bootstrap
 intervals.}
 \label{fig:weekly}
 \end{figure}
@@ -238,9 +238,9 @@ leaks.
 
 \textbf{Rare.} We sample a fixed public stream of English agent queries
 with rare words from DeepResearchGym
-\citep{coelho2026deepresearchgym,ning2026agentic}, OpenResearcher
-\citep{li2026openresearcher} and LRAT-Train \citep{zhou2026lrat}
-(Appendix~\ref{app:examples}).
+\citep[\V{rare-drg}\%;][]{coelho2026deepresearchgym,ning2026agentic},
+OpenResearcher \citep[\V{rare-or}\%;][]{li2026openresearcher} and
+LRAT-Train \citep[\V{rare-lrat}\%;][]{zhou2026lrat}.
 
 At least half of the legal queries and of the finance money and filing
 queries carry a search operator: quotes, \texttt{site:}, \texttt{after:}
@@ -353,8 +353,8 @@ so the stricter judge moves scores more than the order.
 
 \paragraph{Most engine pairs have a clear winner, but the top engines do not.}
 For \V{ordered} of the \V{pairs} pairs of main engines, the adjusted
-interval for the score difference excludes zero. Of these, \V{ordered-robust} also hold
-under the robustness checks in Appendix~\ref{app:checks}. The other
+interval for the score difference excludes zero. Of these, \V{ordered-day-kept} also hold
+when we resample days instead of runs. The other
 \V{unordered} pairs stay unordered, which does not mean equal scores.
 They include every pair among \V{top-group}: \V{lead} leads \V{second}
 by \V{gap} points. No engine leads every task (Table~\ref{tab:results}),
@@ -406,7 +406,7 @@ Identifier matching can miss a target page that lacks its id, and finance
 table figures can match the wrong period when snippets omit column
 headers. Caselaw recall measures case identity, not necessarily the
 opinion page. We audit \V{matcher-cell} hits and \V{matcher-cell} misses per
-engine and recall task (Appendix~\ref{app:matcher}), so per-engine error
+engine and recall task, so per-engine error
 rates have wide intervals.
 
 \paragraph{Coverage and weights.}
@@ -489,12 +489,9 @@ search operator where one exists.}
 \label{tab:config}
 \end{table*}
 
-Of the \V{rare-n} main-window rare queries, \V{rare-drg}\% come from
-DeepResearchGym \citep{coelho2026deepresearchgym,ning2026agentic} (CC BY
-4.0), \V{rare-or}\% from OpenResearcher \citep{li2026openresearcher}
-(MIT) and \V{rare-lrat-n} from LRAT-Train \citep{zhou2026lrat} (no stated
-license). Source terms govern query
-texts. Our code is MIT, and our CC BY 4.0 license covers results,
+The rare query sources have their own licenses: CC BY 4.0 for
+DeepResearchGym, MIT for OpenResearcher and none stated for LRAT-Train.
+Source terms govern query texts. Our code is MIT, and our CC BY 4.0 license covers results,
 judgments and metadata, not source text. Queries can contain personal
 information, and we accept private removal requests. API output records
 remain subject to vendor terms.

@@ -101,7 +101,7 @@ Sources:
 - Main text: everything needed to understand and believe the core claims [CL]. Appendix: everything a typical reader skips [CL, NN].
 - NN says to polish the appendix little; CL says it must still fully back the claims. Follow CL for numbers and tables, and NN for prose.
 - A reader must be able to replicate the work from the main text plus the appendix: prompts, model versions, thresholds, data dates, code link [NN].
-- Robustness checks, validation and extra settings go to the appendix, each with one forward reference from the main text.
+- Robustness checks, validation and extra settings go to the appendix. The main text, Limitations included, never refers to the appendix; `tests/test_paper_refs.py` fails if it does.
 
 ### 7. Related work
 

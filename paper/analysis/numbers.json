@@ -3119,6 +3119,7 @@
   "ordered": 274,
   "unordered": 26,
   "ordered-robust": 271,
+  "ordered-day-kept": 271,
   "ordered-day": 271,
   "ordered-matched": 272,
   "top-group": "Perplexity, Keenable and Epochal",
@@ -3221,8 +3222,6 @@
   "rare-drg": "61",
   "rare-or": "38",
   "rare-lrat": "1",
-  "rare-lrat-n": 14,
-  "rare-n": "1,200",
   "sch-others": 23,
   "resamples": "2,000",
   "lag-minutes": 5
