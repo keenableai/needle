@@ -556,10 +556,13 @@ if (matcher_dir / "labels.json").exists():
     V.update({
         "matcher-items": count(len(ok)), "matcher-cell": PER_CELL,
         **{f"matcher-prec-{b}": r2(rate[b]["precision"]) for b in rate}, **{f"matcher-fm-{b}": r2(rate[b]["false_miss"]) for b in rate},
+        "matcher-prec-min": r2(min(r["precision"] for r in rate.values())), "matcher-prec-max": r2(max(r["precision"] for r in rate.values())),
+        "matcher-fm-min": r2(min(r["false_miss"] for r in rate.values())), "matcher-fm-max": r2(max(r["false_miss"] for r in rate.values())),
         "matcher-tau": r2(order_tau(order, c_order)),
         "matcher-top": join([NAMES[e] for e in c_order[:len(top_group)]]), "matcher-top-last": ["first", "second", "third", "fourth", "fifth"][len(top_group) - 1],
         "matcher-cost": f"{sum(v.get('cost', 0) for v in labels.values()):.0f}",
     })
+    assert set(c_order[:len(top_group)]) == set(top_group)
     OUT["matcher"] = {"rates": rate, "corrected": c_over, "order": c_order}
 
 sources = collections.Counter()

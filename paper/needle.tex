@@ -198,9 +198,7 @@ Agent queries differ from human queries
 logs.
 Domain benchmarks cover literature, caselaw and finance search on fixed
 sets \citep{ajith2024litsearch,hou2025clerc,hu2026finsearchcomp}, while
-\needle runs these tasks on new queries each day. Full text helps
-retrieval beyond abstracts \citep{lin2009fulltext}, and our body queries
-test that gap live.
+\needle runs these tasks on new queries each day.
 
 \section{The Benchmark}
 \label{sec:bench}
@@ -212,7 +210,9 @@ engine per vendor plus Brave's LLM-context endpoint. The other
 Table~\ref{tab:results}, Figure~\ref{fig:scholar} and all checks use the
 \textbf{main window}, \V{window-from}--\V{window-to} 2026: the \V{runs}
 runs in which every main engine took part, with \V{query-runs}
-\textbf{query-runs} (one query sent in one run). Figure~\ref{fig:weekly}
+\textbf{query-runs} (one query sent in one run).\footnote{Code:
+\url{https://github.com/keenableai/needle}. Per-query results:
+\url{https://huggingface.co/datasets/keenable-ai/needle-results}.} Figure~\ref{fig:weekly}
 covers a longer span, the \V{weeks} weeks from \V{week-first} to
 \V{week-last}, with scores as published. Table~\ref{tab:protocol} lists
 the tasks, and Table~\ref{tab:examples} shows one example query of each
@@ -322,11 +322,12 @@ S(e)=\frac{1}{5}\sum_{t=1}^{5}
 \frac{M_t(e)}{M_t(\mathrm{ceiling})}.
 \]
 The ceiling is the best the tested engines found, not the best the web
-contains.
+contains. Removing an engine's own results from the ceiling changes its
+share by at most \V{loo-max} points, and the order then has
+$\tau_b=\V{loo-tau}$.
 
 \paragraph{Comparing two engines.}
-Intervals for single engines can overlap even when one engine beats
-another on the same queries, so we bootstrap the difference $S(a)-S(b)$.
+We bootstrap the difference $S(a)-S(b)$.
 Within each task, we resample whole runs \V{resamples} times, the same
 runs for every engine \citep{efron1993bootstrap}. Each
 difference gets a normal-approximation interval with Bonferroni
@@ -334,7 +335,7 @@ correction for all $\binom{\V{main}}{2}=\V{pairs}$ pairs at a 5\%
 familywise level \citep{carterette2012multiple}. An interval that
 excludes zero orders that pair.
 
-\subsection{Judge validation}
+\subsection{Judge and matcher validation}
 \label{sec:validation}
 
 We sample \V{judge-per} news and \V{judge-per} rare query-runs from the main window and take
@@ -351,6 +352,14 @@ With \ndcg recomputed from each model's grades, the engine order from
 Claude Opus 5.5 and Gemini 4 Argon agrees with the order from the
 production grades at Spearman \V{judge-rank-min}--\V{judge-rank-max},
 so the stricter judge moves scores more than the order.
+
+For the recall tasks, Grok 4.7 checks \V{matcher-cell} matcher hits and
+\V{matcher-cell} misses per main engine and task (\V{matcher-items}
+query-runs). Hit precision is \V{matcher-prec-min}--\V{matcher-prec-max},
+and \V{matcher-fm-min}--\V{matcher-fm-max} of misses show the target.
+Recall re-estimated from each engine's audited hit and miss rates keeps
+\V{matcher-top} on top, with $\tau_b=\V{matcher-tau}$ against the stored
+order.
 
 \section{Results}
 \label{sec:results}
