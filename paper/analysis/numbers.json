@@ -3153,6 +3153,8 @@
   "sch-runs": 13,
   "sch-qr-min": "1,301",
   "sch-qr-max": "1,301",
+  "sch-qr-dot-min": "1,102",
+  "sch-qr-dot-max": "1,301",
   "sch-qr-total": "5,204",
   "sch-q-min": "336",
   "sch-q-max": "420",

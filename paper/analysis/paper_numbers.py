@@ -419,6 +419,8 @@ OUT["scholar_paired"] = {"gaps": gaps, "lead_vs": vs}
 V.update({
     "sch-runs": runs_n["scholar"], "sch-qr-min": count(min(scholar[e][bk]["n"] for e in SERIES + [ULT] for bk in BUCKETS)),
     "sch-qr-max": count(max(scholar[e][bk]["n"] for e in SERIES + [ULT] for bk in BUCKETS)),
+    "sch-qr-dot-min": count(min(scholar[e][bk]["n"] for e in set(scholar) - set(SERIES) - {ULT} for bk in BUCKETS)),
+    "sch-qr-dot-max": count(max(scholar[e][bk]["n"] for e in set(scholar) - set(SERIES) - {ULT} for bk in BUCKETS)),
     "sch-qr-total": count(sum(scholar[ULT][bk]["n"] for bk in BUCKETS)),
     "sch-q-min": count(min(per_run_q["scholar"])), "sch-q-max": count(max(per_run_q["scholar"])),
     "sch-high-n": len(high), "sch-low": ", ".join(NAMES[e] for e in sorted(set(MAIN) - set(high), key=lambda e: NAMES[e])),

@@ -76,7 +76,7 @@ results are public.
 \centering
 \includegraphics[width=\columnwidth]{fig_weekly.pdf}
 \caption{Overall share by week for seven engines, \V{week-first}--\V{week-last}
-2026, as published. Overall share is the mean over the five tasks of an
+2026. Overall share is the mean over the five tasks of an
 engine's score divided by the task ceiling. Bands show 95\% bootstrap
 intervals.}
 \label{fig:weekly}
@@ -211,7 +211,7 @@ Table~\ref{tab:results}, Figure~\ref{fig:scholar} and all checks use the
 runs in which every main engine took part, with \V{query-runs}
 \textbf{query-runs} (one query sent in one run). Figure~\ref{fig:weekly}
 covers a longer span, the \V{weeks} weeks from \V{week-first} to
-\V{week-last}, with scores as published. Table~\ref{tab:protocol} lists
+\V{week-last}. Table~\ref{tab:protocol} lists
 the tasks, and Table~\ref{tab:examples} shows one example query of each
 type. We release the
 code\footnote{\href{https://github.com/keenableai/needle}{\nolinkurl{github.com/keenableai/needle}}}
@@ -275,7 +275,8 @@ caption queries for recent court opinions to 40 CFR queries.}
 \includegraphics[width=\columnwidth]{fig_scholar.pdf}
 \caption{Engines that find papers from titles differ widely on body
 queries. Scholar recall@10 by query type: \V{sch-runs} runs in the main
-window, with \V{sch-qr-min} query-runs per line and type. Lines show
+window, with \V{sch-qr-min} query-runs per line and type and
+\V{sch-qr-dot-min}--\V{sch-qr-dot-max} per grey dot. Lines show
 seven main engines, grey dots the other \V{sch-others} engines,
 and dashes the pooled ceiling. Points are query-weighted means, and bars
 are 95\% run-level bootstrap intervals.}
@@ -453,10 +454,12 @@ judgments of every run. All main-window runs used the code at commit
 
 All engines receive the same query and requested result count. Each
 engine has one request in flight at a time (two on scholar), and
-engines run concurrently. Requests have a 30-second timeout and up to
-three attempts (six on HTTP 429), with exponential back-off from 1 to 60
-seconds on HTTP 429, 5xx and transport errors. Latency leaves out the
-requests that open an engine's first connections in a run. Short result
+engines run concurrently. Requests time out after 30 seconds (60 for
+Parallel, Perplexity and Jina, and 180 for ChatGPT and Claude search) and
+get up to three attempts (six on HTTP 429), with exponential back-off
+from 1 to 60 seconds on HTTP 429, 5xx and transport errors. Latency times
+one attempt, without retries or back-off, and leaves out the requests
+that open an engine's first connections in a run. Short result
 lists score as returned.
 
 The generators and judge use GPT-6 Luna (\texttt{openai/gpt-6-luna})
@@ -592,8 +595,7 @@ within \V{lag-minutes} minutes of the first engine retains
 $\tau_b=\V{lag-tau}$ and moves no mean \ndcg by more than \V{lag-move}.
 
 \paragraph{Weekly scores.}
-Figure~\ref{fig:weekly} shows the published weekly scores. The weekly
-rankings use the \V{week-panel} main engines present in all \V{weeks}
+The weekly rankings use the \V{week-panel} main engines present in all \V{weeks}
 weeks.
 
 \section{Scholar Query Types and Paired Differences}
