@@ -463,7 +463,8 @@ lists score as returned.
 The generators and judge use GPT-6 Luna (\texttt{openai/gpt-6-luna})
 through OpenRouter, with temperature 0 and high reasoning effort.
 Table~\ref{tab:config} lists the search clients and settings.
-Appendix~\ref{app:prompts} links the prompts.
+The prompts are Jinja templates in the \texttt{prompts} folder of each
+task under \texttt{src/needle}.
 
 \begin{table*}[t]
 \centering\footnotesize
@@ -607,6 +608,25 @@ weeks.
 \section{Scholar Query Types and Paired Differences}
 \label{app:scholarpaired}
 
+\begin{table}[ht]
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+ & \multicolumn{3}{c}{$\kappa$} & & & \\
+\cmidrule(lr){2-4}
+Model & News & Rare & All & $\rho$ & Exact & Mean \\
+\midrule
+\input{table_raters.tex}
+\bottomrule
+\end{tabular}
+\caption{Each model against the leave-one-out consensus of the other two
+on \V{judge-scored} results. $\kappa$ is quadratic-weighted, $\rho$ is
+Spearman, Exact is the share of identical grades in percent, and Mean is
+the mean grade.}
+\label{tab:raters}
+\end{table}
+
 \begin{table*}[t]
 \centering\small
 \setlength{\tabcolsep}{8pt}
@@ -642,25 +662,6 @@ papers, unlike the available-case means in Table~\ref{tab:buckets}.
 \section{Judge Sensitivity Checks}
 \label{app:validation}
 
-\begin{table}[ht]
-\centering\footnotesize
-\setlength{\tabcolsep}{3pt}
-\begin{tabular}{@{}lrrrrrr@{}}
-\toprule
- & \multicolumn{3}{c}{$\kappa$} & & & \\
-\cmidrule(lr){2-4}
-Model & News & Rare & All & $\rho$ & Exact & Mean \\
-\midrule
-\input{table_raters.tex}
-\bottomrule
-\end{tabular}
-\caption{Each model against the leave-one-out consensus of the other two
-on \V{judge-scored} results. $\kappa$ is quadratic-weighted, $\rho$ is
-Spearman, Exact is the share of identical grades in percent, and Mean is
-the mean grade.}
-\label{tab:raters}
-\end{table}
-
 \paragraph{Audit protocol.}
 The \V{judge-queries} query-runs in Section~\ref{sec:validation} are a random sample
 of the main-window news and rare query-runs that have a non-empty
@@ -670,6 +671,7 @@ prompt, the query profile, the URL, the title and the snippet at
 temperature 0 with high reasoning effort. The stored records lack the
 publication date that the production judge saw. Results from the
 benchmark's archive keep their rating of 0. \V{judge-failed}
+Table~\ref{tab:raters} gives each model's agreement with the other two.
 $\kappa$ and Exact use the consensus rounded to a
 grade, and $\rho$ uses the mean. The 95\% interval of GPT-6 Luna's
 $\kappa$ from a query bootstrap is \V{judge-kappa-lo}--\V{judge-kappa-hi}.
@@ -712,14 +714,5 @@ Table~\ref{tab:results} and puts \V{matcher-top} first to
 \V{matcher-top-last}. These are model
 judgments, not human labels, and \V{matcher-cell} items per cell give wide
 per-engine intervals.
-
-\section{Prompts}
-\label{app:prompts}
-
-The query-generation and judge prompts are Jinja templates in the public
-repository\footnote{\url{https://github.com/keenableai/needle}} at commit
-\texttt{bd549ea4}, in the \texttt{prompts} folder of each task under
-\texttt{src/needle}. Scholar title queries use no prompt. The analysis
-scripts and audit outputs are in \texttt{paper/analysis}.
 
 \end{document}
