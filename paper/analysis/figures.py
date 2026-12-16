@@ -6,12 +6,12 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from common import AXIS, COLORS, GRID, INK, INK2, MUTED, NAMES, SERIES, SURFACE, ULT
+from common import AXIS, COLORS, GRID, INK, INK2, MUTED, NAMES, SCHOLAR_SERIES, SERIES, SURFACE, ULT
 
 HERE = Path(__file__).resolve().parent
 data = json.load(open(HERE / "numbers.json"))
 MARKERS = {"keenable": "o", "exa": "s", "perplexity": "^", "parallel": "D", "google": "v", "chatgpt-search": "P",
-           "claude-search": "X", "ultimate": "o"}
+           "claude-search": "X", "epochal": "h", "ultimate": "o"}
 FIELD = "#bab9b1"
 plt.rcParams.update({
     "font.family": "serif", "font.serif": ["Nimbus Roman", "Times New Roman", "TeX Gyre Termes", "Liberation Serif"],
@@ -50,11 +50,11 @@ buckets = ["title", "body", "clue", "tot"]
 fig = plt.figure(figsize=(W, H))
 ax = fig.add_axes([0.38 / W, 0.45 / H, 1.95 / W, 1.6 / H])
 sch = data["scholar"]
-for i, e in enumerate(sorted(set(sch) - set(SERIES) - {ULT})):
+for i, e in enumerate(sorted(set(sch) - set(SCHOLAR_SERIES) - {ULT})):
     ax.plot([x + (i % 7 - 3) * 0.035 for x in range(4)], [sch[e][b]["recall"] for b in buckets], "o", ms=2.2, color=FIELD, mew=0, zorder=1)
 ends = []
-for j, e in enumerate([ULT, *SERIES]):
-    xs = [x + (j - 3.5) * 0.035 for x in range(4)]
+for j, e in enumerate([ULT, *SCHOLAR_SERIES]):
+    xs = [x + (j - len(SCHOLAR_SERIES) / 2) * 0.035 for x in range(4)]
     ys = [sch[e][b]["recall"] for b in buckets]
     for x, b in zip(xs, buckets, strict=True):
         ax.plot([x, x], sch[e][b]["ci"], color=COLORS[e], lw=0.8, alpha=0.6, solid_capstyle="butt", zorder=2)

@@ -17,6 +17,7 @@ from common import (
     NAMES,
     REPORTS,
     RESAMPLES,
+    SCHOLAR_SERIES,
     SERIES,
     ULT,
     VARIANTS,
@@ -120,7 +121,10 @@ def load_window_runs(w):
             vals[e] = [None if is_account(q) or u is None or (bench == "finance" and judge_uncertain(q)) else 0.0 if q["search_error"] is not None
                        else (q["ndcg"] if bench in NDCG else float(q["hit_rank"] is not None)) for q, u in zip(pqs[e], ult, strict=True)]
         vals[ULT] = ult
+        dropped = [q for q in pqs[ULT] if q["ndcg"] is None and q["search_error"] is None] if bench in NDCG else []
+        judge_fail = sum(1 for q in dropped if q["judge_errors"] or q["dcg"])
         run = {"ts": ts, "vals": vals, "acct": [any(is_account(pqs[e][i]) for e in MAIN) for i in range(nq)],
+               "drop": (len(dropped) - judge_fail, judge_fail, nq),
                "snip": {e: (sum(min(len(r.get("snippet") or ""), DEFAULT_SNIPPET_CHARS) for q in pqs[e] for r in q.get("results") or []),
                             sum(len(q.get("results") or []) for q in pqs[e])) for e in engines}}
         if bench in NDCG:
@@ -577,7 +581,11 @@ for run in runs["agentic_rare"]:
 src_n = sum(sources.values())
 V.update({"rare-drg": f"{100 * sources['deepresearchgym'] / src_n:.0f}", "rare-or": f"{100 * sources['OpenResearcher'] / src_n:.0f}",
           "rare-lrat": f"{100 * sources['LRAT-Train'] / src_n:.0f}",
-          "sch-others": len(engines) - len(SERIES)})
+          "sch-others": len(engines) - len(SCHOLAR_SERIES),
+          "sch-lines": ["six", "seven", "eight", "nine"][len(SCHOLAR_SERIES) - 6]})
+for b in NDCG:
+    low, fail, n = (sum(run["drop"][i] for run in runs[b]) for i in range(3))
+    V.update({f"drop-low-{TASK[b]}": count(low), f"drop-judge-{TASK[b]}": count(fail), f"drop-n-{TASK[b]}": count(n)})
 assert set(sources) == {"deepresearchgym", "OpenResearcher", "LRAT-Train"}
 
 V.update({"resamples": count(RESAMPLES), "lag-minutes": MAX_LAG_S // 60})

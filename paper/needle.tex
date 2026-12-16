@@ -274,7 +274,7 @@ caption queries for recent court opinions to 40 CFR queries.}
 \includegraphics[width=\columnwidth]{fig_scholar.pdf}
 \caption{Engines that find papers from titles differ widely on body
 queries. Lines show
-seven main engines, grey dots the other \V{sch-others} engines,
+\V{sch-lines} main engines, grey dots the other \V{sch-others} engines,
 and dashes the pooled ceiling. Points are query-weighted means, and bars
 are 95\% run-level bootstrap intervals.}
 \label{fig:scholar}
@@ -288,8 +288,7 @@ distinct result from 0 to 4 using a shared query profile, with checks for
 relevance, coverage, freshness and literal operator compliance. The scale
 adapts the Needs Met levels of \citet{google2025sqrg}. Ratings 0--4 map
 to gains $g=\{0,0,.117,.667,1\}$, which put high weight on strong
-results \citep{kanoulas2009empirical}: one rating-4 result is worth more
-than eight rating-2 results. The judge and the matchers read only the first 2,000 snippet characters.
+results \citep{kanoulas2009empirical}. The judge and the matchers read only the first 2,000 snippet characters.
 
 For each query, the ceiling keeps the best rating per normalized URL
 across all engines, variants included, and sorts these ratings
@@ -301,7 +300,10 @@ rank $i$, we compute \ndcg \citep{jarvelin2002cumulated} as
 IDCG is the same sum over the top five pooled ratings. Missing ranks
 contribute zero, and repeated normalized URLs receive zero gain. We drop
 a query-run from all engines if any judgment fails or no result reaches
-rating 2. The task score is the mean over retained query-runs.
+rating 2. No result reaches rating 2 in \V{drop-low-news} of
+\V{drop-n-news} news and \V{drop-low-rare} of \V{drop-n-rare} rare
+query-runs, and a judgment fails in \V{drop-judge-news} and
+\V{drop-judge-rare}. The task score is the mean over retained query-runs.
 
 \textbf{Scholar, legal and finance.} Recall@$k$ counts queries with a
 matching result in the top $k$. Scholar matches arXiv ids, DOIs, PMIDs
@@ -319,10 +321,11 @@ For task metric $M_t$, an engine's overall share is
 S(e)=\frac{1}{5}\sum_{t=1}^{5}
 \frac{M_t(e)}{M_t(\mathrm{ceiling})}.
 \]
-The ceiling is the best the tested engines found, not the best the web
-contains. Removing an engine's own results from the ceiling changes its
-share by at most \V{loo-max} points, and the order then has
-$\tau_b=\V{loo-tau}$.
+News and rare grade the top five results, while finance, scholar and
+legal check for a known answer in the top $k$. Dividing by the ceiling
+puts every task on one scale, where 1 is the best the tested engines found, not the best
+the web contains. Removing an engine's own results from the ceiling changes its
+share by at most \V{loo-max} points (order $\tau_b=\V{loo-tau}$).
 
 \paragraph{Comparing two engines.}
 We bootstrap the difference $S(a)-S(b)$.
@@ -346,39 +349,36 @@ two models (\V{judge-others-min}--\V{judge-others-max}). It is also the
 strictest grader, with a mean grade of \V{judge-mean} against
 \V{judge-mean-min}--\V{judge-mean-max}.
 
-With \ndcg recomputed from each model's grades, the engine order from
-Claude Opus 5.5 and Gemini 4 Argon agrees with the order from the
-production grades at Spearman \V{judge-rank-min}--\V{judge-rank-max},
-so the stricter judge moves scores more than the order.
+With \ndcg recomputed from their grades, the engine orders from Claude
+Opus 5.5 and Gemini 4 Argon agree with the production order at Spearman
+\V{judge-rank-min}--\V{judge-rank-max}, so the stricter judge moves
+scores more than the order.
 
 For the recall tasks, Grok 4.7 checks \V{matcher-cell} matcher hits and
 \V{matcher-cell} misses per main engine and task. Hit precision is \V{matcher-prec-min}--\V{matcher-prec-max},
 and \V{matcher-fm-min}--\V{matcher-fm-max} of misses show the target.
 Recall re-estimated from each engine's audited hit and miss rates keeps
-\V{matcher-top} on top, with $\tau_b=\V{matcher-tau}$ against
-Table~\ref{tab:results}.
+the same \V{top-group-n} engines on top, in the order \V{matcher-top}, with
+$\tau_b=\V{matcher-tau}$ against Table~\ref{tab:results}.
 
 \section{Results}
 \label{sec:results}
 
 \paragraph{Most engine pairs have a clear winner, but the top engines do not.}
 For \V{ordered} of the \V{pairs} pairs of main engines, the adjusted
-interval for the score difference excludes zero. Of these, \V{ordered-day-kept} also hold
+interval excludes zero. Of these, \V{ordered-day-kept} also hold
 when we resample days instead of runs. The other
 \V{unordered} pairs stay unordered, which does not mean equal scores.
 They include every pair among \V{top-group}: the point estimates put
-\V{lead} \V{gap} points above \V{second}. No engine has the best score on
-every task (Table~\ref{tab:results}), so the overall order depends on the
-task mix. Dropping any one task \V{drop-leader-kept} \V{lead}
+\V{lead} \V{gap} points above \V{second}. Dropping any one task \V{drop-leader-kept} \V{lead}
 \V{drop-gap-min} to \V{drop-gap-max} points above \V{second}.
 
 \paragraph{Title searches hide large gaps.}
-An agent that follows up a detail it read elsewhere has no title to
-search for. All main engines but \V{sch-low} reach
-recall@10 \V{sch-title-min}--\V{sch-title-max} from titles. The same
-\V{sch-high-n} engines span \V{sch-body-min}--\V{sch-body-max} on body
-keywords (Figure~\ref{fig:scholar}), so title tests can overstate how
-well an engine serves such an agent. On body keywords, \V{sch-body-lead}
+All main engines but \V{sch-low} reach recall@10
+\V{sch-title-min}--\V{sch-title-max} from titles, but the same
+\V{sch-high-n} span \V{sch-body-min}--\V{sch-body-max} on body keywords
+(Figure~\ref{fig:scholar}), so title tests can overstate how well an
+engine finds a detail that an agent read elsewhere. On body keywords, \V{sch-body-lead}
 (\V{sch-body-lead-r}), \V{sch-body-2} (\V{sch-body-2-r}) and
 \V{sch-body-3} (\V{sch-body-3-r}) score highest.
 

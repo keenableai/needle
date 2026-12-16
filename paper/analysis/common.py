@@ -33,11 +33,12 @@ NAMES = {
 COLORS = {
     "keenable": "#0072B2", "exa": "#009E73", "perplexity": "#D55E00", "parallel": "#E69F00",
     "google": "#56B4E9", "chatgpt-search": "#000000", "claude-search": "#CC79A7", "brave-llmcontext": "#F0E442",
-    "ultimate": "#898781",
+    "epochal": "#7A7A00", "ultimate": "#898781",
 }
 INK, INK2, MUTED, GRID, AXIS, SURFACE = "#0b0b0b", "#52514e", "#898781", "#e1e0d9", "#c3c2b7", "#fcfcfb"
 RESAMPLES = 2000
 SERIES = ["keenable", "exa", "perplexity", "parallel", "google", "chatgpt-search", "claude-search"]
+SCHOLAR_SERIES = [*SERIES, "epochal"]
 
 
 def load_history(path):
