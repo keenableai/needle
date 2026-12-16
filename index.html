@@ -361,7 +361,7 @@
   .result .head { display: flex; gap: 8px; align-items: baseline; }
   .result .title { font-weight: 500; }
   .result .title a { color: inherit; }
-  .result .host { color: var(--text-muted); font-size: 12px; }
+  .result .host, .result .date { color: var(--text-muted); font-size: 12px; }
   .result .snippet { color: var(--text-muted); font-size: 12px; margin-top: 2px; }
   .result .judgement {
     display: flex; gap: 8px; align-items: baseline;
@@ -2829,6 +2829,7 @@ function resultBlock(r, headExtras, judgeChips = []) {
   title.appendChild(a);
   head.appendChild(title);
   head.appendChild(el("span", { class: "host" }, host(r.url)));
+  if (r.published_date) head.appendChild(el("span", { class: "date" }, `published ${r.published_date}`));
   div.appendChild(head);
   if (r.snippet) div.appendChild(el("div", { class: "snippet" }, r.snippet));
   if (judgeChips.length || r.reasoning) {
