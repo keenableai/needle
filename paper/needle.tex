@@ -31,12 +31,12 @@
 \newif\ifneedle@main \needle@maintrue
 \let\needle@onpage\relax
 \g@addto@macro\@floatboxreset{\ifneedle@main\edef\needle@tmp{\write\needle@pages
-  {\needle@onpage{a \@captype}{\noexpand\thepage}}}\needle@tmp\fi}
-\newcommand{\mainend}{\write\needle@pages{\needle@onpage{the main
-  text}{\thepage}}\global\needle@mainfalse}
+  {\needle@onpage{a \@captype}{\noexpand\thepage}{\needle@limit}}}\needle@tmp\fi}
+\newcommand{\pagelimit}[2]{\write\needle@pages{\needle@onpage{#2}{\thepage}{#1}}}
+\newcommand{\mainend}{\pagelimit{\needle@limit}{the main text}\global\needle@mainfalse}
 \AtEndDocument{\clearpage\immediate\closeout\needle@pages
-  \def\needle@onpage#1#2{\ifnum#2>\needle@limit\relax\PackageError{needle}{#1
-    ends on page #2; the main text must end by page \needle@limit}{}\fi}%
+  \def\needle@onpage#1#2#3{\ifnum#2>#3\relax\PackageError{needle}{#1
+    ends on page #2; it must end by page #3}{}\fi}%
   \makeatletter\input{\jobname.pages}}
 \makeatother
 
@@ -139,8 +139,8 @@ answers leak into training data
 searches \citep{han2025searchtime}.
 
 \needle tests the search step alone. Each run sends the same new queries
-to every \textbf{engine}, which is one search API with fixed settings,
-and scores the results that each engine returns. The queries come from
+to every \textbf{engine}, one search API with fixed settings, and
+scores each engine's results. The queries come from
 five tasks: news events, company finance facts, research papers, US law
 and rare-word queries from agent logs.
 When a query has a known answer, we check
@@ -148,25 +148,26 @@ whether the results contain it. Otherwise an LLM judge rates each result.
 We compare each engine with the \textbf{ceiling}: the best results that
 any tested engine found for that query.
 
-We report \V{weeks} weeks of runs and a \V{days}-day window with
+We report \V{weeks} weeks and a \V{days}-day window with
 \V{engines} engines from \V{vendors} vendors. Our contributions:
 \begin{itemize}[nosep,leftmargin=1.2em]
 \item \textbf{A method to compare web search APIs.} \needle builds new queries
   for each run, scores each engine against the ceiling and tests which
   pairs of engines differ (Section~\ref{sec:bench}).
 \item \textbf{A public live benchmark.} The code, prompts, queries and
-  per-query results of every run are public.
+  per-query results are public.
 \item \textbf{Three findings.} Most engine pairs have a clear winner, but
   the top \V{top-group-n} engines do not (Table~\ref{tab:results}). Title
   searches hide large gaps between engines (Figure~\ref{fig:scholar}).
   Weekly rankings are stable, but the leader changed
-  (Figure~\ref{fig:weekly}).
+  (Figure~\ref{fig:weekly}).\pagelimit{1}{the introduction}
 \end{itemize}
 
 \section{Related Work}
 \label{sec:related}
 
-\textbf{Test collections.} IR evaluation since Cranfield and TREC fixes
+\textbf{Test collections.} IR evaluation since Cranfield
+\citep{cleverdon1967cranfield} and TREC \citep{voorhees2005trec} fixes
 a document set and pools human judgments over the tested systems
 \citep{sanderson2010test,voorhees2000variations}, as do the web
 collections MS MARCO and TREC Deep Learning
@@ -206,13 +207,14 @@ Of the \V{engines} engines, the \V{main} \textbf{main engines} are one
 engine per vendor plus Brave's LLM-context endpoint. The other
 \V{variants} are mode variants, such as Exa Lite.
 
-A \textbf{query-run} is one query issued in one run. We use two windows
-in 2026: \V{weeks} weeks, \V{week-first}--\V{week-last}
-(Figure~\ref{fig:weekly}), and the \textbf{main window},
-\V{window-from}--\V{window-to}, with the \V{runs} runs in which all main
-engines took part. Table~\ref{tab:results}, Figure~\ref{fig:scholar} and
-every check use the main window. Table~\ref{tab:protocol} lists the
-tasks, and Table~\ref{tab:examples} gives examples.
+Table~\ref{tab:results}, Figure~\ref{fig:scholar} and all checks use the
+\textbf{main window}, \V{window-from}--\V{window-to} 2026: the \V{runs}
+runs in which every main engine took part, with \V{query-runs}
+\textbf{query-runs} (one query sent in one run). Figure~\ref{fig:weekly}
+covers a longer span, the \V{weeks} weeks from \V{week-first} to
+\V{week-last}, with scores as published. Table~\ref{tab:protocol} lists
+the tasks, and Table~\ref{tab:examples} shows one example query of each
+type.
 
 \subsection{Queries}
 
@@ -381,8 +383,7 @@ all \V{weeks} weeks agree at Kendall's $\tau_b$
 \citep{kendall1945ties} \V{week-tau-min}--\V{week-tau-max}.
 \V{weeks-leader} leads \V{weeks-led} of \V{weeks} weeks and
 \V{weeks-second} the other \V{weeks-second-n}, including
-\V{weeks-second-last4} of the last 4 (Figure~\ref{fig:weekly}).
-\mainend
+\V{weeks-second-last4} of the last 4 (Figure~\ref{fig:weekly}).\mainend
 
 \section*{Limitations}
 

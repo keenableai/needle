@@ -73,8 +73,9 @@ fig.savefig(HERE.parent / "fig_scholar.pdf", metadata={"CreationDate": None})
 
 wk = data["weekly"]
 weeks = wk["weeks"]
-fig = plt.figure(figsize=(W, H))
-ax = fig.add_axes([0.38 / W, 0.45 / H, 1.9 / W, 1.6 / H])
+HW = 2.18
+fig = plt.figure(figsize=(W, HW))
+ax = fig.add_axes([0.38 / W, 0.33 / HW, 1.9 / W, 1.6 / HW])
 ends, lows = [], []
 for e in SERIES:
     pts = [(j, 100 * wk["shares"][k][e], [100 * v for v in wk["ci"][k][e]]) for j, k in enumerate(weeks) if e in wk["shares"][k]]
