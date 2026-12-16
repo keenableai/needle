@@ -36,6 +36,7 @@ from common import (
 )
 
 from needle.shared.metrics import dcg_at_k, normalize_url
+from needle.shared.search import DEFAULT_SNIPPET_CHARS
 from needle.shared.search.errors import account_side, representative_error
 
 HERE = Path(__file__).resolve().parent
@@ -120,7 +121,7 @@ def load_window_runs(w):
                        else (q["ndcg"] if bench in NDCG else float(q["hit_rank"] is not None)) for q, u in zip(pqs[e], ult, strict=True)]
         vals[ULT] = ult
         run = {"ts": ts, "vals": vals, "acct": [any(is_account(pqs[e][i]) for e in MAIN) for i in range(nq)],
-               "snip": {e: (sum(len(r.get("snippet") or "") for q in pqs[e] for r in q.get("results") or []),
+               "snip": {e: (sum(min(len(r.get("snippet") or ""), DEFAULT_SNIPPET_CHARS) for q in pqs[e] for r in q.get("results") or []),
                             sum(len(q.get("results") or []) for q in pqs[e])) for e in engines}}
         if bench in NDCG:
             run["best"] = {e: [{normalize_url(x["url"]): x["rating"] for x in sorted(q.get("results") or [], key=lambda x: x["rating"] or 0)}

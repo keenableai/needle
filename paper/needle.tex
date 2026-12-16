@@ -117,7 +117,7 @@ Engine & mean & 95\% CI & R@10 & \ndcg & R@5 & \ndcg & R@5 & chars & $p_{50}$, m
 \end{tabular*}
 \caption{Main window, \V{window-from}--\V{window-to} 2026. Bold marks the top \V{top-group-n} shares, which
 the paired test does not order, and the best task scores. Snippet is the
-mean snippet length; latency is the per-run median on news.}
+mean scored snippet length; latency is the per-run median on news.}
 \label{tab:results}
 \end{table*}
 
@@ -289,7 +289,7 @@ relevance, coverage, freshness and literal operator compliance. The scale
 adapts the Needs Met levels of \citet{google2025sqrg}. Ratings 0--4 map
 to gains $g=\{0,0,.117,.667,1\}$, which put high weight on strong
 results \citep{kanoulas2009empirical}: one rating-4 result is worth more
-than eight rating-2 results. The judge sees at most 2,000 snippet characters.
+than eight rating-2 results. The judge and the matchers read only the first 2,000 snippet characters.
 
 For each query, the ceiling keeps the best rating per normalized URL
 across all engines, variants included, and sorts these ratings
@@ -396,8 +396,7 @@ weeks and \V{weeks-second} in the other \V{weeks-second-n}, including
 \paragraph{Conflict of interest.}\startpage{5}{Limitations}%
 The authors' organization builds an evaluated engine. The code, prompts,
 clients and per-query outputs are public so readers can audit the claims.
-All engines receive the same queries, snippet cap, request pacing and
-judge. Each keeps one setting throughout the main window. We cannot tell
+All engines receive the same queries, request pacing and judge. Each keeps one setting throughout the main window. We cannot tell
 whether a vendor changed its index for the benchmark or for other reasons.
 
 \paragraph{Evidence and judge.}
