@@ -30,13 +30,17 @@
 \immediate\openout\needle@pages=\jobname.pages
 \newif\ifneedle@main \needle@maintrue
 \let\needle@onpage\relax
+\let\needle@startpage\relax
 \g@addto@macro\@floatboxreset{\ifneedle@main\edef\needle@tmp{\write\needle@pages
   {\needle@onpage{a \@captype}{\noexpand\thepage}{\needle@limit}}}\needle@tmp\fi}
 \newcommand{\pagelimit}[2]{\write\needle@pages{\needle@onpage{#2}{\thepage}{#1}}}
 \newcommand{\mainend}{\pagelimit{\needle@limit}{the main text}\global\needle@mainfalse}
+\newcommand{\startpage}[2]{\write\needle@pages{\needle@startpage{#2}{\thepage}{#1}}}
 \AtEndDocument{\clearpage\immediate\closeout\needle@pages
   \def\needle@onpage#1#2#3{\ifnum#2>#3\relax\PackageError{needle}{#1
     ends on page #2; it must end by page #3}{}\fi}%
+  \def\needle@startpage#1#2#3{\ifnum#2=#3\relax\else\PackageError{needle}{#1
+    starts on page #2; it must start on page #3}{}\fi}%
   \makeatletter\input{\jobname.pages}}
 \makeatother
 
@@ -380,9 +384,10 @@ all \V{weeks} weeks agree at Kendall's $\tau_b$
 \V{weeks-second} the other \V{weeks-second-n}, including
 \V{weeks-second-last4} of the last 4 (Figure~\ref{fig:weekly}).\mainend
 
+\clearpage
 \section*{Limitations}
 
-\paragraph{Conflict of interest.}
+\paragraph{Conflict of interest.}\startpage{5}{Limitations}%
 The authors' organization builds an evaluated engine. The code, prompts,
 clients and per-query outputs are public so readers can audit the claims.
 All engines receive the same queries, snippet cap, request pacing and
@@ -434,8 +439,8 @@ judgments of every run. All main-window runs used the code at commit
 \appendix
 \setcounter{dbltopnumber}{3}\renewcommand{\dbltopfraction}{0.9}\renewcommand{\dblfloatpagefraction}{0.8}
 
-\section{API Settings and Data Sources}
-\label{app:examples}
+\section{Search Clients and Settings}
+\label{app:settings}
 
 All engines receive the same query and requested result count. Each
 engine has one request in flight at a time (two on scholar), and
@@ -488,13 +493,6 @@ ChatGPT search & api.openai.com & \texttt{gpt-5.5}, \texttt{web\_search}, \textt
 search operator where one exists.}
 \label{tab:config}
 \end{table*}
-
-The rare query sources have their own licenses: CC BY 4.0 for
-DeepResearchGym, MIT for OpenResearcher and none stated for LRAT-Train.
-Source terms govern query texts. Our code is MIT, and our CC BY 4.0 license covers results,
-judgments and metadata, not source text. Queries can contain personal
-information, and we accept private removal requests. API output records
-remain subject to vendor terms.
 
 \section{Query Filters}
 \label{app:leak}
