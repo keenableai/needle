@@ -26,12 +26,13 @@
 \makeatother
 
 \setcopyright{none}
-\settopmatter{printacmref=false}
 \acmISBN{}
 \acmDOI{}
 \acmConference[WWW Companion '27]{Companion Proceedings of the ACM Web
   Conference 2027}{May 10--14, 2027}{Dublin, Ireland}
 \acmYear{2027}
+\acmBooktitle{Companion Proceedings of the ACM Web Conference 2027 (WWW Companion
+  '27), May 10--14, 2027, Dublin, Ireland}
 
 \begin{document}
 
@@ -187,7 +188,7 @@ IR evaluation since Cranfield \cite{cleverdon1967cranfield} and TREC
 \cite{voorhees2005trec} fixes a document set and pools judgments over
 the tested systems. A search API has its own index, so \needle keeps the pooling and drops the fixed document
 set. Live benchmarks draw new items from dated sources but score model
-answers \cite{white2025livebench,zhou2026livesearchbench}. BrowseComp
+answers \cite{zhou2026livesearchbench}. BrowseComp
 scores agents end to end \cite{wei2025browsecomp}, FreshStack and
 BrowseComp-Plus fix the corpus to isolate retrieval
 \cite{thakur2025freshstack,chen2026browsecompplus}, and API comparisons
@@ -205,8 +206,7 @@ engine per vendor plus Brave's LLM-context endpoint. The other
 Figure~\ref{fig:scholar} and all checks use the \textbf{main window},
 \V{window-from}--\V{window-to} 2026: the \V{runs} runs in which every main
 engine took part, with \V{query-runs} \textbf{query-runs} (one query sent
-in one run). Figure~\ref{fig:weekly} covers the \V{weeks} weeks from
-\V{week-first} to \V{week-last}. Table~\ref{tab:examples} shows one
+in one run). Table~\ref{tab:examples} shows one
 query of each type.
 
 \subsection{Queries}
@@ -258,8 +258,7 @@ bootstrap intervals.}
 \textbf{News and rare.} GPT-6 Luna at high reasoning effort rates each
 distinct result from 0 to 4 using a shared query profile, with checks for
 relevance, coverage, freshness and literal operator compliance. The scale
-adapts the Needs Met levels of \citet{google2025sqrg}, and LLM
-assessors can reproduce system rankings \cite{thomas2024llms}. Ratings 0--4 map
+adapts the Needs Met levels of \citet{google2025sqrg}. Ratings 0--4 map
 to gains $g=\{0,0,.117,.667,1\}$, which put high weight on strong
 results. The judge and the matchers read
 only the first 2,000 snippet characters. For each query, the ceiling
@@ -317,8 +316,7 @@ others (\V{judge-others-min}--\V{judge-others-max}), and grades
 strictest (mean \V{judge-mean} against
 \V{judge-mean-min}--\V{judge-mean-max}). Engine orders from the other
 two models' grades agree with the production order at Spearman
-\V{judge-rank-min}--\V{judge-rank-max}, so the stricter judge moves
-scores more than the order. For the recall tasks, Grok 4.7 checks
+\V{judge-rank-min}--\V{judge-rank-max}. For the recall tasks, Grok 4.7 checks
 \V{matcher-cell} matcher hits and \V{matcher-cell} misses per main engine
 and task: hit precision is \V{matcher-prec-min}--\V{matcher-prec-max},
 and \V{matcher-fm-min}--\V{matcher-fm-max} of misses show the target.
@@ -343,9 +341,7 @@ above \V{second}. Dropping any one task \V{drop-leader-kept} \V{lead}
 titles, but the same \V{sch-high-n} span
 \V{sch-body-min}--\V{sch-body-max} on body keywords
 (Figure~\ref{fig:scholar}), so title tests can overstate how well an
-engine finds a detail that an agent read elsewhere. On body keywords,
-\V{sch-body-lead} (\V{sch-body-lead-r}), \V{sch-body-2}
-(\V{sch-body-2-r}) and \V{sch-body-3} (\V{sch-body-3-r}) score highest.
+engine finds a detail that an agent read elsewhere.
 
 \textbf{Weekly rankings are stable, but the highest-scoring engine
 changed.} Adjacent weekly rankings of the \V{week-panel} main engines
