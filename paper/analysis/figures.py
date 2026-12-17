@@ -14,7 +14,7 @@ MARKERS = {"keenable-realtime": "o", "exa": "s", "perplexity": "^", "parallel": 
            "claude-search": "X", "epochal": "h", "ultimate": "o"}
 FIELD = "#bab9b1"
 plt.rcParams.update({
-    "font.family": "serif", "font.serif": ["Nimbus Roman", "Times New Roman", "TeX Gyre Termes", "Liberation Serif"],
+    "font.family": "serif", "font.serif": ["Liberation Serif", "Times New Roman"],
     "font.size": 8.5, "axes.edgecolor": AXIS, "axes.linewidth": 0.5, "axes.labelcolor": INK2, "xtick.color": INK2,
     "ytick.color": INK2, "xtick.labelsize": 8.5, "ytick.labelsize": 8.5, "axes.titlesize": 9,
     "axes.titleweight": "bold", "axes.titlecolor": INK, "lines.linewidth": 1.0, "lines.markersize": 3.2,
