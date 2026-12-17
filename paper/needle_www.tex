@@ -140,8 +140,8 @@ Engine & mean & 95\% CI & R@10 & \ndcg & R@5 & \ndcg & R@5 & chars & $p_{50}$, m
 
 \section{Introduction}
 
-An \textbf{AI agent} is a language model that works in steps: it calls
-tools, reads their output and decides what to do next. Agents get facts
+An \textbf{AI agent} is a language model that calls tools in steps.
+Agents get facts
 from the web through a \textbf{web search API}: a service that takes a
 text query and returns a short ranked list of results, each with a
 title, a URL and a snippet.
@@ -162,10 +162,10 @@ results contain it. Otherwise an LLM judge rates each result. We compare
 each engine with the \textbf{ceiling}: the best results that any tested
 engine found for that query.
 
-Developers can use \needle to choose a search API for an agent, vendors
-to track their engine against others on new queries, and researchers to
-get fresh queries with graded results from many engines for retrieval
-and judge studies. Our contributions:
+Developers can use \needle to choose a search API for the queries their
+agent sends, vendors to find query types where their engine misses what
+others find, and researchers to get fresh queries with graded results
+from many engines for retrieval and judge studies. Our contributions:
 \begin{itemize}[nosep,leftmargin=1.2em]
 \item \textbf{A method to compare web search APIs.} \needle builds new
   queries for each run, scores each engine against the ceiling and tests
@@ -359,12 +359,13 @@ weeks and \V{weeks-second} in the other \V{weeks-second-n}, including
 \label{sec:resource}
 
 \textbf{Access and licenses.} The code is at
-\url{https://github.com/keenableai/needle} under the MIT license. The
-dataset \url{https://huggingface.co/datasets/keenable-ai/needle-results}
-holds the queries, reference answers, results and judgments of every run under CC~BY~4.0. The live dashboard at
-\url{https://keenableai.github.io/needle/} shows the scores of every run
-and each query with its results and ratings; its results page offers
-CSV and JSON downloads.
+\href{https://github.com/keenableai/needle}{\nolinkurl{github.com/keenableai/needle}} under the MIT license. The
+dataset at \href{https://huggingface.co/datasets/keenable-ai/needle-results}{\nolinkurl{huggingface.co/datasets/keenable-ai/needle-results}}
+is public and holds the queries, reference answers, results and
+judgments of every run under CC~BY~4.0. The live dashboard at
+\href{https://keenableai.github.io/needle/}{\nolinkurl{keenableai.github.io/needle/}} is the demo: it shows the
+scores of every run and each query with its results and ratings, and its
+results page offers CSV and JSON downloads.
 
 \textbf{Documentation and quick start.} The README documents each task,
 its scorer, the command-line tool and the published data. After
@@ -376,18 +377,18 @@ set. A new engine needs one client class and one registry entry.
 the other tasks twice daily, and publish each run to the dataset and the
 dashboard. The dataset is a git repository, so each revision is a fixed
 version, and a monthly job saves each month's results as a fixed
-snapshot. The authors maintain the benchmark; issues and pull requests
-are open to all.
+snapshot. GitHub and Hugging Face host all files. The authors maintain
+the benchmark; issues and pull requests are open to all.
 
 \section{Ethical Use of Data and Limitations}
 \label{sec:ethics}
 
-\textbf{Provenance and privacy.} Queries come from public sources: news
-feeds, Google Trends, Wikidata, GLEIF, SEC filings, arXiv and Europe PMC
+\textbf{Provenance and privacy.} Queries come from the public feeds and
+APIs of news sites, Google Trends, Wikidata, GLEIF, SEC filings, arXiv and Europe PMC
 metadata, CourtListener, the eCFR and three public datasets of agent
-queries. The benchmark has no human participants and collects no user data. News
-queries can name public figures, and agent queries can contain personal
-information; we accept private removal requests.
+queries. The benchmark has no human participants. We do not de-identify query texts: news queries can name public
+figures, and agent queries can contain personal information. We accept
+private removal requests.
 
 \textbf{Licenses and copyright.} Our CC~BY~4.0 license covers results,
 judgments and metadata, not source text. Source terms govern query texts:
@@ -396,11 +397,10 @@ LRAT-Train. Titles, URLs and snippets returned by an API remain subject
 to its vendor's terms.
 
 \textbf{Bias and misuse.} The authors' organization builds an evaluated
-engine. The code, prompts, clients and per-query outputs are public so
-readers can audit the claims, and all engines receive the same queries,
-request pacing and judge. Vendors can tune to the public queries, and
-we cannot tell why an index changed. Queries are English and US-centric. Equal task weights do not
-estimate agent traffic, and the order of the top engines depends on the
+engine. Public code, prompts and per-query outputs let readers audit the
+claims, and all engines receive the same queries, pacing and judge. Vendors can tune to the public queries, and
+we cannot tell why an index changed. Queries are English and
+US-centric, and the order of the top engines depends on the equal task
 weights.
 
 \textbf{LLM-generated and LLM-judged data.} LLMs write the news, filing,
