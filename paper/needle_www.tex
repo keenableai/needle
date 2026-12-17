@@ -2,12 +2,13 @@
 
 \usepackage{xspace}
 \usepackage{enumitem}
+\usepackage{array}
 
 \definecolor{ink2}{HTML}{52514E}
 
 \newcommand{\needle}{\textsc{Needle}\xspace}
 \newcommand{\ndcg}{nDCG@5\xspace}
-\newcommand{\shareci}[2]{{\scriptsize\textcolor{ink2}{#1--#2}}}
+\newcommand{\shareci}[2]{\textcolor{ink2}{#1--#2}}
 \input{numbers.tex}
 \newcommand{\V}[1]{\ifcsname v@#1\endcsname\csname v@#1\endcsname\else\textbf{??#1}\fi}
 \makeatletter
@@ -38,7 +39,7 @@
 
 \author{Ilya Gusev}
 \email{ilya.gusev@keenable.ai}
-\affiliation{\institution{Keenable}\city{San Francisco}\state{California}\country{USA}}
+\affiliation{\institution{Keenable}\city{Amsterdam}\country{Netherlands}}
 \author{Matthias Petri}
 \email{matthias@keenable.ai}
 \affiliation{\institution{Keenable}\city{San Francisco}\state{California}\country{USA}}
@@ -97,9 +98,13 @@ the task ceiling.}
 \end{figure}
 
 \begin{table*}[t]
+\caption{The first query of each type in the main window. News and rare
+have no reference answer. A judge rates their results against a query
+profile.}
+\label{tab:examples}
 \centering\footnotesize
-\setlength{\tabcolsep}{5pt}
-\begin{tabular}{@{}p{1.8cm}p{9.9cm}p{5.4cm}@{}}
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{8.8cm}l@{}}
 \toprule
 Task & Query & Reference answer or profile \\
 \midrule
@@ -112,27 +117,25 @@ legal, CFR & tobacco specifications Standardization Branch interpretations clari
 rare & site:CelebDirtyLaundry ``next two weeks'' Victoria Kyle and Nick The Young and the Restless spoilers July 16 2022 & judged: spoilers for two weeks after July 16 \\
 \bottomrule
 \end{tabular}
-\caption{The first query of each type in the main window. News and rare
-have no reference answer. A judge rates their results against a query
-profile.}
-\label{tab:examples}
 \end{table*}
 
 \begin{table*}[t]
+\caption{Main window, \V{window-from}--\V{window-to} 2026. Bold marks the
+top \V{top-group-n} shares, which the paired test does not order, and the
+best task scores. Snippet is the mean scored snippet length; latency is
+the per-run median on news.}
+\label{tab:results}
 \centering\footnotesize
-\setlength{\tabcolsep}{0pt}\renewcommand{\arraystretch}{0.92}
-\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrlcccccrr@{}}
+\setlength{\tabcolsep}{7pt}\renewcommand{\arraystretch}{0.92}
+\begin{tabular}{@{}lrlcccccrr@{}}
 \toprule
  & \multicolumn{2}{c}{Overall share, \%} & Scholar & News & Finance & Rare & Legal & Snippet & Latency \\
+\cmidrule(lr){2-3}
 Engine & mean & 95\% CI & R@10 & \ndcg & R@5 & \ndcg & R@5 & chars & $p_{50}$, ms \\
 \midrule
 \tableinput table_results.tex
 \bottomrule
-\end{tabular*}
-\caption{Main window, \V{window-from}--\V{window-to} 2026. Bold marks the top \V{top-group-n} shares, which
-the paired test does not order, and the best task scores. Snippet is the
-mean scored snippet length; latency is the per-run median on news.}
-\label{tab:results}
+\end{tabular}
 \end{table*}
 
 \section{Introduction}
