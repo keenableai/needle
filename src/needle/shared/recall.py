@@ -54,7 +54,7 @@ def build_match_rows(
 def ultimate_per_query(query_outs: list[list[dict]], *, cap: int) -> list[dict]:
     out = []
     for entries in query_outs:
-        pq = dict(entries[0], hit_rank=None, n_results=0, results=[])
+        pq: dict[str, Any] = dict(entries[0], hit_rank=None, n_results=0, results=[])
         scored = [e for e in entries if e["search_error"] is None]
         if scored:
             pq["search_error"] = None

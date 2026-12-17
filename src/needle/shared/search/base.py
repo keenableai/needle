@@ -3,6 +3,7 @@ import json
 import math
 import ssl
 import time
+from collections.abc import Callable
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -292,7 +293,13 @@ class HttpSearchClient:
         return resp, elapsed_ms, None
 
     async def _request_json(
-        self, method: str, url: str, *, error_field: str | None = None, **kwargs: Any
+        self,
+        method: str,
+        url: str,
+        *,
+        error_field: str | None = None,
+        validate: Callable[[Any], str | None] | None = None,
+        **kwargs: Any,
     ) -> tuple[Any, dict[str, str] | None]:
         resp, elapsed_ms, err = await self._send(method, url, **kwargs)
         if resp is None:
@@ -314,6 +321,8 @@ class HttpSearchClient:
                 "error_type": "api_error",
                 "error_message": str(payload[error_field])[:MAX_ERROR_CHARS],
             }
+        if validate is not None and (problem := validate(payload)) is not None:
+            return None, {"error_type": "bad_json", "error_message": problem[:MAX_ERROR_CHARS]}
         if elapsed_ms is not None:
             self.latencies_ms.append(elapsed_ms)
         return payload, None
