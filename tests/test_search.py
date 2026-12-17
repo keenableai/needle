@@ -1268,7 +1268,7 @@ async def test_webz_news_maps_fields_and_builds_body(monkeypatch):
                     "url": "https://a",
                     "title": "Title A",
                     "published_at": "2026-12-02T21:30:00Z",
-                    "summary": "fallback",
+                    "summary": "Summary A",
                 },
                 "chunk": {"text": "Body A"},
             },
@@ -1292,7 +1292,7 @@ async def test_webz_news_maps_fields_and_builds_body(monkeypatch):
         SearchResult(
             url="https://a",
             title="Title A",
-            snippet="Body A",
+            snippet="Summary A\n\nBody A",
             published_date="2026-12-02T21:30:00Z",
         ),
         SearchResult(url="https://b"),
@@ -1316,12 +1316,13 @@ async def test_webz_news_snippet_falls_back_to_summary(monkeypatch):
     payload = {
         "results": [
             {"article": {"url": "https://a", "summary": "summary only"}, "chunk": {}},
+            {"article": {"url": "https://b", "summary": "lead"}, "chunk": {"text": "lead and body"}},
         ]
     }
     fake, _ = _canned(payload)
     monkeypatch.setattr(c, "_request_json", fake)
     results, _ = await c.search("q")
-    assert results[0].snippet == "summary only"
+    assert [r.snippet for r in results] == ["summary only", "lead and body"]
 
 
 async def test_webz_news_empty_results(monkeypatch):

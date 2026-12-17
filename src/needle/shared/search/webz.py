@@ -29,10 +29,14 @@ def _item_result(item: Any) -> SearchResult | None:
         return None
     chunk = item.get("chunk")
     chunk_text = _text(chunk.get("text")) if isinstance(chunk, dict) else None
+    summary = _text(article.get("summary"))
+    parts = [p for p in (summary, chunk_text) if p]
+    if len(parts) == 2 and (parts[1] in parts[0] or parts[0] in parts[1]):
+        parts = [max(parts, key=len)]
     return SearchResult(
         url=url,
         title=_text(article.get("title")),
-        snippet=chunk_text or _text(article.get("summary")),
+        snippet="\n\n".join(parts) or None,
         published_date=_text(article.get("published_at")),
     )
 
