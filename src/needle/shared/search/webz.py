@@ -6,7 +6,12 @@ from needle.shared.search.queryops import clipped_text, parse_ops
 
 API_URL = "https://api.webz.io/api/news/context"
 MAX_QUERY_CHARS = 750
+MAX_QUERY_WORDS = 100
 MAX_RESULTS = 100
+
+
+def _query(text: str) -> str:
+    return clipped_text(" ".join(text.split()[:MAX_QUERY_WORDS]), MAX_QUERY_CHARS)
 
 
 def _item_result(item: Any) -> SearchResult | None:
@@ -16,23 +21,15 @@ def _item_result(item: Any) -> SearchResult | None:
     if not isinstance(article, dict):
         return None
     url = article.get("url")
-    if not url:
+    if not isinstance(url, str) or not url:
         return None
-    chunk = item.get("chunk") if isinstance(item.get("chunk"), dict) else {}
-    snippet = chunk.get("text") or article.get("summary") or None
-    title = article.get("title") or None
-    published = article.get("published_at") or None
-    if snippet == "":
-        snippet = None
-    if title == "":
-        title = None
-    if published == "":
-        published = None
+    chunk = item.get("chunk")
+    chunk_text = chunk.get("text") if isinstance(chunk, dict) else None
     return SearchResult(
-        url=str(url),
-        title=str(title) if title is not None else None,
-        snippet=str(snippet) if snippet is not None else None,
-        published_date=str(published) if published is not None else None,
+        url=url,
+        title=article.get("title") or None,
+        snippet=chunk_text or article.get("summary") or None,
+        published_date=article.get("published_at") or None,
     )
 
 
@@ -53,21 +50,14 @@ class WebzNewsClient(HttpSearchClient):
             filters["published_from"] = ops.after.isoformat()
         if ops.before and ops.before < date.max:
             filters["published_to"] = ops.before.isoformat()
-        body: dict[str, Any] = {
-            "query": clipped_text(ops.text, MAX_QUERY_CHARS),
-            "k": min(num_results, MAX_RESULTS),
-        }
+        body: dict[str, Any] = {"query": _query(ops.text), "k": min(num_results, MAX_RESULTS)}
         if filters:
             body["filters"] = filters
         payload, err = await self._request_json(
             "POST",
             API_URL,
             json=body,
-            headers={
-                "Authorization": f"Bearer {self.api_key}",
-                "Content-Type": "application/json",
-                "Accept": "application/json",
-            },
+            headers={"Authorization": f"Bearer {self.api_key}"},
         )
         if err is not None:
             return None, err
@@ -75,4 +65,6 @@ class WebzNewsClient(HttpSearchClient):
         if not isinstance(raw, list):
             return None, {"error_type": "bad_json", "error_message": "results is not a list"}
         results = [r for item in raw if (r := _item_result(item)) is not None]
+        if raw and not results:
+            return None, {"error_type": "bad_json", "error_message": "no result has an article url"}
         return results[:num_results], None

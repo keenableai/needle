@@ -1333,14 +1333,32 @@ async def test_webz_news_empty_results(monkeypatch):
     assert results == []
 
 
-async def test_webz_news_clamps_k_and_query(monkeypatch):
+async def test_webz_news_clamps_k_and_query_chars(monkeypatch):
     c = WebzNewsClient(api_key="tok")
     fake, calls = _canned({"results": []})
     monkeypatch.setattr(c, "_request_json", fake)
-    assert await c.search("w " * 800, num_results=200) == ([], None)
+    assert await c.search("longword " * 90, num_results=200) == ([], None)
     assert calls["json"]["k"] == 100
     assert len(calls["json"]["query"]) <= 750
     assert "filters" not in calls["json"]
+
+
+async def test_webz_news_clamps_query_words(monkeypatch):
+    c = WebzNewsClient(api_key="tok")
+    fake, calls = _canned({"results": []})
+    monkeypatch.setattr(c, "_request_json", fake)
+    await c.search("news " * 101)
+    assert len(calls["json"]["query"]) < 750
+    assert len(calls["json"]["query"].split()) == 100
+
+
+async def test_webz_news_reports_hits_without_urls(monkeypatch):
+    c = WebzNewsClient(api_key="tok")
+    fake, _ = _canned({"results": [{"article": None}, {"article": {"url": 7}}]})
+    monkeypatch.setattr(c, "_request_json", fake)
+    results, err = await c.search("q")
+    assert results is None
+    assert err is not None and err["error_type"] == "bad_json"
 
 
 async def test_webz_news_omits_published_to_at_max_date(monkeypatch):
