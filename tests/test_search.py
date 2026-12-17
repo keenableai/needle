@@ -1352,6 +1352,28 @@ async def test_webz_news_clamps_query_words(monkeypatch):
     assert len(calls["json"]["query"].split()) == 100
 
 
+async def test_webz_news_drops_non_string_fields(monkeypatch):
+    c = WebzNewsClient(api_key="tok")
+    payload = {
+        "results": [
+            {
+                "article": {
+                    "url": "https://a",
+                    "title": ["Headline"],
+                    "summary": "summary",
+                    "published_at": 1765000000,
+                },
+                "chunk": {"text": {"nested": "x"}},
+            }
+        ]
+    }
+    fake, _ = _canned(payload)
+    monkeypatch.setattr(c, "_request_json", fake)
+    results, err = await c.search("q")
+    assert err is None
+    assert results == [SearchResult(url="https://a", snippet="summary")]
+
+
 async def test_webz_news_reports_hits_without_urls(monkeypatch):
     c = WebzNewsClient(api_key="tok")
     fake, _ = _canned({"results": [{"article": None}, {"article": {"url": 7}}]})

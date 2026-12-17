@@ -14,22 +14,26 @@ def _query(text: str) -> str:
     return clipped_text(" ".join(text.split()[:MAX_QUERY_WORDS]), MAX_QUERY_CHARS)
 
 
+def _text(value: Any) -> str | None:
+    return value if isinstance(value, str) and value else None
+
+
 def _item_result(item: Any) -> SearchResult | None:
     if not isinstance(item, dict):
         return None
     article = item.get("article")
     if not isinstance(article, dict):
         return None
-    url = article.get("url")
-    if not isinstance(url, str) or not url:
+    url = _text(article.get("url"))
+    if url is None:
         return None
     chunk = item.get("chunk")
-    chunk_text = chunk.get("text") if isinstance(chunk, dict) else None
+    chunk_text = _text(chunk.get("text")) if isinstance(chunk, dict) else None
     return SearchResult(
         url=url,
-        title=article.get("title") or None,
-        snippet=chunk_text or article.get("summary") or None,
-        published_date=article.get("published_at") or None,
+        title=_text(article.get("title")),
+        snippet=chunk_text or _text(article.get("summary")),
+        published_date=_text(article.get("published_at")),
     )
 
 
