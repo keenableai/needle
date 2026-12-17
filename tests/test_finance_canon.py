@@ -52,6 +52,37 @@ def test_text_amounts_preserves_negative_signs_and_accounting_parentheses():
     assert not gold_in_text("money", -2.3e9, text="reported net income of $2.3 billion")
 
 
+def test_text_amounts_negates_prose_loss_phrases():
+    assert text_amounts("reported a net loss of $73.1M and cash of $520.0M") == [-73.1e6, 520.0e6]
+    assert text_amounts("Net loss: $73.1 million") == [-73.1e6]
+    assert text_amounts("net loss was USD 73.13 million") == [-73.13e6]
+    assert text_amounts("Net income (loss) was a loss of $73.1M") == [-73.1e6]
+    assert text_amounts("net loss (GAAP) of $12.8 million") == [-12.8e6]
+    assert text_amounts("operating loss of $5.1 million") == [-5.1e6]
+    assert text_amounts("diluted loss per share of $0.65") == [-0.65]
+    assert gold_in_text(
+        "money", -73_127_000, text="recording revenue of $0 and a net loss of $73.1M"
+    )
+    assert gold_in_text("money", -12_814_000, text="reported a net loss of $12.8 million for Q2")
+    assert not gold_in_text("money", 73_127_000, text="reported a net loss of $73.1M")
+    assert not gold_in_text("money", -520_000_000, text="net loss of $73.1M and cash of $520.0M")
+    assert not gold_in_text("money", -4_000_000, text="net loss of $73.1M, versus revenue of $4M")
+    assert not gold_in_text("money", -500_000_000, text="Net loss of $73.1M. Revenue was $500M.")
+    assert gold_in_text("money", -12_000_000, text="net loss of €12 million")
+    assert not gold_in_text("money", 12_000_000, text="net loss of €12 million")
+    assert not gold_in_text("money", -125_000_000, text="reported a net loss of $125")
+    assert not gold_in_text("money", -125_000_000, text="reported a net loss of ($125)")
+    assert gold_in_text("money", -125, text="reported a net loss of $125")
+    assert gold_in_text("money", -458_000_000, text="Amounts in millions\nNet loss ($458) ($312)")
+    assert gold_in_text("money", -5_100_000, text="Q2 net loss $5.1 million")
+    assert not gold_in_text("money", 5_100_000, text="Q2 net loss $5.1 million")
+    assert not gold_in_text("money", -125_000_000, text="reported a net loss of $(125)")
+    assert gold_in_text("money", -125, text="reported a net loss of US$125")
+    assert not gold_in_text("money", 125_000_000, text="reported a net loss of US$125")
+    assert gold_in_text("money", 7_000_000, text="Net loss ($3M) $7M")
+    assert gold_in_text("money", 312_000_000, text="Net loss ($458) $312 million")
+
+
 def test_text_amounts_ignores_range_hyphens_and_bare_parentheses():
     assert text_amounts("revenue between $10-15 billion") == [10.0, 15e9]
     assert text_amounts("guidance of 1.5-2.0 billion") == [1.5, 2e9]

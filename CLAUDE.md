@@ -26,8 +26,8 @@ the filtered artifact and evaluates it like news.
   dashboard follows the pointer, and `needle.shared.hf.fetch_report` merges
   the files back for scripts. Runs before 2026-09-16 hold one full file.
 - `src/needle/shared/rankeval.py` shapes the per-result report fields
-  (`title`, `url`, `snippet`, `rating`, `penalized`, `label`, `reasoning`,
-  `gates`) — keep the dashboard renderers in sync with it.
+  (`title`, `url`, `snippet`, `published_date`, `rating`, `penalized`,
+  `label`, `reasoning`, `gates`) — keep the dashboard renderers in sync with it.
 
 ## Verifying dashboard changes
 
