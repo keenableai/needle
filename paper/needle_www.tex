@@ -3,6 +3,7 @@
 \usepackage{xspace}
 \usepackage{enumitem}
 \usepackage{array}
+\def\UrlBreakPenalty{0}\def\UrlBigBreakPenalty{0}
 
 \definecolor{ink2}{HTML}{52514E}
 
@@ -404,8 +405,9 @@ the news and rare ratings. Scores measure the API response, not the
 fetched page, and short snippets can hide relevant content
 \cite{turpin2009summaries}. All audit raters are LLMs, which cannot
 replace human validation \cite{faggioli2023perspectives}. LLM judges can
-reward query-term stuffing \cite{alaofi2024fooled} and favor some
-vendors or their own outputs \cite{balog2025rankers,panickssery2024self}.
+reward query-term stuffing \cite{alaofi2024fooled}, favor LLM-based
+rankers \cite{balog2025rankers} and favor their own outputs
+\cite{panickssery2024self}.
 The judge and audit raters share vendors with ChatGPT search, Claude
 search and Google. The bootstrap intervals measure
 sampling uncertainty, not scorer error.
