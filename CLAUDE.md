@@ -155,6 +155,7 @@ Sources:
 17. Spell checked; printed and read once.
 18. Within the page limit plus references and appendix; submitted before the deadline [SPJ]. The build of `paper/needle.tex` stops when the introduction ends after page 1, or the main text or one of its floats ends after page 4; `\pagelimit{1}{the introduction}` and `\mainend` (before Limitations) mark the ends. Limitations starts a new page and must start on page 5 (`\startpage{5}{Limitations}`).
 19. Numbers in the paper come from `\V{key}` macros in `paper/numbers.tex` or from `paper/table_*.tex`; `paper/analysis/paper_numbers.py` writes both, and none are typed by hand.
+20. `paper/needle_www.tex` is the WWW 2027 Resource track version: `acmart` sigconf, review mode, at most 4 pages including references, with no appendix; its build stops when the paper or a float ends after page 4. The local TeX Live has no `acmart`, so build it in Docker: `docker build -t needle-acmtex -f paper/acmart.Dockerfile paper`, then in `paper/` run `docker run --rm -u $(id -u):$(id -g) -v $PWD:/work -w /work needle-acmtex latexmk -pdf -interaction=nonstopmode -halt-on-error needle_www.tex`.
 
 ## Figure guide
 

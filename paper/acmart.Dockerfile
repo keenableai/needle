@@ -1,0 +1,2 @@
+FROM texlive/texlive:latest-small
+RUN tlmgr install acmart libertine libertinus libertinus-fonts libertinus-type1 newtx inconsolata ncctools totpages environ trimspaces hyperxmp comment cmap draftwatermark xstring fontaxes textcase booktabs enumitem xcolor xspace microtype preprint caption float fancyhdr setspace refcount ifmtarg kvoptions iftex xkeyval natbib geometry graphics hyperref balance mmap etoolbox pdfcomment luacode upquote urlbst latexmk amsfonts amsmath tools url ec cm-super mweights bookmark multirow kastrup footmisc

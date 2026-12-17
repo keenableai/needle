@@ -1,0 +1,428 @@
+\documentclass[sigconf,screen,review]{acmart}
+
+\usepackage{xspace}
+\usepackage{enumitem}
+
+\definecolor{ink2}{HTML}{52514E}
+
+\newcommand{\needle}{\textsc{Needle}\xspace}
+\newcommand{\ndcg}{nDCG@5\xspace}
+\newcommand{\shareci}[2]{{\scriptsize\textcolor{ink2}{#1--#2}}}
+\input{numbers.tex}
+\newcommand{\V}[1]{\ifcsname v@#1\endcsname\csname v@#1\endcsname\else\textbf{??#1}\fi}
+\makeatletter
+\let\tableinput\@@input
+\newwrite\needle@pages
+\immediate\openout\needle@pages=\jobname.pages
+\let\needle@onpage\relax
+\g@addto@macro\@floatboxreset{\edef\needle@tmp{\write\needle@pages
+  {\needle@onpage{a \@captype}{\noexpand\thepage}{4}}}\needle@tmp}
+\newcommand{\pagelimit}[2]{\write\needle@pages{\needle@onpage{#2}{\thepage}{#1}}}
+\AtEndDocument{\clearpage\immediate\closeout\needle@pages
+  \def\needle@onpage#1#2#3{\ifnum#2>#3\relax\PackageError{needle}{#1
+    ends on page #2; it must end by page #3}{}\fi}%
+  \makeatletter\input{\jobname.pages}}
+\makeatother
+
+\setcopyright{none}
+\settopmatter{printacmref=false}
+\acmISBN{}
+\acmDOI{}
+\acmConference[WWW Companion '27]{Companion Proceedings of the ACM Web
+  Conference 2027}{May 10--14, 2027}{Dublin, Ireland}
+\acmYear{2027}
+
+\begin{document}
+
+\title[\textsc{Needle}: A Live Benchmark of Web Search APIs for AI Agents]{\textsc{Needle}: A Live Benchmark of Web Search APIs for AI Agents}
+
+\author{Ilya Gusev}
+\email{ilya.gusev@keenable.ai}
+\affiliation{\institution{Keenable}\city{San Francisco}\state{California}\country{USA}}
+\author{Matthias Petri}
+\email{matthias@keenable.ai}
+\affiliation{\institution{Keenable}\city{San Francisco}\state{California}\country{USA}}
+\author{Andrey Styskin}
+\email{andrey@keenable.ai}
+\affiliation{\institution{Keenable}\city{San Francisco}\state{California}\country{USA}}
+\renewcommand{\shortauthors}{Gusev et al.}
+
+\begin{abstract}
+We present \needle, a live benchmark and open resource that compares web
+search APIs for AI agents. An agent sends such an API a text query and
+sees only the titles, URLs and snippets it returns. Agent benchmarks
+score the final answer; \needle scores the API response directly. Hourly and twice-daily runs
+build new queries from public sources for news, finance, research papers
+and law, and add a fixed stream of rare-word queries. We compare each
+engine with the ceiling: the best results that any tested engine found.
+In a \V{days}-day window with \V{engines} engines from \V{vendors}
+vendors, the benchmark orders \V{ordered} of the \V{pairs}
+pairs of main engines, and the top \V{top-group-n} engines reach
+\V{top-share-min}--\V{top-share-max}\% of the ceiling. Title searches
+hide large gaps between engines. We release the code (MIT), a live
+dashboard, and the queries, results and judgments of every run
+(CC~BY~4.0).
+\end{abstract}
+
+\begin{CCSXML}
+<ccs2012>
+<concept>
+<concept_id>10002951.10003317.10003359</concept_id>
+<concept_desc>Information systems~Evaluation of retrieval results</concept_desc>
+<concept_significance>500</concept_significance>
+</concept>
+<concept>
+<concept_id>10002951.10003260.10003261</concept_id>
+<concept_desc>Information systems~Web searching and information discovery</concept_desc>
+<concept_significance>300</concept_significance>
+</concept>
+</ccs2012>
+\end{CCSXML}
+\ccsdesc[500]{Information systems~Evaluation of retrieval results}
+\ccsdesc[300]{Information systems~Web searching and information discovery}
+
+\keywords{web search, search APIs, benchmark, AI agents, LLM judges}
+
+\maketitle
+
+\begin{figure}[t]
+\centering
+\includegraphics{fig_weekly.pdf}
+\Description{Line chart of weekly overall share for seven search engines.}
+\caption{Overall share by week for seven engines,
+\V{week-first}--\V{week-last} 2026, with 95\% bootstrap bands. Overall
+share is the mean over the five tasks of an engine's score divided by
+the task ceiling.}
+\label{fig:weekly}
+\end{figure}
+
+\begin{table*}[t]
+\centering\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}p{1.8cm}p{9.9cm}p{5.4cm}@{}}
+\toprule
+Task & Query & Reference answer or profile \\
+\midrule
+news & Mamdani tax hike push Hochul pledge 2026 & judged: Hochul's tax-hike position \\
+finance, fact & apple founded year & 1976 \\
+finance, money & caterpillar q2 fiscal 2026 diluted eps & \$7.77, $\pm$0.1\% \\
+scholar, title & the trace of a lucky answer measuring confidence on chain-following tasks & arXiv 2612.11641 \\
+scholar, body & ``randomized decoy that splits'' Gemma-4-31B & same paper \\
+legal, CFR & tobacco specifications Standardization Branch interpretations clarifications & 7 CFR 29.6096 \\
+rare & site:CelebDirtyLaundry ``next two weeks'' Victoria Kyle and Nick The Young and the Restless spoilers July 16 2022 & judged: spoilers for two weeks after July 16 \\
+\bottomrule
+\end{tabular}
+\caption{The first query of each type in the main window. News and rare
+have no reference answer. A judge rates their results against a query
+profile.}
+\label{tab:examples}
+\end{table*}
+
+\begin{table*}[t]
+\centering\footnotesize
+\setlength{\tabcolsep}{0pt}\renewcommand{\arraystretch}{0.92}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrlcccccrr@{}}
+\toprule
+ & \multicolumn{2}{c}{Overall share, \%} & Scholar & News & Finance & Rare & Legal & Snippet & Latency \\
+Engine & mean & 95\% CI & R@10 & \ndcg & R@5 & \ndcg & R@5 & chars & $p_{50}$, ms \\
+\midrule
+\tableinput table_results.tex
+\bottomrule
+\end{tabular*}
+\caption{Main window, \V{window-from}--\V{window-to} 2026. Bold marks the top \V{top-group-n} shares, which
+the paired test does not order, and the best task scores. Snippet is the
+mean scored snippet length; latency is the per-run median on news.}
+\label{tab:results}
+\end{table*}
+
+\section{Introduction}
+
+An \textbf{AI agent} is a language model that works in steps: it calls
+tools, reads their output and decides what to do next. Agents get facts
+from the web through a \textbf{web search API}: a service that takes a
+text query and returns a short ranked list of results, each with a
+title, a URL and a snippet.
+
+Many vendors sell such APIs, but a developer who must choose one has
+little public evidence. Agent benchmarks score the final answer, which
+mixes the search API with the model and the prompt. The live web has no
+fixed document list or full relevance labels, and fixed test sets go
+stale: their answers leak into training data \cite{sainz2023trouble}
+or onto the web that an agent searches \cite{han2025searchtime}.
+
+\needle tests the search step alone. Each run sends the same new queries
+to every \textbf{engine}, one search API with fixed settings, and scores
+each engine's results. The queries come from five tasks: news events,
+company finance facts, research papers, US law and rare-word queries
+from agent logs. When a query has a known answer, we check whether the
+results contain it. Otherwise an LLM judge rates each result. We compare
+each engine with the \textbf{ceiling}: the best results that any tested
+engine found for that query.
+
+Developers can use \needle to choose a search API for an agent, vendors
+to track their engine against others on new queries, and researchers to
+get fresh queries with graded results from many engines for retrieval
+and judge studies. Our contributions:
+\begin{itemize}[nosep,leftmargin=1.2em]
+\item \textbf{A method to compare web search APIs.} \needle builds new
+  queries for each run, scores each engine against the ceiling and tests
+  which pairs of engines differ (Section~\ref{sec:bench}).
+\item \textbf{A public live resource.} The code, prompts, queries,
+  per-query results and a live dashboard are public under open licenses
+  (Section~\ref{sec:resource}).
+\item \textbf{Three findings.} Most engine pairs have a clear winner,
+  but the top \V{top-group-n} engines do not (Table~\ref{tab:results}).
+  Title searches hide large gaps between engines
+  (Figure~\ref{fig:scholar}). Weekly rankings are stable, but the
+  highest-scoring engine changed (Figure~\ref{fig:weekly}).
+\end{itemize}
+
+\section{Related Work}
+\label{sec:related}
+
+IR evaluation since Cranfield \cite{cleverdon1967cranfield} and TREC
+\cite{voorhees2005trec} fixes a document set and pools judgments over
+the tested systems. A search API has its own index, so \needle keeps the pooling and drops the fixed document
+set. Live benchmarks draw new items from dated sources but score model
+answers \cite{white2025livebench,zhou2026livesearchbench}. BrowseComp
+scores agents end to end \cite{wei2025browsecomp}, FreshStack and
+BrowseComp-Plus fix the corpus to isolate retrieval
+\cite{thakur2025freshstack,chen2026browsecompplus}, and API comparisons
+and engine audits use fixed query sets
+\cite{selvam2026search,aa2026searchindex}.
+\needle draws new queries each run, keeps the live web and scores the
+API without an agent.
+
+\section{The Benchmark}
+\label{sec:bench}
+
+Of the \V{engines} engines, the \V{main} \textbf{main engines} are one
+engine per vendor plus Brave's LLM-context endpoint. The other
+\V{variants} are mode variants, such as Exa Lite. Table~\ref{tab:results},
+Figure~\ref{fig:scholar} and all checks use the \textbf{main window},
+\V{window-from}--\V{window-to} 2026: the \V{runs} runs in which every main
+engine took part, with \V{query-runs} \textbf{query-runs} (one query sent
+in one run). Figure~\ref{fig:weekly} covers the \V{weeks} weeks from
+\V{week-first} to \V{week-last}. Table~\ref{tab:examples} shows one
+query of each type.
+
+\subsection{Queries}
+
+News runs hourly with 20 queries. Finance (120 queries), scholar (up to
+420), legal (40 CFR and up to 56 caption queries) and rare (100) run
+twice daily; filters can leave fewer. Engines return $k=10$ results on
+scholar and $k=5$ elsewhere.
+\textbf{News.} Each hour an LLM writes 20 event queries from news feeds
+and Google Trends, rejecting evergreen items.
+\textbf{Finance.} \textbf{Fact} queries ask for company facts from
+Wikidata and GLEIF, \textbf{money} queries
+for quarterly 10-Q figures from SEC XBRL, and \textbf{filing} queries for
+one SEC filing by description.
+\textbf{Scholar.} Each recent arXiv or Europe PMC
+paper yields four paired known-item queries
+\cite{azzopardi2007simulated}: its normalized
+\textbf{title}, \textbf{body keywords} for a detail absent from title and
+abstract, a \textbf{body question} about that detail, and a
+\textbf{tip-of-tongue} description \cite{arguello2021tot} without names
+or exact values.
+\textbf{Legal.} CourtListener opinions yield caption queries, and eCFR
+sections yield queries based on verbatim spans. Filters reject citation
+leaks.
+\textbf{Rare.} We sample a fixed public stream of English agent queries
+with rare words from DeepResearchGym
+\cite{coelho2026deepresearchgym,ning2026agentic} (\V{rare-drg}\%),
+OpenResearcher \cite{li2026openresearcher} (\V{rare-or}\%) and LRAT-Train
+\cite{zhou2026lrat} (\V{rare-lrat}\%).
+At least half of the legal queries and of the finance money and filing
+queries carry a search operator: quotes, \texttt{site:}, \texttt{after:}
+or \texttt{before:}.
+
+
+\begin{figure}[t]
+\centering
+\includegraphics{fig_scholar.pdf}
+\Description{Recall at 10 by scholar query type for the main engines and the pooled ceiling.}
+\caption{Engines that find papers from titles differ widely on body
+queries. Lines: \V{sch-lines} main engines; grey dots: the other
+\V{sch-others}; dashes: the pooled ceiling. Bars are 95\% run-level
+bootstrap intervals.}
+\label{fig:scholar}
+\end{figure}
+
+\subsection{Scores}
+\label{sec:scoring}
+
+\textbf{News and rare.} GPT-6 Luna at high reasoning effort rates each
+distinct result from 0 to 4 using a shared query profile, with checks for
+relevance, coverage, freshness and literal operator compliance. The scale
+adapts the Needs Met levels of \citet{google2025sqrg}, and LLM
+assessors can reproduce system rankings \cite{thomas2024llms}. Ratings 0--4 map
+to gains $g=\{0,0,.117,.667,1\}$, which put high weight on strong
+results. The judge and the matchers read
+only the first 2,000 snippet characters. For each query, the ceiling
+keeps the best rating per normalized URL across all engines, variants
+included, and sorts these ratings
+\cite{sparckjones1975pool}. With $r_i$ the rating at
+rank $i$, \ndcg \cite{jarvelin2002cumulated} is
+$\sum_{i=1}^{5}g(r_i)/\log_2(i+1)$ divided by the same sum over the top
+five pooled ratings. Missing ranks and repeated normalized URLs get zero
+gain. We drop a query-run from all engines if any judgment fails or no
+result reaches rating 2. No result reaches rating 2 in
+\V{drop-low-news} of \V{drop-n-news} news and \V{drop-low-rare} of
+\V{drop-n-rare} rare query-runs, and a judgment fails in
+\V{drop-judge-news} and \V{drop-judge-rare}. The task score is the mean
+over retained query-runs.
+
+\textbf{Scholar, legal and finance.} Recall@$k$ counts queries with a
+matching result in the top $k$. Scholar matches arXiv ids, DOIs, PMIDs
+and the exact paper title in a result title. Legal matches citations,
+dockets and identifiers in URLs and snippets. Finance checks whether the
+snippets contain the answer, with a 0.1\% money band and a 15\%
+headcount band. The ceiling is a hit by any engine. On every task, a
+result from the benchmark's own public archive scores zero.
+
+\subsection{Overall share}
+\label{sec:agg}
+
+An engine's overall share $S(e)$ is the mean over the five tasks of
+$M_t(e)/M_t(\mathrm{ceiling})$, where $M_t$ is the task metric. News and rare
+grade the top five results, while finance, scholar and legal check for a
+known answer in the top $k$. Dividing by the ceiling puts every task on
+one scale, where 1 is the best the tested engines found, not the best
+the web contains. Removing an engine's own results from the ceiling
+changes its share by at most \V{loo-max} points (order
+$\tau_b=\V{loo-tau}$).
+
+\textbf{Comparing two engines.} We bootstrap the difference
+$S(a)-S(b)$. Within each task, we resample whole runs \V{resamples}
+times, the same runs for every engine \cite{efron1993bootstrap}. Each
+difference gets a normal-approximation interval with Bonferroni
+correction for all $\binom{\V{main}}{2}=\V{pairs}$ pairs at a 5\%
+familywise level \cite{carterette2012multiple}. An interval that
+excludes zero orders that pair.
+
+\subsection{Judge and matcher validation}
+\label{sec:validation}
+
+We sample \V{judge-per} news and \V{judge-per} rare query-runs from the
+main window and grade every distinct result in their pools
+(\V{judge-units}) with GPT-6 Luna (the production judge, rerun),
+Claude Opus 5.5 and Gemini 4 Argon, using the production prompt and
+settings. Against the mean grade of the other two, GPT-6 Luna
+agrees at quadratic-weighted $\kappa=\V{judge-kappa}$, less than the
+others (\V{judge-others-min}--\V{judge-others-max}), and grades
+strictest (mean \V{judge-mean} against
+\V{judge-mean-min}--\V{judge-mean-max}). Engine orders from the other
+two models' grades agree with the production order at Spearman
+\V{judge-rank-min}--\V{judge-rank-max}, so the stricter judge moves
+scores more than the order. For the recall tasks, Grok 4.7 checks
+\V{matcher-cell} matcher hits and \V{matcher-cell} misses per main engine
+and task: hit precision is \V{matcher-prec-min}--\V{matcher-prec-max},
+and \V{matcher-fm-min}--\V{matcher-fm-max} of misses show the target.
+Recall re-estimated from each engine's audited hit and miss rates puts
+\V{matcher-top} first, in that order, with $\tau_b=\V{matcher-tau}$
+against Table~\ref{tab:results}.
+
+\section{Results}
+\label{sec:results}
+
+\textbf{Most engine pairs have a clear winner, but the top engines do
+not.} For \V{ordered} of the \V{pairs} pairs of main engines, the
+adjusted interval excludes zero. Of these, \V{ordered-day-kept} also
+hold when we resample days instead of runs. The other \V{unordered}
+pairs stay unordered, which does not mean equal scores. They include
+\V{top-group-pairs}: the point estimates put \V{lead} \V{gap} points
+above \V{second}. Dropping any one task \V{drop-leader-kept} \V{lead}
+\V{drop-gap-min} to \V{drop-gap-max} points above \V{second}.
+
+\textbf{Title searches hide large gaps.} All main engines but
+\V{sch-low} reach recall@10 \V{sch-title-min}--\V{sch-title-max} from
+titles, but the same \V{sch-high-n} span
+\V{sch-body-min}--\V{sch-body-max} on body keywords
+(Figure~\ref{fig:scholar}), so title tests can overstate how well an
+engine finds a detail that an agent read elsewhere. On body keywords,
+\V{sch-body-lead} (\V{sch-body-lead-r}), \V{sch-body-2}
+(\V{sch-body-2-r}) and \V{sch-body-3} (\V{sch-body-3-r}) score highest.
+
+\textbf{Weekly rankings are stable, but the highest-scoring engine
+changed.} Adjacent weekly rankings of the \V{week-panel} main engines
+present in all \V{weeks} weeks agree at Kendall's $\tau_b$
+\V{week-tau-min}--\V{week-tau-max}.
+\V{weeks-leader} has the highest share in \V{weeks-led} of \V{weeks}
+weeks and \V{weeks-second} in the other \V{weeks-second-n}, including
+\V{weeks-second-last4} of the last 4 (Figure~\ref{fig:weekly}).
+
+\section{Resource Access and Maintenance}
+\label{sec:resource}
+
+\textbf{Access and licenses.} The code is at
+\url{https://github.com/keenableai/needle} under the MIT license. The
+dataset \url{https://huggingface.co/datasets/keenable-ai/needle-results}
+holds the queries, reference answers, results and judgments of every run under CC~BY~4.0. The live dashboard at
+\url{https://keenableai.github.io/needle/} shows the scores of every run
+and each query with its results and ratings; its results page offers
+CSV and JSON downloads.
+
+\textbf{Documentation and quick start.} The README documents each task,
+its scorer, the command-line tool and the published data. After
+\texttt{uv sync}, \texttt{needle news generate} writes a news cohort and
+\texttt{needle news run} scores it with the engines whose API keys are
+set. A new engine needs one client class and one registry entry.
+
+\textbf{Maintenance and versions.} GitHub Actions run news hourly and
+the other tasks twice daily, and publish each run to the dataset and the
+dashboard. The dataset is a git repository, so each revision is a fixed
+version, and a monthly job saves each month's results as a fixed
+snapshot. The authors maintain the benchmark; issues and pull requests
+are open to all.
+
+\section{Ethical Use of Data and Limitations}
+\label{sec:ethics}
+
+\textbf{Provenance and privacy.} Queries come from public sources: news
+feeds, Google Trends, Wikidata, GLEIF, SEC filings, arXiv and Europe PMC
+metadata, CourtListener, the eCFR and three public datasets of agent
+queries. The benchmark has no human participants and collects no user data. News
+queries can name public figures, and agent queries can contain personal
+information; we accept private removal requests.
+
+\textbf{Licenses and copyright.} Our CC~BY~4.0 license covers results,
+judgments and metadata, not source text. Source terms govern query texts:
+CC~BY~4.0 for DeepResearchGym, MIT for OpenResearcher and none stated for
+LRAT-Train. Titles, URLs and snippets returned by an API remain subject
+to its vendor's terms.
+
+\textbf{Bias and misuse.} The authors' organization builds an evaluated
+engine. The code, prompts, clients and per-query outputs are public so
+readers can audit the claims, and all engines receive the same queries,
+request pacing and judge. Vendors can tune to the public queries, and
+we cannot tell why an index changed. Queries are English and US-centric. Equal task weights do not
+estimate agent traffic, and the order of the top engines depends on the
+weights.
+
+\textbf{LLM-generated and LLM-judged data.} LLMs write the news, filing,
+CFR and scholar body and tip-of-tongue queries, the query profiles and
+the news and rare ratings. Scores measure the API response, not the
+fetched page, and short snippets can hide relevant content
+\cite{turpin2009summaries}. All audit raters are LLMs, which cannot
+replace human validation \cite{faggioli2023perspectives}. LLM judges can
+reward query-term stuffing \cite{alaofi2024fooled} and favor some
+vendors or their own outputs \cite{balog2025rankers,panickssery2024self}.
+The judge and audit raters share vendors with ChatGPT search, Claude
+search and Google. The bootstrap intervals measure
+sampling uncertainty, not scorer error.
+
+\section*{Use of LLM Assistants}
+The authors created the idea of \needle and the outlines of its tasks
+and experiments, and acted as supervisors and editors. Claude models
+(Fable 5--5.2 and Opus 5--5.5) inside Claude Code and GPT-6 Astra inside
+Pi wrote all text of this paper, the analysis scripts and much of the
+benchmark code. The models that write queries, judge results and audit
+the scorers are part of the method (Section~\ref{sec:bench}), not
+writing aids. The authors take full responsibility for the content.
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{needle}
+\pagelimit{4}{the paper}
+
+\end{document}
