@@ -540,7 +540,7 @@ async def test_firecrawl_maps_fields_and_builds_body(monkeypatch):
             ]
         },
     }
-    c = FirecrawlClient(api_key="k")
+    c = FirecrawlClient(api_key="k", snippet_chars=2000)
     fake, calls = _canned(payload)
     monkeypatch.setattr(c, "_request_json", fake)
 
@@ -552,23 +552,108 @@ async def test_firecrawl_maps_fields_and_builds_body(monkeypatch):
     assert calls["method"] == "POST"
     assert calls["url"] == "https://api.firecrawl.dev/v2/search"
     assert calls["json"] == {
-        "query": "acme filing site:sec.gov",
+        "query": "acme filing",
         "limit": 5,
         "sources": ["web"],
-        "tbs": "cdr:1,cd_min:6/1/2026,cd_max:6/30/2026",
+        "includeDomains": ["sec.gov"],
+        "date": {"from": "2026-06-01", "to": "2026-06-30"},
+        "highlights": {"maxCharacters": 2000},
     }
     assert calls["headers"] == {"Authorization": "Bearer k"}
 
 
-async def test_firecrawl_clamps_limit_and_skips_tbs_without_dates(monkeypatch):
+async def test_firecrawl_clamps_limit_highlights_and_query(monkeypatch):
+    c = FirecrawlClient(api_key="k", snippet_chars=50)
+    fake, calls = _canned({"success": True, "data": {"web": []}})
+    monkeypatch.setattr(c, "_request_json", fake)
+
+    results, err = await c.search("word " * 150, num_results=200)
+    assert err is None
+    assert results == []
+    assert len(calls["json"]["query"]) <= 500
+    assert calls["json"]["limit"] == 100
+    assert calls["json"]["sources"] == ["web"]
+    assert calls["json"]["highlights"] == {"maxCharacters": 100}
+    assert "date" not in calls["json"]
+    assert "includeDomains" not in calls["json"]
+
+
+async def test_firecrawl_omits_highlights_when_uncapped_and_handles_edge_queries(monkeypatch):
     c = FirecrawlClient(api_key="k")
     fake, calls = _canned({"success": True, "data": {"web": []}})
     monkeypatch.setattr(c, "_request_json", fake)
 
-    results, err = await c.search("hi", num_results=200)
+    results, err = await c.search("site:sec.gov")
+    assert err is None and results == []
+    assert calls["json"] == {
+        "query": "site:sec.gov",
+        "limit": 10,
+        "sources": ["web"],
+        "includeDomains": ["sec.gov"],
+    }
+
+    called = False
+
+    async def fail_send(*args, **kwargs):
+        nonlocal called
+        called = True
+        return None, None
+
+    monkeypatch.setattr(c, "_request_json", fail_send)
+    results, err = await c.search("acme after:2026-07-01 before:2026-06-01")
+    assert err is None and results == [] and not called
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"success": False, "error": "rate limit"},
+        {"success": False},
+        {"success": True, "data": {"web": "bad"}},
+        {"success": True, "data": {"web": [], "additionalResults": "bad"}},
+    ],
+)
+async def test_firecrawl_rejects_unsuccessful_or_malformed_payload(monkeypatch, bad):
+    c = FirecrawlClient(api_key="k")
+
+    async def fake_send(method, url, **kwargs):
+        return httpx.Response(200, json=bad), 12.0, None
+
+    monkeypatch.setattr(c, "_send", fake_send)
+    results, err = await c.search("hello")
+    assert results is None and err is not None
+    assert c.latencies_ms == []
+
+
+async def test_firecrawl_merges_additional_results_and_enrichments(monkeypatch):
+    payload = {
+        "success": True,
+        "data": {
+            "web": [
+                {"url": "https://w1", "title": "W1", "description": "dw1"},
+                {"url": "https://w2", "title": "W2", "description": "dw2"},
+            ],
+            "additionalResults": [
+                {
+                    "type": "company",
+                    "role": "enrichment",
+                    "attachedToUrl": "https://w1",
+                    "summary": "extra fact",
+                },
+                {"type": "paper", "url": "https://p1", "title": "P1", "summary": "sp1"},
+                {"type": "paper", "url": "https://w2", "title": "Dup", "summary": "dup"},
+            ],
+        },
+    }
+    c = FirecrawlClient(api_key="k")
+    fake, _ = _canned(payload)
+    monkeypatch.setattr(c, "_request_json", fake)
+
+    results, err = await c.search("paper query", num_results=5)
     assert err is None
-    assert results == []
-    assert calls["json"] == {"query": "hi", "limit": 100, "sources": ["web"]}
+    assert [r.url for r in results] == ["https://w1", "https://p1", "https://w2"]
+    assert results[0].snippet == "dw1\nextra fact"
+    assert results[1].title == "P1" and results[1].snippet == "sp1"
 
 
 async def test_kagi_maps_fields_and_builds_body(monkeypatch):
