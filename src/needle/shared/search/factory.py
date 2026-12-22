@@ -16,7 +16,7 @@ from needle.shared.search.jina import JinaClient
 from needle.shared.search.kagi import KagiClient
 from needle.shared.search.keenable import KeenableClient
 from needle.shared.search.linkup import LinkupClient
-from needle.shared.search.octen import OctenClient
+from needle.shared.search.octen import OctenClient, OctenPremierClient
 from needle.shared.search.parallel import ParallelClient
 from needle.shared.search.perplexity import PerplexityClient
 from needle.shared.search.searchapi import SearchApiClient
@@ -90,6 +90,10 @@ def _build_perplexity(search_type: str | None) -> Callable[[str | None, int], Se
 
 def _build_octen(api_key: str | None, snippet_chars: int) -> SearchClient:
     return OctenClient(api_key=api_key or "")
+
+
+def _build_octen_premier(api_key: str | None, snippet_chars: int) -> SearchClient:
+    return OctenPremierClient(api_key=api_key or "")
 
 
 def _build_ceramic(api_key: str | None, snippet_chars: int) -> SearchClient:
@@ -199,6 +203,9 @@ ENGINES: dict[str, EngineSpec] = {
     "linkup": EngineSpec(key_env="LINKUP_API_KEY", key_required=True, build=_build_linkup),
     "tinyfish": EngineSpec(key_env="TINYFISH_API_KEY", key_required=True, build=_build_tinyfish),
     "octen": EngineSpec(key_env="OCTEN_API_KEY", key_required=True, build=_build_octen),
+    "octen-premier": EngineSpec(
+        key_env="OCTEN_API_KEY", key_required=True, build=_build_octen_premier
+    ),
     "ceramic": EngineSpec(key_env="CERAMIC_API_KEY", key_required=True, build=_build_ceramic),
     "yep": EngineSpec(key_env="YEP_API_KEY", key_required=True, build=_build_yep),
     "you": EngineSpec(key_env="YOU_API_KEY", key_required=True, build=_build_you),

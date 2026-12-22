@@ -83,6 +83,7 @@
     --series-27: #AA00FF;
     --series-28: #B05A00;
     --series-29: #3A4A7A;
+    --series-30: #039855;
   }
   @media screen {
     [data-theme="dark"] {
@@ -128,6 +129,7 @@
       --series-27: #EA80FC;
       --series-28: #FFB86C;
       --series-29: #D8B76A;
+      --series-30: #039855;
     }
   }
   * { box-sizing: border-box; }
@@ -848,7 +850,7 @@
         on the judged verticals, the known-item gold hit on the known-answer
         verticals); the URLs column counts unique relevant URLs / all URLs
         the engine returned; same-family engines (Exa/Exa-instant,
-        Parallel Advanced/Parallel Turbo/Parallel Fast) do not count against each other</div>
+        Parallel Advanced/Parallel Turbo/Parallel Fast, Octen/Octen Premier) do not count against each other</div>
       <div id="uniqueness-table" class="bar-table"></div>
     </div>
   </div>
@@ -1012,6 +1014,7 @@
       <tr><td>firecrawl</td><td>Firecrawl POST /v2/search</td><td>limit=min(k,100), sources=[web]; site: kept in the query text, after:/before: → tbs=cdr:1,cd_min:M/D/YYYY,cd_max:M/D/YYYY</td></tr>
       <tr><td>kagi</td><td>Kagi POST /api/v1/search</td><td>query = query text, limit=min(k,1024); site: → lens.sites_included, after:/before: → filters.after/filters.before (ISO dates); search and news sections merge, deduplicated by URL; HTML markup stripped from titles and snippets</td></tr>
       <tr><td>octen</td><td>Octen POST /search</td><td>query = query text clipped to 500 chars, count=k, language=[en], safesearch=off, highlight.enable=true with max_tokens=512; site: → include_domains, after:/before: → start_time/end_time (full-day UTC bounds); highlight is the snippet</td></tr>
+      <tr><td>octen-premier</td><td>Octen POST /search-premier</td><td>same as octen but on the Web Search Premier endpoint (deeper retrieval and reranking); requests are paced to 2 per second, the endpoint's rate limit</td></tr>
       <tr><td>jina</td><td>Jina GET s.jina.ai</td><td>q = full query with site:/after:/before: kept as Google operators, num=min(k,20); default mode fetches each result page, so the snippet is the page markdown (content) clipped client-side to the 2,000-char budget, falling back to the SERP description when the fetch returns nothing; published date from publishedTime, else the SERP date string</td></tr>
       <tr><td>context.dev</td><td>Context.dev POST /v1/web/search</td><td>query = query text clipped to 500 chars, numResults=min(max(k,10),100) (API floor is 10), country=us, queryFanout=false; site: → includeDomains, after: (with no before:) → freshness last_24_hours/last_week/last_month/last_year covering that date, before: dropped; snippet is the SERP description, markdown scrape left off</td></tr>
       <tr><td>deepseek</td><td>DeepSeek POST /v1/tools/search</td><td>query = query text clipped to fit 128 chars with site: (several joined by OR), lang:en and after:/before: as native operators, count=min(k,50), need_content=false; snippet is the long query-aware summary, falling back to the short snippet; published date from date</td></tr>
@@ -1080,9 +1083,9 @@ function registerEngines(names) {
 
 registerEngines(["keenable-realtime", "google", "bing", "brave", "brave-llmcontext",
   "exa", "exa-instant", "exa-lite", "parallel", "parallel-turbo", "perplexity-fast", "perplexity", "tavily", "linkup", "you", "firecrawl",
-  "tinyfish", "kagi", "jina", "context", "deepseek", "octen", "claude-search", "chatgpt-search", "parallel-fast", "seltz", "webiq", "epochal", "yep", "sofya"]);
+  "tinyfish", "kagi", "jina", "context", "deepseek", "octen", "claude-search", "chatgpt-search", "parallel-fast", "seltz", "webiq", "epochal", "yep", "sofya", "octen-premier"]);
 
-const SERIES_COUNT = 29;
+const SERIES_COUNT = 30;
 function colorOf(engine) {
   if (engine === ULTIMATE_ENGINE) return "var(--text-muted)";
   const slot = ENGINE_SLOT.get(engine);
@@ -1144,6 +1147,7 @@ const ENGINE_LOGOS = new Map([
 ]);
 
 ENGINE_LOGOS.set("parallel-fast", ENGINE_LOGOS.get("parallel"));
+ENGINE_LOGOS.set("octen-premier", ENGINE_LOGOS.get("octen"));
 
 const isDarkTheme = () => document.documentElement.dataset.theme === "dark";
 const LOGO_DARK = new Map([[ENGINE_LOGOS.get("keenable"), ENGINE_LOGOS.get("keenable").replaceAll("%232A2A2A", "%23E6E6E6")]]);
@@ -2083,6 +2087,7 @@ const PRICES = new Map([
   ["epochal", { usd: 5.00, plan: "pay-as-you-go — $5 / 1k requests (up to 10 results)" }],
   ["sofya", { usd: 2.50, plan: "pay-as-you-go — $2.50 / 1k requests (snippets depth)" }],
   ["octen", { usd: 1.00, plan: "pay-as-you-go" }],
+  ["octen-premier", { usd: 3.75, plan: "pay-as-you-go — $3.75 / 1k calls", url: "https://octen.ai/pricing" }],
   ["tinyfish", { usd: 0.00, plan: "free" }],
   ["ceramic", { usd: 0.05, plan: "pay-as-you-go" }],
   ["claude-search", { usd: 10.00, plan: "web search tool — $10 / 1k searches, plus tokens" }],
