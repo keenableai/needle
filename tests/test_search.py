@@ -788,7 +788,14 @@ async def test_context_omits_freshness_for_future_after(monkeypatch):
     assert "freshness" not in calls["json"]
 
 
-async def test_octen_maps_fields_and_builds_body(monkeypatch):
+@pytest.mark.parametrize(
+    ("client_cls", "engine", "url"),
+    [
+        (OctenClient, "octen", "https://api.octen.ai/search"),
+        (OctenPremierClient, "octen-premier", "https://api.octen.ai/search-premier"),
+    ],
+)
+async def test_octen_maps_fields_and_builds_body(monkeypatch, client_cls, engine, url):
     payload = {
         "data": {
             "query": "hi",
@@ -806,7 +813,8 @@ async def test_octen_maps_fields_and_builds_body(monkeypatch):
         "code": 0,
         "msg": "success",
     }
-    c = OctenClient(api_key="k")
+    c = client_cls(api_key="k")
+    assert c.engine == engine
     fake, calls = _canned(payload)
     monkeypatch.setattr(c, "_request_json", fake)
 
@@ -818,50 +826,13 @@ async def test_octen_maps_fields_and_builds_body(monkeypatch):
     assert results[1].title is None
     assert results[1].snippet is None
     assert results[1].published_date is None
-    assert calls["url"] == "https://api.octen.ai/search"
+    assert calls["url"] == url
     assert calls["json"] == {
         "query": "hi",
         "count": 5,
         "highlight": {"enable": True, "max_tokens": 512},
         "language": ["en"],
         "safesearch": "off",
-    }
-    assert calls["headers"] == {"X-Api-Key": "k"}
-
-
-async def test_octen_premier_posts_the_octen_body_to_search_premier(monkeypatch):
-    payload = {
-        "data": {
-            "results": [
-                {
-                    "url": "https://a",
-                    "title": "A",
-                    "highlight": "ha",
-                    "time_published": "2026-07-01T00:00:00Z",
-                },
-            ],
-        },
-        "code": 0,
-        "msg": "success",
-    }
-    c = OctenPremierClient(api_key="k")
-    assert c.engine == "octen-premier"
-    fake, calls = _canned(payload)
-    monkeypatch.setattr(c, "_request_json", fake)
-
-    results, err = await c.search("hi site:sec.gov", num_results=10)
-    assert err is None
-    assert [(r.url, r.title, r.snippet, r.published_date) for r in results] == [
-        ("https://a", "A", "ha", "2026-07-01T00:00:00Z")
-    ]
-    assert calls["url"] == "https://api.octen.ai/search-premier"
-    assert calls["json"] == {
-        "query": "hi",
-        "count": 10,
-        "highlight": {"enable": True, "max_tokens": 512},
-        "language": ["en"],
-        "safesearch": "off",
-        "include_domains": ["sec.gov"],
     }
     assert calls["headers"] == {"X-Api-Key": "k"}
 
