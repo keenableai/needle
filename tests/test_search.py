@@ -935,12 +935,16 @@ async def test_seltz_maps_fields_and_builds_body(monkeypatch):
         "documents": [
             {
                 "url": "https://a",
-                "content": "# Title A\\.\n\nBody 1\\.5 \\[x\\]",
+                "snippets": [
+                    {"text": "# Title A\\.\n"},
+                    {"text": " Body 1\\.5 \\[x\\] "},
+                    {"text": "  "},
+                ],
                 "published_date": "2026-09-03T20:26:00Z",
             },
-            {"url": "https://b", "content": "no heading"},
-            {"url": "https://c"},
-            {"content": "no url"},
+            {"url": "https://b", "snippets": [{"text": "no heading"}, {"text": "second"}, None]},
+            {"url": "https://c", "snippets": []},
+            {"snippets": [{"text": "no url"}]},
         ]
     }
     c = SeltzClient(api_key="k", snippet_chars=500)
@@ -956,13 +960,13 @@ async def test_seltz_maps_fields_and_builds_body(monkeypatch):
     assert results[0].snippet == "Body 1.5 [x]"
     assert results[0].published_date == "2026-09-03T20:26:00Z"
     assert results[1].title is None
-    assert results[1].snippet == "no heading"
+    assert results[1].snippet == "no heading\n\nsecond"
     assert results[2].snippet is None
     assert calls["url"] == "https://api.seltz.ai/v1/search"
     assert calls["json"] == {
         "query": "hi",
         "max_results": 5,
-        "fields": {"content": {"max_characters_per_result": 500}},
+        "fields": {"snippets": {"max_tokens_per_result": 125}},
         "include_domains": ["sec.gov"],
         "from_date": "2026-06-01",
         "to_date": "2026-06-30",
@@ -975,11 +979,11 @@ async def test_seltz_tolerates_null_documents(monkeypatch):
     fake, calls = _canned({"documents": None})
     monkeypatch.setattr(c, "_request_json", fake)
     assert await c.search("hi") == ([], None)
-    assert calls["json"]["fields"] == {"content": True}
+    assert calls["json"]["fields"] == {"snippets": True}
 
     c.snippet_chars = 50
     await c.search("hi")
-    assert calls["json"]["fields"] == {"content": {"max_characters_per_result": 100}}
+    assert calls["json"]["fields"] == {"snippets": {"max_tokens_per_result": 25}}
 
 
 async def test_yep_maps_projected_fields_and_query_filters(monkeypatch):

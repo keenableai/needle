@@ -5,12 +5,23 @@ from needle.shared.search.base import HttpSearchClient, SearchResult, clamped_ch
 from needle.shared.search.queryops import parse_ops
 
 MD_ESCAPE_RE = re.compile(r"\\([\\`*_{}\[\]()#+\-.!|<>~])")
-MIN_CONTENT_CHARS = 100
-MAX_CONTENT_CHARS = 1_000_000
+MIN_SNIPPET_CHARS = 100
+MAX_SNIPPET_CHARS = 1_000_000
+CHARS_PER_TOKEN = 4
+
+
+def _text(d: dict[str, Any]) -> str:
+    snippets = d.get("snippets")
+    parts = (
+        [s.get("text") for s in snippets if isinstance(s, dict)]
+        if isinstance(snippets, list)
+        else []
+    )
+    return "\n\n".join(p.strip() for p in parts if isinstance(p, str) and p.strip())
 
 
 def _result(d: dict[str, Any]) -> SearchResult:
-    text = MD_ESCAPE_RE.sub(r"\1", d.get("content") or "").strip()
+    text = MD_ESCAPE_RE.sub(r"\1", _text(d)).strip()
     title = None
     if text.startswith("# "):
         head, _, text = text.partition("\n")
@@ -35,11 +46,12 @@ class SeltzClient(HttpSearchClient):
         self, query: str, *, num_results: int = 10
     ) -> tuple[list[SearchResult] | None, dict[str, str] | None]:
         ops = parse_ops(query)
-        max_chars = clamped_chars(self.snippet_chars, MIN_CONTENT_CHARS, MAX_CONTENT_CHARS)
+        max_chars = clamped_chars(self.snippet_chars, MIN_SNIPPET_CHARS, MAX_SNIPPET_CHARS)
+        snippets = {"max_tokens_per_result": max_chars // CHARS_PER_TOKEN} if max_chars else True
         body: dict[str, Any] = {
             "query": ops.text,
             "max_results": num_results,
-            "fields": {"content": {"max_characters_per_result": max_chars} if max_chars else True},
+            "fields": {"snippets": snippets},
         }
         if ops.sites:
             body["include_domains"] = list(ops.sites)
