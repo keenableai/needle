@@ -1,19 +1,16 @@
 import re
 from typing import Any
 
-import idna
-
 from needle.shared.metrics import normalize_url
 from needle.shared.search.base import HttpSearchClient, SearchResult, clamped_chars
-from needle.shared.search.queryops import clipped_text, parse_ops
+from needle.shared.search.queryops import clipped_text, normalize_domain_host, parse_ops
 
 MAX_QUERY_CHARS = 500
 MAX_LIMIT = 100
 MIN_HIGHLIGHT_CHARS = 100
 MAX_HIGHLIGHT_CHARS = 20000
-MAX_DOMAIN_CHARS = 253
 
-_HOST_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$")
+_QUOTED_SPAN_RE = re.compile(r'"[^"]*"')
 
 
 def _nonblank_str(value: object) -> str | None:
@@ -24,33 +21,16 @@ def _optional_str(value: object) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
-def _normalize_domain(value: str) -> str:
-    host = value.strip().lower()
-    if "://" in host:
-        host = host.split("://", 1)[1]
-    host = host.split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
-    if "@" in host:
-        host = host.rsplit("@", 1)[1]
-    host = host.split(":", 1)[0]
-    if host.startswith("*."):
-        host = host[2:]
-    host = host.strip(".")
-    try:
-        host = idna.encode(host, uts46=True).decode("ascii")
-    except UnicodeError:
-        return ""
-    return host if len(host) <= MAX_DOMAIN_CHARS and _HOST_RE.match(host) else ""
-
-
 def _has_unusable_site(text: str) -> bool:
-    return any(len(word) > 5 and word[:5].lower() == "site:" for word in text.split())
+    unquoted = _QUOTED_SPAN_RE.sub(" ", text)
+    return any(len(word) > 5 and word[:5].lower() == "site:" for word in unquoted.split())
 
 
 def _normalize_domains(sites: tuple[str, ...]) -> list[str] | None:
     domains: list[str] = []
     seen: set[str] = set()
     for site in sites:
-        host = _normalize_domain(site)
+        host = normalize_domain_host(site)
         if not host:
             return None
         if host not in seen:
@@ -106,7 +86,7 @@ def _parse_additional(raw: list[Any]) -> tuple[list[SearchResult], dict[str, lis
             target = _nonblank_str(item.get("attachedToUrl"))
             summary = _nonblank_str(item.get("summary"))
             if target and summary:
-                bucket = enrichments.setdefault(normalize_url(target), [])
+                bucket = enrichments.setdefault(target, [])
                 if summary not in bucket:
                     bucket.append(summary)
             continue
@@ -125,16 +105,8 @@ def _parse_additional(raw: list[Any]) -> tuple[list[SearchResult], dict[str, lis
 def _merge_results(
     web: list[SearchResult], additional: list[SearchResult], num_results: int
 ) -> list[SearchResult]:
-    deduped_web: list[SearchResult] = []
-    web_keys: set[str] = set()
-    for item in web:
-        key = normalize_url(item.url)
-        if key not in web_keys:
-            web_keys.add(key)
-            deduped_web.append(item)
-
+    seen_keys = {normalize_url(item.url) for item in web}
     novel_additional: list[SearchResult] = []
-    seen_keys = set(web_keys)
     for item in additional:
         key = normalize_url(item.url)
         if key not in seen_keys:
@@ -142,8 +114,8 @@ def _merge_results(
             novel_additional.append(item)
 
     merged: list[SearchResult] = []
-    for i in range(max(len(deduped_web), len(novel_additional))):
-        for batch in (deduped_web, novel_additional):
+    for i in range(max(len(web), len(novel_additional))):
+        for batch in (web, novel_additional):
             if i >= len(batch):
                 continue
             merged.append(batch[i])
@@ -239,7 +211,7 @@ class FirecrawlClient(HttpSearchClient):
             parts: list[str] = []
             if desc := _optional_str(r.get("description")):
                 parts.append(desc)
-            if extras := enrichments.get(normalize_url(url)):
+            if extras := enrichments.get(url):
                 parts.extend(extras)
             snippet = "\n".join(parts) if parts else None
             web.append(SearchResult(url=url, title=_optional_str(r.get("title")), snippet=snippet))

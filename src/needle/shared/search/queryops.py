@@ -1,7 +1,32 @@
+import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
+import idna
+
 EPOCH = date(1970, 1, 1)
+MAX_DOMAIN_CHARS = 253
+_HOST_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$")
+
+
+def normalize_domain_host(value: str, *, strip_www: bool = False) -> str:
+    host = value.strip().lower()
+    if "://" in host:
+        host = host.split("://", 1)[1]
+    host = host.split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
+    if "@" in host:
+        host = host.rsplit("@", 1)[1]
+    host = host.split(":", 1)[0]
+    if host.startswith("*."):
+        host = host[2:]
+    host = host.strip(".")
+    if strip_www and host.startswith("www."):
+        host = host[4:].strip(".")
+    try:
+        host = idna.encode(host, uts46=True).decode("ascii")
+    except UnicodeError:
+        return ""
+    return host if len(host) <= MAX_DOMAIN_CHARS and _HOST_RE.match(host) else ""
 
 
 def _normalize_host(value: str) -> str:

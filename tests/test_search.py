@@ -695,6 +695,12 @@ async def test_firecrawl_normalizes_domains_validates_empty_queries_and_preserve
     assert err is None and results == []
     assert calls["json"]["includeDomains"] == ["sec.gov", "xn--bcher-kva.example"]
 
+    quoted_query = '"configure site:localhost locally"'
+    results, err = await c.search(quoted_query)
+    assert err is None and results == []
+    assert calls["json"]["query"] == quoted_query
+    assert "includeDomains" not in calls["json"]
+
     for bad_query in (
         "after:2026-06-01",
         "   ",
@@ -704,6 +710,53 @@ async def test_firecrawl_normalizes_domains_validates_empty_queries_and_preserve
         results, err = await c.search(bad_query)
         assert results is None
         assert err is not None and err["error_type"] == "invalid_query"
+
+
+async def test_firecrawl_enrichments_match_exact_url_and_web_dups_stay_intact(monkeypatch):
+    web_rows = [
+        {"url": "https://example.org/report", "title": "Default", "description": "d0"},
+        {
+            "url": "https://example.org/report?utm_source=feed",
+            "title": "UTM",
+            "description": "d1",
+        },
+        {"url": "https://example.org:8443/report", "title": "Port", "description": "d2"},
+    ]
+    base_payload = {"success": True, "data": {"web": web_rows}}
+    with_dup_supp = {
+        "success": True,
+        "data": {
+            "web": web_rows,
+            "additionalResults": [
+                {
+                    "type": "company",
+                    "role": "enrichment",
+                    "attachedToUrl": "https://example.org:8443/report",
+                    "summary": "port-only fact",
+                },
+                {
+                    "type": "paper",
+                    "url": "https://example.org/report",
+                    "title": "Dup",
+                    "summary": "dup",
+                },
+            ],
+        },
+    }
+    c = FirecrawlClient(api_key="k")
+    fake_base, _ = _canned(base_payload)
+    monkeypatch.setattr(c, "_request_json", fake_base)
+    base_results, err = await c.search("report", num_results=3)
+    assert err is None
+
+    fake_supp, _ = _canned(with_dup_supp)
+    monkeypatch.setattr(c, "_request_json", fake_supp)
+    supp_results, err = await c.search("report", num_results=3)
+    assert err is None
+
+    assert [r.url for r in supp_results] == [r.url for r in base_results]
+    assert supp_results[0].snippet == "d0"
+    assert supp_results[2].snippet == "d2\nport-only fact"
 
 
 async def test_firecrawl_factory_forwards_snippet_chars_to_highlights(monkeypatch):
