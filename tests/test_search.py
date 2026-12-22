@@ -459,6 +459,23 @@ async def test_brave_llmcontext_tolerates_malformed_payload(monkeypatch):
     assert results == []
 
 
+async def test_parallel_maps_optional_publish_date(monkeypatch):
+    payload = {
+        "results": [
+            {"url": "https://a", "publish_date": "2026-07-01"},
+            {"url": "https://b", "publish_date": None},
+            {"url": "https://c"},
+        ]
+    }
+    client = ParallelClient(api_key="k")
+    fake, _ = _canned(payload)
+    monkeypatch.setattr(client, "_request_json", fake)
+
+    results, err = await client.search("hi")
+    assert err is None
+    assert [r.published_date for r in results] == ["2026-07-01", None, None]
+
+
 async def test_parallel_joins_excerpts_and_builds_body(monkeypatch):
     payload = {"results": [{"url": "https://a", "title": "A", "excerpts": ["one", "two"]}]}
     c = ParallelClient(api_key="k")
