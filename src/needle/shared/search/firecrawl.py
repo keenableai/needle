@@ -1,9 +1,15 @@
 import re
+from datetime import date
 from typing import Any
 
 from needle.shared.metrics import normalize_url
 from needle.shared.search.base import HttpSearchClient, SearchResult, clamped_chars
-from needle.shared.search.queryops import clipped_text, normalize_domain_host, parse_ops
+from needle.shared.search.queryops import (
+    QueryOps,
+    clipped_text,
+    normalize_domain_host,
+    parse_iso_date,
+)
 
 MAX_QUERY_CHARS = 500
 MAX_LIMIT = 100
@@ -21,22 +27,49 @@ def _optional_str(value: object) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
-def _has_unusable_site(text: str) -> bool:
-    unquoted = _QUOTED_SPAN_RE.sub(" ", text)
-    return any(len(word) > 5 and word[:5].lower() == "site:" for word in unquoted.split())
+def _parse_firecrawl_ops(query: str) -> tuple[QueryOps, bool]:
+    text_parts: list[str] = []
+    sites: list[str] = []
+    after: date | None = None
+    before: date | None = None
+    invalid_site = False
 
+    def handle_unquoted(chunk: str) -> None:
+        nonlocal after, before, invalid_site
+        for word in chunk.split():
+            field, sep, value = word.partition(":")
+            key = field.lower()
+            if sep and value:
+                if key == "site":
+                    host = normalize_domain_host(value)
+                    if not host:
+                        invalid_site = True
+                    elif host not in sites:
+                        sites.append(host)
+                    continue
+                if key in ("after", "before"):
+                    parsed = parse_iso_date(value)
+                    if parsed is not None:
+                        if key == "after":
+                            after = parsed
+                        else:
+                            before = parsed
+                        continue
+            text_parts.append(word)
 
-def _normalize_domains(sites: tuple[str, ...]) -> list[str] | None:
-    domains: list[str] = []
-    seen: set[str] = set()
-    for site in sites:
-        host = normalize_domain_host(site)
-        if not host:
-            return None
-        if host not in seen:
-            seen.add(host)
-            domains.append(host)
-    return domains
+    pos = 0
+    for match in _QUOTED_SPAN_RE.finditer(query):
+        if match.start() > pos:
+            handle_unquoted(query[pos : match.start()])
+        text_parts.append(match.group(0))
+        pos = match.end()
+    if pos < len(query):
+        handle_unquoted(query[pos:])
+
+    return (
+        QueryOps(text=" ".join(text_parts), sites=tuple(sites), after=after, before=before),
+        invalid_site,
+    )
 
 
 def _bad_text_field(row: dict[str, Any], *fields: str) -> str | None:
@@ -148,24 +181,15 @@ class FirecrawlClient(HttpSearchClient):
     async def search(
         self, query: str, *, num_results: int = 10
     ) -> tuple[list[SearchResult] | None, dict[str, str] | None]:
-        ops = parse_ops(query)
-        if _has_unusable_site(ops.text):
+        ops, invalid_site = _parse_firecrawl_ops(query)
+        if invalid_site:
             return None, {
                 "error_type": "invalid_query",
                 "error_message": "Firecrawl needs a valid hostname after site:",
             }
-        include_domains: list[str] = []
-        if ops.sites:
-            normalized = _normalize_domains(ops.sites)
-            if normalized is None:
-                return None, {
-                    "error_type": "invalid_query",
-                    "error_message": "Firecrawl needs a valid hostname after site:",
-                }
-            include_domains = normalized
         if ops.after and ops.before and ops.after > ops.before:
             return [], None
-        text = ops.text or " ".join(f"site:{d}" for d in include_domains)
+        text = ops.text or ops.text_with_sites()
         if not text:
             return None, {
                 "error_type": "invalid_query",
@@ -176,8 +200,8 @@ class FirecrawlClient(HttpSearchClient):
             "limit": min(num_results, MAX_LIMIT),
             "sources": ["web"],
         }
-        if include_domains:
-            body["includeDomains"] = include_domains
+        if ops.sites:
+            body["includeDomains"] = list(ops.sites)
         date_filter: dict[str, str] = {}
         if ops.after:
             date_filter["from"] = ops.after.isoformat()

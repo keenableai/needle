@@ -701,6 +701,12 @@ async def test_firecrawl_normalizes_domains_validates_empty_queries_and_preserve
     assert calls["json"]["query"] == quoted_query
     assert "includeDomains" not in calls["json"]
 
+    mixed_query = '"compare site:localhost with site:example.org locally" site:sec.gov'
+    results, err = await c.search(mixed_query)
+    assert err is None and results == []
+    assert calls["json"]["query"] == '"compare site:localhost with site:example.org locally"'
+    assert calls["json"]["includeDomains"] == ["sec.gov"]
+
     for bad_query in (
         "after:2026-06-01",
         "   ",
