@@ -610,7 +610,17 @@ async def test_firecrawl_omits_highlights_when_uncapped_and_handles_edge_queries
         {"success": False, "error": "rate limit"},
         {"success": False},
         {"success": True, "data": {"web": "bad"}},
+        {"success": True, "data": {"web": None}},
         {"success": True, "data": {"web": [], "additionalResults": "bad"}},
+        {"success": True, "data": {"web": [], "additionalResults": None}},
+        {"success": True, "data": {"web": [{"url": ["https://example.com"]}]}},
+        {
+            "success": True,
+            "data": {
+                "web": [],
+                "additionalResults": [{"url": "https://p1", "summary": {"bad": 1}}],
+            },
+        },
     ],
 )
 async def test_firecrawl_rejects_unsuccessful_or_malformed_payload(monkeypatch, bad):
@@ -632,16 +642,29 @@ async def test_firecrawl_merges_additional_results_and_enrichments(monkeypatch):
             "web": [
                 {"url": "https://w1", "title": "W1", "description": "dw1"},
                 {"url": "https://w2", "title": "W2", "description": "dw2"},
+                {"url": "https://w3", "title": "W3", "description": "dw3"},
             ],
             "additionalResults": [
                 {
                     "type": "company",
                     "role": "enrichment",
                     "attachedToUrl": "https://w1",
-                    "summary": "extra fact",
+                    "summary": "company fact",
+                },
+                {
+                    "type": "stock",
+                    "role": "enrichment",
+                    "attachedToUrl": "https://w1",
+                    "summary": "stock fact",
+                },
+                {"type": "paper", "url": "https://w3", "title": "Dup W3", "summary": "dup3"},
+                {
+                    "type": "paper",
+                    "url": "https://w1?utm_source=feed",
+                    "title": "UTM Dup W1",
+                    "summary": "dup1",
                 },
                 {"type": "paper", "url": "https://p1", "title": "P1", "summary": "sp1"},
-                {"type": "paper", "url": "https://w2", "title": "Dup", "summary": "dup"},
             ],
         },
     }
@@ -649,11 +672,51 @@ async def test_firecrawl_merges_additional_results_and_enrichments(monkeypatch):
     fake, _ = _canned(payload)
     monkeypatch.setattr(c, "_request_json", fake)
 
-    results, err = await c.search("paper query", num_results=5)
+    results, err = await c.search("paper query", num_results=4)
     assert err is None
-    assert [r.url for r in results] == ["https://w1", "https://p1", "https://w2"]
-    assert results[0].snippet == "dw1\nextra fact"
+    assert [r.url for r in results] == ["https://w1", "https://p1", "https://w2", "https://w3"]
+    assert results[0].snippet == "dw1\ncompany fact\nstock fact"
     assert results[1].title == "P1" and results[1].snippet == "sp1"
+    assert results[3].title == "W3" and results[3].snippet == "dw3"
+
+
+async def test_firecrawl_normalizes_domains_validates_empty_queries_and_preserves_ctor(monkeypatch):
+    c = FirecrawlClient(
+        api_key="k",
+        snippet_chars=2000,
+        base_url="http://localhost:3002/",
+        max_concurrency=2,
+    )
+    assert c.base_url == "http://localhost:3002"
+    fake, calls = _canned({"success": True, "data": {"web": []}})
+    monkeypatch.setattr(c, "_request_json", fake)
+
+    results, err = await c.search("filings site:https://sec.gov:443/Archives site:bücher.example")
+    assert err is None and results == []
+    assert calls["json"]["includeDomains"] == ["sec.gov", "xn--bcher-kva.example"]
+
+    for bad_query in (
+        "after:2026-06-01",
+        "   ",
+        "filings site:localhost",
+        "filings site:bad..host",
+    ):
+        results, err = await c.search(bad_query)
+        assert results is None
+        assert err is not None and err["error_type"] == "invalid_query"
+
+
+async def test_firecrawl_factory_forwards_snippet_chars_to_highlights(monkeypatch):
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "fk")
+    clients = build_search_clients(["firecrawl"], snippet_chars=1234)
+    client = clients["firecrawl"]
+    assert isinstance(client, FirecrawlClient)
+    fake, calls = _canned({"success": True, "data": {"web": []}})
+    monkeypatch.setattr(client, "_request_json", fake)
+
+    results, err = await client.search("factory budget check")
+    assert err is None and results == []
+    assert calls["json"]["highlights"] == {"maxCharacters": 1234}
 
 
 async def test_kagi_maps_fields_and_builds_body(monkeypatch):
