@@ -79,6 +79,12 @@ def test_display_name():
     assert display_name("JOHNSON & JOHNSON") == "johnson & johnson"
     assert display_name("APPLIED MATERIALS INC /DE") == "applied materials"
     assert display_name("BANK OF AMERICA CORP /DE/") == "bank of america"
+    assert display_name("Q2 Holdings, Inc.") == "q2 holdings"
+    assert display_name("On Holding AG") == "on holding"
+    assert display_name("Nu Holdings Ltd.") == "nu holdings"
+    assert display_name("KE Holdings Inc.") == "ke holdings"
+    assert display_name("BP PLC") == "bp"
+    assert display_name("3M CO") == "3m"
 
 
 async def test_finance_rows_fields_and_gold():
