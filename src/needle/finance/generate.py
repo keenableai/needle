@@ -38,7 +38,7 @@ from needle.finance.registries import (
     lei,
     website,
 )
-from needle.finance.sources import EdgarClient, quarterly_facts
+from needle.finance.sources import EdgarClient, accession_periods, quarterly_facts
 from needle.shared.concurrency import bounded_gather
 from needle.shared.llm import GENERATION_MAX_TOKENS, REASONING_EFFORT, LLMClient
 from needle.shared.sampling import dedupe_by, shuffle_indices
@@ -226,9 +226,10 @@ async def _filings_rows(
             return []
         if not facts:
             return []
+        periods = accession_periods(facts)
         candidates: list[tuple[dict, QuarterFact]] = []
         for field in fields:
-            for fact in quarterly_facts(facts, field)[:quarters_back]:
+            for fact in quarterly_facts(facts, field, accn_periods=periods)[:quarters_back]:
                 candidates.append((row, fact))
         if not candidates:
             return []

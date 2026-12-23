@@ -27,9 +27,11 @@ from needle.shared.search import DEFAULT_SNIPPET_CHARS
 KNOWN_SUITES = ("finance", "filings", "filingdoc")
 
 
-def _parse_bool(value: bool | str, *, flag: str) -> bool:
+def _parse_bool(value: bool | int | str, *, flag: str) -> bool:
     if isinstance(value, bool):
         return value
+    if isinstance(value, int) and value in (0, 1):
+        return bool(value)
     if isinstance(value, str):
         norm = value.strip().lower()
         if norm in {"true", "1", "yes", "on"}:
@@ -74,7 +76,7 @@ class Finance:
         suites: str | tuple[str, ...] = "finance,filings,filingdoc",
         out: str = "-",
         max_companies: int = 100,
-        use_gleif: bool | str = True,
+        use_gleif: bool | int | str = True,
         min_employee_year: int = 0,
         fields: str | tuple[str, ...] = "net_income,operating_income,eps_diluted",
         per_company: int = 2,

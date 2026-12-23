@@ -208,12 +208,9 @@ def test_finance_generate_parses_use_gleif_flag(tmp_path, monkeypatch):
     monkeypatch.setattr(finance_cli, "run_generate", fake_run_generate)
 
     out = tmp_path / "out.jsonl"
-    fire.Fire(
-        finance_cli.Finance(),
-        ["generate", "--suites=finance", f"--out={out}", "--use-gleif=false"],
-    )
-    fire.Fire(
-        finance_cli.Finance(),
-        ["generate", "--suites=finance", f"--out={out}", "--use-gleif=True"],
-    )
-    assert seen_gleif == [False, True]
+    for flag in ("--use-gleif=false", "--use-gleif=0", "--use-gleif=True", "--use-gleif=1"):
+        fire.Fire(
+            finance_cli.Finance(),
+            ["generate", "--suites=finance", f"--out={out}", flag],
+        )
+    assert seen_gleif == [False, False, True, True]

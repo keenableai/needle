@@ -54,8 +54,8 @@ def html_text(html: str) -> str:
     return " ".join(" ".join(extractor.parts).split())
 
 
-def _period_by_accession(facts: dict) -> dict[str, str]:
-    periods: dict[str, str] = {}
+def accession_periods(facts: dict) -> dict[str, tuple[str, str]]:
+    periods: dict[str, tuple[str, str]] = {}
     for concept_data in facts.values():
         units = (concept_data or {}).get("units") or {}
         for rows in units.values():
@@ -69,18 +69,32 @@ def _period_by_accession(facts: dict) -> dict[str, str]:
                 end = fact.get("end")
                 if not accn or not start or not end:
                     continue
-                span_days = _span_days(str(start), str(end))
+                end_s = str(end)
+                span_days = _span_days(str(start), end_s)
                 if span_days is None or not 70 <= span_days <= 110:
                     continue
-                end_s = str(end)
-                if end_s > periods.get(accn, ""):
-                    periods[accn] = end_s
+                filed = fact.get("filed")
+                if filed:
+                    lag = _span_days(end_s, str(filed))
+                    if lag is None or lag < -5:
+                        continue
+                prev = periods.get(accn)
+                if prev is None:
+                    periods[accn] = (end_s, end_s)
+                else:
+                    periods[accn] = (min(prev[0], end_s), max(prev[1], end_s))
     return periods
 
 
-def quarterly_facts(facts: dict, field: str) -> list[QuarterFact]:
+def quarterly_facts(
+    facts: dict,
+    field: str,
+    *,
+    report_dates: dict[str, str] | None = None,
+    accn_periods: dict[str, tuple[str, str]] | None = None,
+) -> list[QuarterFact]:
     unit = CONCEPT_UNITS.get(field, "USD")
-    period_by_accn = _period_by_accession(facts)
+    period_bounds = accn_periods if accn_periods is not None else accession_periods(facts)
     concept_by_key: list[dict[tuple[int, str], list[tuple[str, float]]]] = []
     all_ends_by_key: dict[tuple[int, str], set[str]] = {}
 
@@ -103,12 +117,17 @@ def quarterly_facts(facts: dict, field: str) -> list[QuarterFact]:
                 continue
             accn = str(fact.get("accn") or "")
             filed = fact.get("filed")
-            if accn:
-                if end_s != period_by_accn.get(accn):
+            if accn and report_dates and accn in report_dates:
+                if end_s != report_dates[accn]:
+                    continue
+            elif accn:
+                bounds = period_bounds.get(accn)
+                if bounds is None or end_s != bounds[1]:
                     continue
                 if filed:
                     lag = _span_days(end_s, str(filed))
-                    if lag is None or lag < -5:
+                    has_prior_comp = (_span_days(bounds[0], bounds[1]) or 0) >= 270
+                    if lag is None or lag < -5 or (lag > 180 and not has_prior_comp):
                         continue
             elif filed:
                 lag = _span_days(end_s, str(filed))
@@ -127,18 +146,18 @@ def quarterly_facts(facts: dict, field: str) -> list[QuarterFact]:
         concept_by_key.append(by_key)
 
     conflicting: set[tuple[int, str]] = set()
-    rep_end: dict[tuple[int, str], str] = {}
+    key_bounds: dict[tuple[int, str], tuple[str, str]] = {}
     for key, ends in all_ends_by_key.items():
         ordered_ends = sorted(ends)
         if len(ordered_ends) > 1 and (_span_days(ordered_ends[0], ordered_ends[-1]) or 0) > 180:
             conflicting.add(key)
         else:
-            rep_end[key] = ordered_ends[-1]
+            key_bounds[key] = (ordered_ends[0], ordered_ends[-1])
 
-    ordered_keys = sorted(rep_end.items(), key=lambda item: item[0])
-    for i, (earlier_key, earlier_end) in enumerate(ordered_keys):
-        for later_key, later_end in ordered_keys[i + 1 :]:
-            if earlier_end >= later_end:
+    ordered_keys = sorted(key_bounds.items(), key=lambda item: item[0])
+    for i, (earlier_key, (_, earlier_max_end)) in enumerate(ordered_keys):
+        for later_key, (later_min_end, _) in ordered_keys[i + 1 :]:
+            if earlier_max_end >= later_min_end:
                 conflicting.add(earlier_key)
                 conflicting.add(later_key)
 

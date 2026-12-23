@@ -181,6 +181,73 @@ def test_quarterly_facts_keeps_late_10q_current_period_and_drops_comparative():
     assert [(f.fy, f.fp, f.value, f.end) for f in out] == [(2023, "Q1", 12_000_000.0, "2023-03-31")]
 
 
+def test_quarterly_facts_ignores_subsequent_disclosure_and_comparative_only_stub():
+    facts = {
+        "NetIncomeLoss": {
+            "units": {
+                "USD": [
+                    {
+                        **_fact(50_000_000, "2024-01-01", "2024-03-31", 2024, "Q1"),
+                        "filed": "2024-05-10",
+                        "accn": "0001-24-000010",
+                    },
+                    {
+                        **_fact(40_000_000, "2022-01-01", "2022-03-31", 2023, "Q1"),
+                        "filed": "2023-05-10",
+                        "accn": "0001-23-000010",
+                    },
+                ]
+            }
+        },
+        "CommonStockDividendsPerShareDeclared": {
+            "units": {
+                "USD/shares": [
+                    {
+                        **_fact(0.25, "2024-04-01", "2024-06-30", 2024, "Q1"),
+                        "filed": "2024-05-10",
+                        "accn": "0001-24-000010",
+                    }
+                ]
+            }
+        },
+    }
+    out = quarterly_facts(facts, "net_income")
+    assert [(f.fy, f.fp, f.value, f.end) for f in out] == [(2024, "Q1", 50_000_000.0, "2024-03-31")]
+
+
+def test_quarterly_facts_detects_cross_concept_inversion_on_emitted_end():
+    facts = {
+        "NetIncomeLoss": {
+            "units": {
+                "USD": [
+                    {
+                        **_fact(100, "2024-01-01", "2024-03-31", 2024, "Q1"),
+                        "filed": "2024-05-10",
+                        "accn": "0001-24-000001",
+                    },
+                    {
+                        **_fact(110, "2024-01-01", "2024-03-31", 2024, "Q2"),
+                        "filed": "2024-08-10",
+                        "accn": "0001-24-000002",
+                    },
+                ]
+            }
+        },
+        "ProfitLoss": {
+            "units": {
+                "USD": [
+                    {
+                        **_fact(130, "2024-04-01", "2024-06-30", 2024, "Q2"),
+                        "filed": "2024-08-10",
+                        "accn": "0001-24-000003",
+                    },
+                ]
+            }
+        },
+    }
+    assert quarterly_facts(facts, "net_income") == []
+
+
 def test_html_text_strips_markup():
     html = "<html><head><title>x</title></head><body><p>Net income was <b>$5</b></p><script>bad()</script></body></html>"
     assert html_text(html) == "Net income was $5"

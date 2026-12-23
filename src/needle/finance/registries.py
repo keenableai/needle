@@ -3,6 +3,7 @@ import re
 from datetime import UTC, date, datetime
 from typing import Any
 
+from needle.finance.canon import strip_legal
 from needle.shared.search.base import USER_AGENT, HttpSearchClient
 
 WIKIDATA_API = "https://www.wikidata.org/w/api.php"
@@ -321,41 +322,49 @@ def _renamed_from(attrs: dict[str, Any], legal_name: str) -> bool:
     )
 
 
+def _matches_issuer_name(attrs: dict[str, Any], legal_name: str) -> bool:
+    current = ((attrs.get("entity") or {}).get("legalName") or {}).get("name") or ""
+    if not current or not legal_name:
+        return False
+    if _norm_legal_name(current) == _norm_legal_name(legal_name):
+        return True
+    cur_stripped = strip_legal(current)
+    wanted_stripped = strip_legal(legal_name)
+    return bool(cur_stripped) and cur_stripped == wanted_stripped
+
+
 class GleifClient(RegistryClient):
     # GLEIF public API rate limit is 60 requests/minute.
     min_interval_s = 1.05
 
     async def lei_by_name(self, legal_name: str) -> str | None:
+        query_name = " ".join(legal_name.replace(",", " ").split())
         payload = await self._get(
             GLEIF_API,
             params={
-                "filter[entity.legalName]": legal_name,
+                "filter[entity.legalName]": query_name,
                 "filter[entity.status]": "ACTIVE",
                 "filter[registration.status]": "ISSUED",
-                "page[size]": 20,
+                "page[size]": 100,
             },
             headers={"Accept": "application/vnd.api+json"},
         )
         if not payload:
             return None
-        records = payload.get("data") or []
         pagination = (payload.get("meta") or {}).get("pagination") or {}
-        last_page = int(pagination.get("lastPage") or 1)
+        if int(pagination.get("lastPage") or 1) > 1:
+            return None
         wanted = legal_name.strip().lower()
         matches: list[str] = []
-        last_was_exact = False
-        for rec in records:
+        for rec in payload.get("data") or []:
             attrs = rec.get("attributes") or {}
-            record_name = ((attrs.get("entity") or {}).get("legalName") or {}).get("name", "")
-            is_exact = record_name.strip().lower() == wanted
-            last_was_exact = is_exact
-            if not _lei_is_active(attrs) or not is_exact:
+            if not _lei_is_active(attrs):
                 continue
-            code = attrs.get("lei") or rec.get("id")
-            if code:
-                matches.append(code)
-        if last_page > 1 and last_was_exact:
-            return None
+            record_name = ((attrs.get("entity") or {}).get("legalName") or {}).get("name", "")
+            if record_name.strip().lower() == wanted:
+                code = attrs.get("lei") or rec.get("id")
+                if code:
+                    matches.append(code)
         return matches[0] if len(matches) == 1 else None
 
     async def lei_is_current(self, lei_code: str, legal_name: str) -> bool | None:
@@ -375,4 +384,8 @@ class GleifClient(RegistryClient):
         attrs = (payload.get("data") or {}).get("attributes") or {}
         if not attrs:
             return False
-        return _lei_is_active(attrs) and not _renamed_from(attrs, legal_name)
+        return (
+            _lei_is_active(attrs)
+            and not _renamed_from(attrs, legal_name)
+            and _matches_issuer_name(attrs, legal_name)
+        )

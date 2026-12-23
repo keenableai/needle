@@ -349,7 +349,15 @@ async def test_gleif_lei_by_name_rejects_ambiguous_or_truncated_matches(monkeypa
                     "entity": {"legalName": {"name": "First Bank"}, "status": "ACTIVE"},
                     "registration": {"status": "ISSUED"},
                 },
-            }
+            },
+            {
+                "id": "LEI_HOLDINGS",
+                "attributes": {
+                    "lei": "LEI_HOLDINGS",
+                    "entity": {"legalName": {"name": "First Bank Holdings"}, "status": "ACTIVE"},
+                    "registration": {"status": "ISSUED"},
+                },
+            },
         ],
     }
     fake, _ = _canned([ambiguous, truncated])
@@ -411,13 +419,22 @@ async def test_gleif_lei_is_current_rejects_lapsed_and_renamed(monkeypatch):
             }
         }
     }
-    fake, _ = _canned([lapsed, renamed, renamed_abbrev, current, current_amp])
+    unrelated = {
+        "data": {
+            "attributes": {
+                "entity": {"legalName": {"name": "Nordic Credit Rating AS"}, "status": "ACTIVE"},
+                "registration": {"status": "ISSUED"},
+            }
+        }
+    }
+    fake, _ = _canned([lapsed, renamed, renamed_abbrev, current, current_amp, unrelated])
     monkeypatch.setattr(c, "_request_json", fake)
     assert await c.lei_is_current("8DF36O58U3QIHUCGZB18", "MARVELL TECHNOLOGY, INC.") is False
     assert await c.lei_is_current("549300LRIF3NWCU26A80", "BlackRock, Inc.") is False
     assert await c.lei_is_current("549300FL0LHI0TEZ8V48", "ORACLE CORP") is False
     assert await c.lei_is_current("549300S4KLFTLO7GSQ80", "NVIDIA Corp") is True
     assert await c.lei_is_current("FRDRIPF3EKNDJ2CQJL29", "ELI LILLY & Co") is True
+    assert await c.lei_is_current("549300MLUDYVRQOOXS22", "Apple Inc.") is False
 
 
 async def test_gleif_lei_is_current_distinguishes_404_from_transport_error(monkeypatch):
