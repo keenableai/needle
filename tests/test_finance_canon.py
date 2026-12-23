@@ -201,9 +201,22 @@ def test_money_table_reading_scales_thousands_figures_over_one_million():
     assert gold_in_text("money", 1_023_338_000, text="Operating income | $ 1,023,338 | $ 1,411,790")
     assert gold_in_text("money", 2_244_714_000, text="OPERATING INCOME | 2,493,547 | 2,244,714")
     assert gold_in_text("money", -1_439_933_000, text="Operating loss (1,439,933) (839,982)")
+    assert gold_in_text(
+        "money",
+        1_023_338_000,
+        text="(In thousands, except per share data)\nOperating income $1,023,338",
+    )
     assert not gold_in_text("money", 1_023_338_000_000, text="Operating income | 1,023,338")
-    assert not gold_in_text("money", 4_866_000_000, text="Operating income 4,866,000,0")
-    assert not gold_in_text("money", 2_500_000_000, text="revenue 2,500,000 shares")
+    assert not gold_in_text("money", 4_866_000_000, text="Operating income | 4,866,000,0")
+    assert not gold_in_text("money", 2_500_000_000, text="revenue | 2,500,000 shares")
+    assert not gold_in_text(
+        "money", 1_023_338_000, text="Operating income was $1,023,338 for the quarter"
+    )
+    assert not gold_in_text(
+        "money",
+        2_500_000_000,
+        text="Net income | $18,000\nWeighted-average shares outstanding | 2,500,000",
+    )
 
 
 def test_money_table_reading_skips_years_percentages_and_fractions():

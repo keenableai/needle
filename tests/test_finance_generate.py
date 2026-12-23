@@ -85,6 +85,7 @@ def test_display_name():
     assert display_name("KE Holdings Inc.") == "ke holdings"
     assert display_name("BP PLC") == "bp"
     assert display_name("3M CO") == "3m"
+    assert display_name("The Limited, Inc.") == "the limited, inc."
 
 
 async def test_finance_rows_fields_and_gold():

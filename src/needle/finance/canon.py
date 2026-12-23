@@ -69,7 +69,26 @@ TABLE_FIGURE_RE = re.compile(
     re.IGNORECASE,
 )
 TABLE_COUNT_NOUN_RE = re.compile(
-    r",\d|\s*(?:units?|shares?|employees?|customers?|users?|stores?|subscribers?|vehicles?|sq\.?\s*ft|acres?)\b",
+    r",\d|\s*(?:units?|shares?|employees?|headcount|customers?|users?|stores?|subscribers?|vehicles?|sq\.?\s*ft|acres?)\b",
+    re.IGNORECASE,
+)
+TABLE_COUNT_LABEL_RE = re.compile(
+    r"(?<!\bper\s)\b(?:shares?|units?|employees?|headcount|customers?|users?|stores?|subscribers?|vehicles?|sq\.?\s*ft|acres?)\b",
+    re.IGNORECASE,
+)
+MONEY_LINE_ITEM_RE = re.compile(
+    r"\b(?:revenues?|sales|income|loss(?:es)?|earnings|profits?)\b",
+    re.IGNORECASE,
+)
+THOUSANDS_HEADER_RE = re.compile(
+    r"\b(?:in\s+thousands|000'?s)\b",
+    re.IGNORECASE,
+)
+ADJACENT_TABLE_NUM_RE = re.compile(
+    r"(?:\b\d{1,3}(?:,\d{3})+\b|\(\s*[$€£¥]?\s*\d{1,3}(?:,\d{3})+\s*\))",
+)
+PROSE_CONNECTOR_RE = re.compile(
+    r"\b(?:was|were|is|of|at|to|from|reached|totaled|reported|posted|recorded)\s*$",
     re.IGNORECASE,
 )
 MONEY_CONTEXT_RE = re.compile(
@@ -322,6 +341,34 @@ def _match_amount(value: Any, aliases: tuple[str, ...], raw_text: str, *, rel_to
     return False
 
 
+def _can_scale_thousands_table_figure(raw_text: str, match: re.Match[str]) -> bool:
+    if TABLE_COUNT_NOUN_RE.match(raw_text, match.end()):
+        return False
+    line_start = raw_text.rfind("\n", 0, match.start()) + 1
+    line_end = raw_text.find("\n", match.end())
+    if line_end == -1:
+        line_end = len(raw_text)
+    line = raw_text[line_start:line_end]
+    line_prefix = raw_text[line_start : match.start()]
+    last_count = None
+    for count_match in TABLE_COUNT_LABEL_RE.finditer(line_prefix):
+        last_count = count_match
+    if last_count is not None and MONEY_LINE_ITEM_RE.search(line_prefix, last_count.end()) is None:
+        return False
+    has_thousands_header = (
+        THOUSANDS_HEADER_RE.search(raw_text, max(0, match.start() - 1000), match.end()) is not None
+    )
+    if PROSE_CONNECTOR_RE.search(line_prefix.rstrip()) and not has_thousands_header:
+        return False
+    if has_thousands_header or "|" in line or "</td>" in line.lower():
+        return True
+    rel_start = match.start() - line_start
+    rel_end = match.end() - line_start
+    return any(
+        m.end() <= rel_start or m.start() >= rel_end for m in ADJACENT_TABLE_NUM_RE.finditer(line)
+    )
+
+
 def _table_amounts(raw_text: str) -> Iterator[float]:
     raw_text = SPACE_RUN_RE.sub(" ", raw_text)
     for match in TABLE_FIGURE_RE.finditer(raw_text):
@@ -349,7 +396,7 @@ def _table_amounts(raw_text: str) -> Iterator[float]:
         elif (
             money_context
             and 1e6 <= figure < 1e9
-            and not TABLE_COUNT_NOUN_RE.match(raw_text, match.end())
+            and _can_scale_thousands_table_figure(raw_text, match)
         ):
             scales = (1.0, 1e3)
         else:

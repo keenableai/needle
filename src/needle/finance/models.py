@@ -143,7 +143,7 @@ QUARTER_TOKEN_RE = re.compile(r"^q[1-4]$")
 
 def display_name(title: str) -> str:
     tokens = [t for t in title.strip().lower().split() if not t.startswith("/")]
-    while len(tokens) > 1 and (tokens[-1] == "&" or tokens[-1].strip(".,/") in LEGAL_SUFFIXES):
+    while tokens and (tokens[-1] == "&" or tokens[-1].strip(".,/") in LEGAL_SUFFIXES):
         stripped = tokens[-1].strip(".,/")
         if len(tokens) == 2 and tokens[-1] != "&":
             stem = tokens[0].rstrip(" ,.")
