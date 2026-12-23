@@ -242,21 +242,37 @@ async def test_gleif_backfills_missing_lei():
     assert lei_rows[0]["query_origin"]["provenance"]["registry"] == "gleif"
 
 
-async def test_gleif_overrides_or_drops_stale_wikidata_lei():
+async def test_gleif_keeps_validated_wikidata_lei_and_replaces_or_drops_stale():
     wd = FakeWikidata(qids={"NVIDIA Corp": "Q1"}, claims={"Q1": NVDA_CLAIMS})
-    rows, _ = await run_generate(
+    # Validated Wikidata LEI is preserved even when GLEIF has a name-match candidate.
+    rows_valid, _ = await run_generate(
         [NVDA_SEED],
         wikidata=wd,
         sec=None,
-        gleif=FakeGleif(by_name="FRESH_GLEIF_LEI_0000"),
+        gleif=FakeGleif(by_name="OTHER_HOMONYM_LEI_00", current=True),
         suites=("finance",),
         hour_ts=HOUR,
         min_employee_year=2025,
     )
-    lei_rows = [r for r in rows if r["gold"]["field"] == "lei"]
-    assert lei_rows[0]["gold"]["value"] == "FRESH_GLEIF_LEI_0000"
-    assert lei_rows[0]["query_origin"]["provenance"]["registry"] == "gleif"
+    lei_valid = [r for r in rows_valid if r["gold"]["field"] == "lei"]
+    assert lei_valid[0]["gold"]["value"] == "549300MLUDYVRQOOXS22"
+    assert lei_valid[0]["query_origin"]["provenance"]["registry"] == "wikidata"
 
+    # Confirmed stale Wikidata LEI is replaced by unambiguous GLEIF name match.
+    rows_replaced, _ = await run_generate(
+        [NVDA_SEED],
+        wikidata=wd,
+        sec=None,
+        gleif=FakeGleif(by_name="FRESH_GLEIF_LEI_0000", current=False),
+        suites=("finance",),
+        hour_ts=HOUR,
+        min_employee_year=2025,
+    )
+    lei_replaced = [r for r in rows_replaced if r["gold"]["field"] == "lei"]
+    assert lei_replaced[0]["gold"]["value"] == "FRESH_GLEIF_LEI_0000"
+    assert lei_replaced[0]["query_origin"]["provenance"]["registry"] == "gleif"
+
+    # Confirmed stale Wikidata LEI with no unambiguous GLEIF match is dropped.
     rows_lapsed, _ = await run_generate(
         [NVDA_SEED],
         wikidata=wd,

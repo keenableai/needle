@@ -315,6 +315,49 @@ async def test_gleif_exact_name_match_only_and_active_issued(monkeypatch):
     assert await c.lei_by_name("Apple") is None
 
 
+async def test_gleif_lei_by_name_rejects_ambiguous_or_truncated_matches(monkeypatch):
+    c = GleifClient()
+    assert c.min_interval_s >= 1.0
+    ambiguous = {
+        "meta": {"pagination": {"lastPage": 1}},
+        "data": [
+            {
+                "id": "LEI_NJ",
+                "attributes": {
+                    "lei": "LEI_NJ",
+                    "entity": {"legalName": {"name": "First Bank"}, "status": "ACTIVE"},
+                    "registration": {"status": "ISSUED"},
+                },
+            },
+            {
+                "id": "LEI_NC",
+                "attributes": {
+                    "lei": "LEI_NC",
+                    "entity": {"legalName": {"name": "First Bank"}, "status": "ACTIVE"},
+                    "registration": {"status": "ISSUED"},
+                },
+            },
+        ],
+    }
+    truncated = {
+        "meta": {"pagination": {"lastPage": 2}},
+        "data": [
+            {
+                "id": "LEI_ONLY_ON_PAGE1",
+                "attributes": {
+                    "lei": "LEI_ONLY_ON_PAGE1",
+                    "entity": {"legalName": {"name": "First Bank"}, "status": "ACTIVE"},
+                    "registration": {"status": "ISSUED"},
+                },
+            }
+        ],
+    }
+    fake, _ = _canned([ambiguous, truncated])
+    monkeypatch.setattr(c, "_request_json", fake)
+    assert await c.lei_by_name("First Bank") is None
+    assert await c.lei_by_name("First Bank") is None
+
+
 async def test_gleif_lei_is_current_rejects_lapsed_and_renamed(monkeypatch):
     c = GleifClient()
     lapsed = {
@@ -340,6 +383,18 @@ async def test_gleif_lei_is_current_rejects_lapsed_and_renamed(monkeypatch):
             }
         }
     }
+    renamed_abbrev = {
+        "data": {
+            "attributes": {
+                "entity": {
+                    "legalName": {"name": "ORACLE SYSTEMS CORPORATION"},
+                    "status": "ACTIVE",
+                    "otherNames": [{"name": "Oracle Corporation", "type": "PREVIOUS_LEGAL_NAME"}],
+                },
+                "registration": {"status": "ISSUED"},
+            }
+        }
+    }
     current = {
         "data": {
             "attributes": {
@@ -348,9 +403,35 @@ async def test_gleif_lei_is_current_rejects_lapsed_and_renamed(monkeypatch):
             }
         }
     }
-    fake, _ = _canned([lapsed, renamed, current, None])
+    current_amp = {
+        "data": {
+            "attributes": {
+                "entity": {"legalName": {"name": "ELI LILLY AND COMPANY"}, "status": "ACTIVE"},
+                "registration": {"status": "ISSUED"},
+            }
+        }
+    }
+    fake, _ = _canned([lapsed, renamed, renamed_abbrev, current, current_amp])
     monkeypatch.setattr(c, "_request_json", fake)
     assert await c.lei_is_current("8DF36O58U3QIHUCGZB18", "MARVELL TECHNOLOGY, INC.") is False
     assert await c.lei_is_current("549300LRIF3NWCU26A80", "BlackRock, Inc.") is False
+    assert await c.lei_is_current("549300FL0LHI0TEZ8V48", "ORACLE CORP") is False
     assert await c.lei_is_current("549300S4KLFTLO7GSQ80", "NVIDIA Corp") is True
+    assert await c.lei_is_current("FRDRIPF3EKNDJ2CQJL29", "ELI LILLY & Co") is True
+
+
+async def test_gleif_lei_is_current_distinguishes_404_from_transport_error(monkeypatch):
+    c = GleifClient()
+    responses = iter(
+        [
+            (None, {"error_type": "http_error", "error_message": "404: Not Found"}),
+            (None, {"error_type": "timeout", "error_message": "timed out"}),
+        ]
+    )
+
+    async def fake_request_json(method, url, **kwargs):
+        return next(responses)
+
+    monkeypatch.setattr(c, "_request_json", fake_request_json)
+    assert await c.lei_is_current("00000000000000000000", "Fake Corp") is False
     assert await c.lei_is_current("549300S4KLFTLO7GSQ80", "NVIDIA Corp") is None

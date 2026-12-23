@@ -124,6 +124,63 @@ def test_quarterly_facts_drops_chronologically_inverted_fiscal_quarters():
     ]
 
 
+def test_quarterly_facts_propagates_conflicts_across_fallback_concepts():
+    facts = {
+        "NetIncomeLoss": {
+            "units": {
+                "USD": [
+                    {
+                        **_fact(100, "2024-01-01", "2024-03-31", 2024, "Q1"),
+                        "filed": "2024-05-10",
+                        "accn": "0001-24-000001",
+                    },
+                    {
+                        **_fact(120, "2025-01-01", "2025-03-31", 2024, "Q1"),
+                        "filed": "2025-05-10",
+                        "accn": "0001-25-000001",
+                    },
+                ]
+            }
+        },
+        "ProfitLoss": {
+            "units": {
+                "USD": [
+                    {
+                        **_fact(120, "2025-01-01", "2025-03-31", 2024, "Q1"),
+                        "filed": "2025-05-10",
+                        "accn": "0001-25-000001",
+                    },
+                ]
+            }
+        },
+    }
+    assert quarterly_facts(facts, "net_income") == []
+
+
+def test_quarterly_facts_keeps_late_10q_current_period_and_drops_comparative():
+    # Late Q1 FY2023 10-Q filed >180 days after quarter end (e.g. Nov 2023 for Mar 2023 quarter).
+    facts = {
+        "NetIncomeLoss": {
+            "units": {
+                "USD": [
+                    {
+                        **_fact(10_000_000, "2022-01-01", "2022-03-31", 2023, "Q1"),
+                        "filed": "2023-11-20",
+                        "accn": "0001558370-23-019225",
+                    },
+                    {
+                        **_fact(12_000_000, "2023-01-01", "2023-03-31", 2023, "Q1"),
+                        "filed": "2023-11-20",
+                        "accn": "0001558370-23-019225",
+                    },
+                ]
+            }
+        }
+    }
+    out = quarterly_facts(facts, "net_income")
+    assert [(f.fy, f.fp, f.value, f.end) for f in out] == [(2023, "Q1", 12_000_000.0, "2023-03-31")]
+
+
 def test_html_text_strips_markup():
     html = "<html><head><title>x</title></head><body><p>Net income was <b>$5</b></p><script>bad()</script></body></html>"
     assert html_text(html) == "Net income was $5"

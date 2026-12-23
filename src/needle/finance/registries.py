@@ -287,6 +287,21 @@ class SecClient(RegistryClient):
         return facts or None
 
 
+_LEGAL_FORM_EQUIV = {
+    "corp": "corporation",
+    "inc": "incorporated",
+    "co": "company",
+    "ltd": "limited",
+    "&": "and",
+}
+_LEGAL_PUNCT_RE = re.compile(r"[.,/\\-]+")
+
+
+def _norm_legal_name(name: str) -> str:
+    cleaned = _LEGAL_PUNCT_RE.sub(" ", name.strip().lower().replace("&", " & "))
+    return " ".join(_LEGAL_FORM_EQUIV.get(tok, tok) for tok in cleaned.split())
+
+
 def _lei_is_active(attrs: dict[str, Any]) -> bool:
     entity_status = (attrs.get("entity") or {}).get("status")
     reg_status = (attrs.get("registration") or {}).get("status")
@@ -295,39 +310,66 @@ def _lei_is_active(attrs: dict[str, Any]) -> bool:
 
 def _renamed_from(attrs: dict[str, Any], legal_name: str) -> bool:
     entity = attrs.get("entity") or {}
-    current = ((entity.get("legalName") or {}).get("name") or "").strip().lower()
-    wanted = legal_name.strip().lower()
+    current = _norm_legal_name((entity.get("legalName") or {}).get("name") or "")
+    wanted = _norm_legal_name(legal_name)
     if not wanted or current == wanted:
         return False
     return any(
         other.get("type") == "PREVIOUS_LEGAL_NAME"
-        and (other.get("name") or "").strip().lower() == wanted
+        and _norm_legal_name(other.get("name") or "") == wanted
         for other in entity.get("otherNames") or []
     )
 
 
 class GleifClient(RegistryClient):
+    # GLEIF public API rate limit is 60 requests/minute.
+    min_interval_s = 1.05
+
     async def lei_by_name(self, legal_name: str) -> str | None:
         payload = await self._get(
             GLEIF_API,
-            params={"filter[entity.legalName]": legal_name, "page[size]": 5},
+            params={
+                "filter[entity.legalName]": legal_name,
+                "filter[entity.status]": "ACTIVE",
+                "filter[registration.status]": "ISSUED",
+                "page[size]": 20,
+            },
             headers={"Accept": "application/vnd.api+json"},
         )
+        if not payload:
+            return None
+        records = payload.get("data") or []
+        pagination = (payload.get("meta") or {}).get("pagination") or {}
+        last_page = int(pagination.get("lastPage") or 1)
         wanted = legal_name.strip().lower()
-        for rec in (payload or {}).get("data") or []:
+        matches: list[str] = []
+        last_was_exact = False
+        for rec in records:
             attrs = rec.get("attributes") or {}
-            if not _lei_is_active(attrs):
-                continue
             record_name = ((attrs.get("entity") or {}).get("legalName") or {}).get("name", "")
-            if record_name.strip().lower() == wanted:
-                return attrs.get("lei") or rec.get("id")
-        return None
+            is_exact = record_name.strip().lower() == wanted
+            last_was_exact = is_exact
+            if not _lei_is_active(attrs) or not is_exact:
+                continue
+            code = attrs.get("lei") or rec.get("id")
+            if code:
+                matches.append(code)
+        if last_page > 1 and last_was_exact:
+            return None
+        return matches[0] if len(matches) == 1 else None
 
     async def lei_is_current(self, lei_code: str, legal_name: str) -> bool | None:
-        payload = await self._get(
+        payload, err = await self._request_json(
+            "GET",
             f"{GLEIF_API}/{lei_code}",
             headers={"Accept": "application/vnd.api+json"},
         )
+        if err is not None:
+            if err.get("error_type") == "http_error" and str(
+                err.get("error_message") or ""
+            ).startswith("404:"):
+                return False
+            return None
         if payload is None:
             return None
         attrs = (payload.get("data") or {}).get("attributes") or {}

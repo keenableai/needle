@@ -54,12 +54,39 @@ def html_text(html: str) -> str:
     return " ".join(" ".join(extractor.parts).split())
 
 
+def _period_by_accession(facts: dict) -> dict[str, str]:
+    periods: dict[str, str] = {}
+    for concept_data in facts.values():
+        units = (concept_data or {}).get("units") or {}
+        for rows in units.values():
+            if not isinstance(rows, list):
+                continue
+            for fact in rows:
+                if fact.get("form") != "10-Q":
+                    continue
+                accn = str(fact.get("accn") or "")
+                start = fact.get("start")
+                end = fact.get("end")
+                if not accn or not start or not end:
+                    continue
+                span_days = _span_days(str(start), str(end))
+                if span_days is None or not 70 <= span_days <= 110:
+                    continue
+                end_s = str(end)
+                if end_s > periods.get(accn, ""):
+                    periods[accn] = end_s
+    return periods
+
+
 def quarterly_facts(facts: dict, field: str) -> list[QuarterFact]:
     unit = CONCEPT_UNITS.get(field, "USD")
+    period_by_accn = _period_by_accession(facts)
+    concept_by_key: list[dict[tuple[int, str], list[tuple[str, float]]]] = []
+    all_ends_by_key: dict[tuple[int, str], set[str]] = {}
+
     for concept in QUARTERLY_CONCEPTS[field]:
         raw_rows = ((facts.get(concept, {}) or {}).get("units", {}) or {}).get(unit, [])
-        candidates: list[tuple[int, str, str, str, float]] = []
-        max_end_by_accn: dict[str, str] = {}
+        by_key: dict[tuple[int, str], list[tuple[str, float]]] = {}
         for fact in raw_rows:
             fp = fact.get("fp")
             fy = fact.get("fy")
@@ -70,49 +97,58 @@ def quarterly_facts(facts: dict, field: str) -> list[QuarterFact]:
                 continue
             if val is None or not start:
                 continue
-            span_days = _span_days(start, end)
+            end_s = str(end)
+            span_days = _span_days(str(start), end_s)
             if span_days is None or not 70 <= span_days <= 110:
                 continue
+            accn = str(fact.get("accn") or "")
             filed = fact.get("filed")
-            if filed:
-                lag = _span_days(str(end), str(filed))
+            if accn:
+                if end_s != period_by_accn.get(accn):
+                    continue
+                if filed:
+                    lag = _span_days(end_s, str(filed))
+                    if lag is None or lag < -5:
+                        continue
+            elif filed:
+                lag = _span_days(end_s, str(filed))
                 if lag is None or not -5 <= lag <= 180:
                     continue
-            accn = str(fact.get("accn") or "")
-            end_s = str(end)
-            if accn and end_s > max_end_by_accn.get(accn, ""):
-                max_end_by_accn[accn] = end_s
-            candidates.append((int(fy), str(fp), end_s, accn, float(val)))
-        if not candidates:
-            continue
-        by_key: dict[tuple[int, str], list[tuple[str, float]]] = {}
-        for fy_i, fp_s, end_s, accn, val_f in candidates:
-            if accn and end_s != max_end_by_accn[accn]:
-                continue
             try:
                 end_year = date.fromisoformat(end_s).year
             except ValueError:
                 continue
+            fy_i = int(fy)
             if abs(end_year - fy_i) > 1:
                 continue
-            by_key.setdefault((fy_i, fp_s), []).append((end_s, val_f))
-        best: dict[tuple[int, str], QuarterFact] = {}
+            key = (fy_i, str(fp))
+            by_key.setdefault(key, []).append((end_s, float(val)))
+            all_ends_by_key.setdefault(key, set()).add(end_s)
+        concept_by_key.append(by_key)
+
+    conflicting: set[tuple[int, str]] = set()
+    rep_end: dict[tuple[int, str], str] = {}
+    for key, ends in all_ends_by_key.items():
+        ordered_ends = sorted(ends)
+        if len(ordered_ends) > 1 and (_span_days(ordered_ends[0], ordered_ends[-1]) or 0) > 180:
+            conflicting.add(key)
+        else:
+            rep_end[key] = ordered_ends[-1]
+
+    ordered_keys = sorted(rep_end.items(), key=lambda item: item[0])
+    for i, (earlier_key, earlier_end) in enumerate(ordered_keys):
+        for later_key, later_end in ordered_keys[i + 1 :]:
+            if earlier_end >= later_end:
+                conflicting.add(earlier_key)
+                conflicting.add(later_key)
+
+    for by_key in concept_by_key:
+        valid: list[QuarterFact] = []
         for (fy_i, fp_s), entries in by_key.items():
-            ends = sorted({e for e, _ in entries})
-            if len(ends) > 1 and (_span_days(ends[0], ends[-1]) or 0) > 180:
+            if (fy_i, fp_s) in conflicting:
                 continue
             best_end, best_val = max(entries, key=lambda item: item[0])
-            best[(fy_i, fp_s)] = QuarterFact(
-                field=field, value=best_val, fy=fy_i, fp=fp_s, end=best_end
-            )
-        ordered = sorted(best.values(), key=lambda f: (f.fy, f.fp))
-        inverted: set[tuple[int, str]] = set()
-        for i, earlier in enumerate(ordered):
-            for later in ordered[i + 1 :]:
-                if earlier.end >= later.end:
-                    inverted.add((earlier.fy, earlier.fp))
-                    inverted.add((later.fy, later.fp))
-        valid = [f for f in ordered if (f.fy, f.fp) not in inverted]
+            valid.append(QuarterFact(field=field, value=best_val, fy=fy_i, fp=fp_s, end=best_end))
         if valid:
             return sorted(valid, key=lambda f: f.end, reverse=True)
     return []

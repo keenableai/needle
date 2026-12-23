@@ -27,6 +27,18 @@ from needle.shared.search import DEFAULT_SNIPPET_CHARS
 KNOWN_SUITES = ("finance", "filings", "filingdoc")
 
 
+def _parse_bool(value: bool | str, *, flag: str) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        norm = value.strip().lower()
+        if norm in {"true", "1", "yes", "on"}:
+            return True
+        if norm in {"false", "0", "no", "off"}:
+            return False
+    raise SystemExit(f"error: {flag} expects a boolean, got {value!r}")
+
+
 def _gold_ok(gold: dict) -> bool:
     if not gold.get("field") or not gold.get("field_type"):
         return False
@@ -62,7 +74,7 @@ class Finance:
         suites: str | tuple[str, ...] = "finance,filings,filingdoc",
         out: str = "-",
         max_companies: int = 100,
-        use_gleif: bool = True,
+        use_gleif: bool | str = True,
         min_employee_year: int = 0,
         fields: str | tuple[str, ...] = "net_income,operating_income,eps_diluted",
         per_company: int = 2,
@@ -84,12 +96,13 @@ class Finance:
             min_employee_year = now.year - 1
         seed = resolve_seed(seed, hour_ts)
 
+        use_gleif_enabled = _parse_bool(use_gleif, flag="--use-gleif")
         concurrency = max(1, registry_concurrency)
         sec = SecClient(max_concurrency=concurrency)
         wikidata = WikidataClient(max_concurrency=concurrency) if "finance" in suite_names else None
         gleif = (
             GleifClient(max_concurrency=concurrency)
-            if use_gleif and "finance" in suite_names
+            if use_gleif_enabled and "finance" in suite_names
             else None
         )
         edgar = EdgarClient(max_concurrency=concurrency) if "filingdoc" in suite_names else None
