@@ -73,7 +73,8 @@ TABLE_COUNT_NOUN_RE = re.compile(
     re.IGNORECASE,
 )
 TABLE_COUNT_LABEL_RE = re.compile(
-    r"(?<!\bper\s)\b(?:shares?|units?|employees?|headcount|customers?|users?|stores?|subscribers?|vehicles?|sq\.?\s*ft|acres?)\b",
+    r"(?<!\bper\s)(?<!\bfrom\s)(?<!\bto\s)(?<!\bby\s)"
+    r"\b(?:shares?|units?|employees?|headcount|customers?|users?|stores?|subscribers?|vehicles?|sq\.?\s*ft|acres?)\b",
     re.IGNORECASE,
 )
 MONEY_LINE_ITEM_RE = re.compile(
@@ -84,11 +85,21 @@ THOUSANDS_HEADER_RE = re.compile(
     r"\b(?:in\s+thousands|000'?s)\b",
     re.IGNORECASE,
 )
-ADJACENT_TABLE_NUM_RE = re.compile(
-    r"(?:\b\d{1,3}(?:,\d{3})+\b|\(\s*[$€£¥]?\s*\d{1,3}(?:,\d{3})+\s*\))",
+LEFT_CELL_DELIM_RE = re.compile(r"(?:\||<t[dh][^>]*>)\s*(?:[$€£¥]\s*)?$", re.IGNORECASE)
+RIGHT_CELL_DELIM_RE = re.compile(r"^\s*(?:\||</t[dh]>)", re.IGNORECASE)
+LEFT_ADJACENT_NUM_RE = re.compile(
+    r"(?:^|[ \t|>])(?P<paren>\(\s*)?(?P<curr>[$€£¥]\s*)?(?P<neg>-)?"
+    r"(?P<num>\d{1,3}(?:,\d{3})+|\d{3,})(?:\.\d+)?\s*(?(paren)\))"
+    r"\s*(?:\||</t[dh]>\s*<t[dh][^>]*>)?\s*(?:[$€£¥]\s*)?$",
+    re.IGNORECASE,
+)
+RIGHT_ADJACENT_NUM_RE = re.compile(
+    r"^\s*(?:\||</t[dh]>\s*<t[dh][^>]*>)?\s*(?P<paren>\(\s*)?(?P<curr>[$€£¥]\s*)?(?P<neg>-)?"
+    r"(?P<num>\d{1,3}(?:,\d{3})+|\d{3,})(?:\.\d+)?\s*(?(paren)\))(?![\w.])",
+    re.IGNORECASE,
 )
 PROSE_CONNECTOR_RE = re.compile(
-    r"\b(?:was|were|is|of|at|to|from|reached|totaled|reported|posted|recorded)\s*$",
+    r"\b(?:was|were|is|of|at|to|from|reached|totaled|reported|posted|recorded|exceeded)\s*$",
     re.IGNORECASE,
 )
 MONEY_CONTEXT_RE = re.compile(
@@ -341,36 +352,53 @@ def _match_amount(value: Any, aliases: tuple[str, ...], raw_text: str, *, rel_to
     return False
 
 
-def _can_scale_thousands_table_figure(raw_text: str, match: re.Match[str]) -> bool:
-    if TABLE_COUNT_NOUN_RE.match(raw_text, match.end()):
+def _adjacent_is_figure(match: re.Match[str] | None) -> bool:
+    if match is None:
         return False
-    line_start = raw_text.rfind("\n", 0, match.start()) + 1
-    line_end = raw_text.find("\n", match.end())
-    if line_end == -1:
-        line_end = len(raw_text)
-    line = raw_text[line_start:line_end]
-    line_prefix = raw_text[line_start : match.start()]
-    last_count = None
-    for count_match in TABLE_COUNT_LABEL_RE.finditer(line_prefix):
-        last_count = count_match
-    if last_count is not None and MONEY_LINE_ITEM_RE.search(line_prefix, last_count.end()) is None:
+    num = match.group("num")
+    if (
+        "," not in num
+        and not match.group("curr")
+        and not match.group("paren")
+        and not match.group("neg")
+        and YEAR_RE.fullmatch(num) is not None
+    ):
         return False
-    has_thousands_header = (
-        THOUSANDS_HEADER_RE.search(raw_text, max(0, match.start() - 1000), match.end()) is not None
-    )
-    if PROSE_CONNECTOR_RE.search(line_prefix.rstrip()) and not has_thousands_header:
+    return True
+
+
+def _has_cell_table_evidence(
+    raw_text: str,
+    match: re.Match[str],
+    line_start: int,
+    line_end: int,
+    *,
+    has_thousands_header: bool,
+) -> bool:
+    left_window = raw_text[max(line_start, match.start() - 40) : match.start()]
+    if PROSE_CONNECTOR_RE.search(left_window.rstrip()) and not has_thousands_header:
         return False
-    if has_thousands_header or "|" in line or "</td>" in line.lower():
+    if has_thousands_header:
         return True
-    rel_start = match.start() - line_start
-    rel_end = match.end() - line_start
-    return any(
-        m.end() <= rel_start or m.start() >= rel_end for m in ADJACENT_TABLE_NUM_RE.finditer(line)
+    right_window = raw_text[match.end() : min(line_end, match.end() + 40)]
+    if LEFT_CELL_DELIM_RE.search(left_window) or RIGHT_CELL_DELIM_RE.search(right_window):
+        return True
+    return _adjacent_is_figure(LEFT_ADJACENT_NUM_RE.search(left_window)) or _adjacent_is_figure(
+        RIGHT_ADJACENT_NUM_RE.search(right_window)
     )
 
 
 def _table_amounts(raw_text: str) -> Iterator[float]:
     raw_text = SPACE_RUN_RE.sub(" ", raw_text)
+    line_start = 0
+    line_end = raw_text.find("\n")
+    if line_end == -1:
+        line_end = len(raw_text)
+    label_scan_pos = 0
+    last_count_end = -1
+    last_money_end = -1
+    thousands_scan_pos = 0
+    last_thousands_end = -10_000
     for match in TABLE_FIGURE_RE.finditer(raw_text):
         paren_currency, paren_open, currency, minus, digits, decimals, paren_close, unit = (
             match.groups()
@@ -379,6 +407,14 @@ def _table_amounts(raw_text: str) -> Iterator[float]:
         figure = float(digits.replace(",", "") + (decimals or ""))
         if figure < 1:
             continue
+        while match.start() > line_end:
+            line_start = line_end + 1
+            line_end = raw_text.find("\n", line_start)
+            if line_end == -1:
+                line_end = len(raw_text)
+            label_scan_pos = line_start
+            last_count_end = -1
+            last_money_end = -1
         year_like = "," not in digits and not decimals and 1900 <= figure <= 2100
         money_context = MONEY_CONTEXT_RE.search(
             raw_text, max(0, match.start() - MONEY_CONTEXT_CHARS), match.end()
@@ -396,9 +432,29 @@ def _table_amounts(raw_text: str) -> Iterator[float]:
         elif (
             money_context
             and 1e6 <= figure < 1e9
-            and _can_scale_thousands_table_figure(raw_text, match)
+            and not TABLE_COUNT_NOUN_RE.match(raw_text, match.end())
         ):
-            scales = (1.0, 1e3)
+            if label_scan_pos < match.start():
+                for m in TABLE_COUNT_LABEL_RE.finditer(raw_text, label_scan_pos, match.start()):
+                    last_count_end = m.end()
+                for m in MONEY_LINE_ITEM_RE.finditer(raw_text, label_scan_pos, match.start()):
+                    last_money_end = m.end()
+                label_scan_pos = match.end()
+            if thousands_scan_pos < match.start():
+                for m in THOUSANDS_HEADER_RE.finditer(raw_text, thousands_scan_pos, match.start()):
+                    last_thousands_end = m.end()
+                thousands_scan_pos = match.start()
+            has_thousands_header = match.start() - last_thousands_end <= 1000
+            if last_count_end <= last_money_end and _has_cell_table_evidence(
+                raw_text,
+                match,
+                line_start,
+                line_end,
+                has_thousands_header=has_thousands_header,
+            ):
+                scales = (1.0, 1e3)
+            else:
+                scales = (1.0,)
         else:
             scales = (1.0,)
         sign = -1.0 if explicit_neg or prose_loss else 1.0
