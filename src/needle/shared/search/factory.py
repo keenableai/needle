@@ -26,6 +26,7 @@ from needle.shared.search.sofya import SofyaClient
 from needle.shared.search.tavily import TavilyClient
 from needle.shared.search.tinyfish import TinyFishClient
 from needle.shared.search.webiq import WebIqClient
+from needle.shared.search.webz import WebzNewsClient
 from needle.shared.search.yep import YepClient
 from needle.shared.search.you import YouClient
 
@@ -152,6 +153,10 @@ def _build_epochal(api_key: str | None, snippet_chars: int) -> SearchClient:
     return EpochalClient(api_key=api_key or "")
 
 
+def _build_webz_news(api_key: str | None, snippet_chars: int) -> SearchClient:
+    return WebzNewsClient(api_key=api_key or "")
+
+
 def _build_claude(api_key: str | None, snippet_chars: int) -> SearchClient:
     return ClaudeSearchClient(api_key=api_key or "")
 
@@ -211,6 +216,7 @@ ENGINES: dict[str, EngineSpec] = {
     "sofya": EngineSpec(key_env="SOFYA_API_KEY", key_required=True, build=_build_sofya),
     "webiq": EngineSpec(key_env="WEBIQ_API_TOKEN", key_required=True, build=_build_webiq),
     "epochal": EngineSpec(key_env="EPOCHAL_API_KEY", key_required=True, build=_build_epochal),
+    "webz-news": EngineSpec(key_env="WEBZ_API_TOKEN", key_required=True, build=_build_webz_news),
     "claude-search": EngineSpec(
         key_env="ANTHROPIC_API_KEY", key_required=True, build=_build_claude
     ),

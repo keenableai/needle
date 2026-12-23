@@ -36,6 +36,7 @@ from needle.shared.search import (
     TavilyClient,
     TinyFishClient,
     WebIqClient,
+    WebzNewsClient,
     YepClient,
     YouClient,
     build_search_clients,
@@ -1278,6 +1279,153 @@ async def test_epochal_reports_malformed_results(monkeypatch, payload):
     assert err["error_message"]
 
 
+async def test_webz_news_maps_fields_and_builds_body(monkeypatch):
+    payload = {
+        "results": [
+            {
+                "article": {
+                    "url": "https://a",
+                    "title": "Title A",
+                    "published_at": "2026-12-02T21:30:00Z",
+                    "summary": "Summary A",
+                },
+                "chunk": {"text": "Body A"},
+            },
+            {
+                "article": {"url": "https://b", "title": "", "published_at": "", "summary": ""},
+                "chunk": {"text": ""},
+            },
+            {"article": {"title": "no url"}, "chunk": {"text": "x"}},
+            "not a dict",
+        ]
+    }
+    c = WebzNewsClient(api_key="tok")
+    fake, calls = _canned(payload)
+    monkeypatch.setattr(c, "_request_json", fake)
+
+    results, err = await c.search(
+        "hi site:sec.gov site:nasdaq.com after:2026-06-01 before:2026-06-30", num_results=5
+    )
+    assert err is None
+    assert results == [
+        SearchResult(
+            url="https://a",
+            title="Title A",
+            snippet="Summary A\n\nBody A",
+            published_date="2026-12-02T21:30:00Z",
+        ),
+        SearchResult(url="https://b"),
+    ]
+    assert calls["method"] == "POST"
+    assert calls["url"] == "https://api.webz.io/api/news/context"
+    assert calls["json"] == {
+        "query": "hi",
+        "k": 5,
+        "filters": {
+            "domain": ["sec.gov", "nasdaq.com"],
+            "published_from": "2026-06-01",
+            "published_to": "2026-06-30",
+        },
+    }
+    assert calls["headers"]["Authorization"] == "Bearer tok"
+
+
+async def test_webz_news_snippet_falls_back_to_summary(monkeypatch):
+    c = WebzNewsClient(api_key="tok")
+    payload = {
+        "results": [
+            {"article": {"url": "https://a", "summary": "summary only"}, "chunk": {}},
+            {
+                "article": {"url": "https://b", "summary": "lead"},
+                "chunk": {"text": "lead and body"},
+            },
+        ]
+    }
+    fake, _ = _canned(payload)
+    monkeypatch.setattr(c, "_request_json", fake)
+    results, _ = await c.search("q")
+    assert [r.snippet for r in results] == ["summary only", "lead and body"]
+
+
+async def test_webz_news_empty_results(monkeypatch):
+    c = WebzNewsClient(api_key="tok")
+    fake, _ = _canned({"results": []})
+    monkeypatch.setattr(c, "_request_json", fake)
+    results, err = await c.search("q")
+    assert err is None
+    assert results == []
+
+
+async def test_webz_news_clamps_k_and_query_chars(monkeypatch):
+    c = WebzNewsClient(api_key="tok")
+    fake, calls = _canned({"results": []})
+    monkeypatch.setattr(c, "_request_json", fake)
+    assert await c.search("longword " * 90, num_results=200) == ([], None)
+    assert calls["json"]["k"] == 100
+    assert len(calls["json"]["query"]) <= 750
+    assert "filters" not in calls["json"]
+
+
+async def test_webz_news_clamps_query_words(monkeypatch):
+    c = WebzNewsClient(api_key="tok")
+    fake, calls = _canned({"results": []})
+    monkeypatch.setattr(c, "_request_json", fake)
+    await c.search("news " * 101)
+    assert len(calls["json"]["query"]) < 750
+    assert len(calls["json"]["query"].split()) == 100
+
+
+async def test_webz_news_drops_non_string_fields(monkeypatch):
+    c = WebzNewsClient(api_key="tok")
+    payload = {
+        "results": [
+            {
+                "article": {
+                    "url": "https://a",
+                    "title": ["Headline"],
+                    "summary": "summary",
+                    "published_at": 1765000000,
+                },
+                "chunk": {"text": {"nested": "x"}},
+            }
+        ]
+    }
+    fake, _ = _canned(payload)
+    monkeypatch.setattr(c, "_request_json", fake)
+    results, err = await c.search("q")
+    assert err is None
+    assert results == [SearchResult(url="https://a", snippet="summary")]
+
+
+async def test_webz_news_reports_hits_without_urls(monkeypatch):
+    c = WebzNewsClient(api_key="tok")
+    fake, _ = _canned({"results": [{"article": None}, {"article": {"url": 7}}]})
+    monkeypatch.setattr(c, "_request_json", fake)
+    results, err = await c.search("q")
+    assert results is None
+    assert err is not None and err["error_type"] == "bad_json"
+
+
+async def test_webz_news_omits_published_to_at_max_date(monkeypatch):
+    c = WebzNewsClient(api_key="tok")
+    fake, calls = _canned({"results": []})
+    monkeypatch.setattr(c, "_request_json", fake)
+    assert await c.search("filings before:9999-12-31") == ([], None)
+    assert calls["json"] == {"query": "filings", "k": 10}
+
+
+@pytest.mark.parametrize("payload", [{}, {"results": None}, {"results": {}}, []])
+async def test_webz_news_reports_malformed_results(monkeypatch, payload):
+    c = WebzNewsClient(api_key="tok")
+    fake, _ = _canned(payload)
+    monkeypatch.setattr(c, "_request_json", fake)
+    results, err = await c.search("hi")
+    assert results is None
+    assert err is not None
+    assert err["error_type"] == "bad_json"
+    assert err["error_message"]
+
+
 async def test_sofya_maps_fields_and_builds_body(monkeypatch):
     payload = {
         "results": [
@@ -2013,6 +2161,7 @@ def test_factory_builds_new_engines(monkeypatch):
     monkeypatch.setenv("SELTZ_API_KEY", "slk")
     monkeypatch.setenv("WEBIQ_API_TOKEN", "wk")
     monkeypatch.setenv("EPOCHAL_API_KEY", "epk")
+    monkeypatch.setenv("WEBZ_API_TOKEN", "wzt")
     monkeypatch.setenv("YEP_API_KEY", "yek")
     monkeypatch.setenv("SOFYA_API_KEY", "sfk")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "ak")
@@ -2041,6 +2190,7 @@ def test_factory_builds_new_engines(monkeypatch):
             "seltz",
             "webiq",
             "epochal",
+            "webz-news",
             "yep",
             "sofya",
         ]
@@ -2092,6 +2242,8 @@ def test_factory_builds_new_engines(monkeypatch):
     assert clients["webiq"].api_key == "wk"
     assert isinstance(clients["epochal"], EpochalClient)
     assert clients["epochal"].api_key == "epk"
+    assert isinstance(clients["webz-news"], WebzNewsClient)
+    assert clients["webz-news"].api_key == "wzt"
     assert isinstance(clients["yep"], YepClient)
     assert clients["yep"].api_key == "yek"
     assert isinstance(clients["sofya"], SofyaClient)
@@ -2669,6 +2821,20 @@ async def test_brave_freshness_fills_open_ends(monkeypatch):
                 "domains": ["sec.gov"],
                 "published_after": "2026-06-01T00:00:00Z",
                 "published_before": "2026-07-01T00:00:00Z",
+            },
+        ),
+        (
+            lambda: WebzNewsClient(api_key="k"),
+            {"results": []},
+            "json",
+            {
+                "query": "acme filing",
+                "k": 10,
+                "filters": {
+                    "domain": ["sec.gov"],
+                    "published_from": "2026-06-01",
+                    "published_to": "2026-06-30",
+                },
             },
         ),
         (
