@@ -27,6 +27,7 @@ from needle.finance.projection import (
     full_text_query,
 )
 from needle.finance.registries import (
+    GLEIF_API,
     SEC_FACTS_URL,
     GleifClient,
     SecClient,
@@ -150,13 +151,23 @@ async def _finance_rows(
             fields.append((field, value, aliases, "wikidata", source_url))
         if ceo_qid and ceo_qid in labels:
             ceo_name = labels[ceo_qid][0].lower()
-        lei_val = lei(claims)
-        lei_registry = "wikidata"
-        if gleif is not None and not lei_val:
-            lei_val = await gleif.lei_by_name(_seed_title(title))
-            lei_registry = "gleif"
+        seed_title = _seed_title(title)
+        lei_val: str | None = None
+        lei_registry = "gleif"
+        lei_source = source_url
+        if gleif is not None:
+            lei_val = await gleif.lei_by_name(seed_title)
+            if lei_val:
+                lei_source = f"{GLEIF_API}/{lei_val}"
+        if not lei_val:
+            cand = lei(claims)
+            if cand and gleif is not None and await gleif.lei_is_current(cand, seed_title) is False:
+                cand = None
+            if cand:
+                lei_val = cand
+                lei_registry = "wikidata"
         if lei_val:
-            fields.append(("lei", lei_val, [], lei_registry, source_url))
+            fields.append(("lei", lei_val, [], lei_registry, lei_source))
     if len(ticker) >= 2:
         sec_url = f"https://www.sec.gov/cgi-bin/browse-edgar?CIK={cik}"
         fields.append(("ticker", ticker, [], "sec", sec_url))

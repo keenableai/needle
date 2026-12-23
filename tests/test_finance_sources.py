@@ -45,6 +45,85 @@ def test_quarterly_facts_eps_uses_per_share_unit():
     assert [(f.fp, f.value) for f in out] == [("Q1", 1.05)]
 
 
+def test_quarterly_facts_drops_mislabeled_fy_collisions_and_year_gaps():
+    facts = {
+        "EarningsPerShareDiluted": {
+            "units": {
+                "USD/shares": [
+                    # Prior-year comparative row in the 2024 Q1 10-Q (ignored via filed lag)
+                    {
+                        **_fact(8.47, "2023-01-01", "2023-03-31", 2024, "Q1"),
+                        "filed": "2024-05-10",
+                        "accn": "0001037646-24-000012",
+                    },
+                    # True 2024 Q1 current period
+                    {
+                        **_fact(8.24, "2024-01-01", "2024-03-31", 2024, "Q1"),
+                        "filed": "2024-05-10",
+                        "accn": "0001037646-24-000012",
+                    },
+                    # 2025 Q1 filing that forgot to bump DocumentFiscalYearFocus (still fy=2024)
+                    {
+                        **_fact(7.81, "2025-01-01", "2025-03-31", 2024, "Q1"),
+                        "filed": "2025-05-02",
+                        "accn": "0001037646-25-000010",
+                    },
+                    # Multi-year typo (end in 2026, fy=2024)
+                    {
+                        **_fact(11.55, "2026-04-01", "2026-06-30", 2024, "Q2"),
+                        "filed": "2026-07-31",
+                        "accn": "0001037646-26-000020",
+                    },
+                    # Clean 2026 Q1 filing (with comparative 2025 Q1 in same accession)
+                    {
+                        **_fact(7.81, "2025-01-01", "2025-03-31", 2026, "Q1"),
+                        "filed": "2026-05-08",
+                        "accn": "0001037646-26-000011",
+                    },
+                    {
+                        **_fact(8.33, "2026-01-01", "2026-03-31", 2026, "Q1"),
+                        "filed": "2026-05-08",
+                        "accn": "0001037646-26-000011",
+                    },
+                ]
+            }
+        }
+    }
+    out = quarterly_facts(facts, "eps_diluted")
+    assert [(f.fy, f.fp, f.value, f.end) for f in out] == [(2026, "Q1", 8.33, "2026-03-31")]
+
+
+def test_quarterly_facts_drops_chronologically_inverted_fiscal_quarters():
+    # NetApp pattern: Q3 FY2026 ends Jan 2026, while Q1 FY2027 (ending Jul 2026) was mis-tagged fy=2026.
+    facts = {
+        "NetIncomeLoss": {
+            "units": {
+                "USD": [
+                    {
+                        **_fact(299_000_000, "2024-10-26", "2025-01-24", 2025, "Q3"),
+                        "filed": "2025-03-04",
+                        "accn": "0001002047-25-000010",
+                    },
+                    {
+                        **_fact(334_000_000, "2025-10-25", "2026-01-23", 2026, "Q3"),
+                        "filed": "2026-03-03",
+                        "accn": "0001002047-26-000010",
+                    },
+                    {
+                        **_fact(375_000_000, "2026-04-25", "2026-07-31", 2026, "Q1"),
+                        "filed": "2026-09-02",
+                        "accn": "0001002047-26-000020",
+                    },
+                ]
+            }
+        }
+    }
+    out = quarterly_facts(facts, "net_income")
+    assert [(f.fy, f.fp, f.value, f.end) for f in out] == [
+        (2025, "Q3", 299_000_000.0, "2025-01-24")
+    ]
+
+
 def test_html_text_strips_markup():
     html = "<html><head><title>x</title></head><body><p>Net income was <b>$5</b></p><script>bad()</script></body></html>"
     assert html_text(html) == "Net income was $5"

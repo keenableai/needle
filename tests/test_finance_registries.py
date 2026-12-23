@@ -279,22 +279,32 @@ async def test_wikidata_labels_and_aliases(monkeypatch):
     assert out == {"Q2": ("Tim Cook", ["Timothy Donald Cook"])}
 
 
-async def test_gleif_exact_name_match_only(monkeypatch):
+async def test_gleif_exact_name_match_only_and_active_issued(monkeypatch):
     c = GleifClient()
     payload = {
         "data": [
             {
+                "id": "X0",
+                "attributes": {
+                    "lei": "LEI_LAPSED",
+                    "entity": {"legalName": {"name": "Apple Inc."}, "status": "ACTIVE"},
+                    "registration": {"status": "LAPSED"},
+                },
+            },
+            {
                 "id": "X1",
                 "attributes": {
                     "lei": "LEI_OTHER",
-                    "entity": {"legalName": {"name": "Apple Bank"}},
+                    "entity": {"legalName": {"name": "Apple Bank"}, "status": "ACTIVE"},
+                    "registration": {"status": "ISSUED"},
                 },
             },
             {
                 "id": "X2",
                 "attributes": {
                     "lei": "LEI_APPLE",
-                    "entity": {"legalName": {"name": "Apple Inc."}},
+                    "entity": {"legalName": {"name": "Apple Inc."}, "status": "ACTIVE"},
+                    "registration": {"status": "ISSUED"},
                 },
             },
         ]
@@ -303,3 +313,44 @@ async def test_gleif_exact_name_match_only(monkeypatch):
     monkeypatch.setattr(c, "_request_json", fake)
     assert await c.lei_by_name("apple inc.") == "LEI_APPLE"
     assert await c.lei_by_name("Apple") is None
+
+
+async def test_gleif_lei_is_current_rejects_lapsed_and_renamed(monkeypatch):
+    c = GleifClient()
+    lapsed = {
+        "data": {
+            "attributes": {
+                "entity": {
+                    "legalName": {"name": "Marvell Technology Group Ltd."},
+                    "status": "ACTIVE",
+                },
+                "registration": {"status": "LAPSED"},
+            }
+        }
+    }
+    renamed = {
+        "data": {
+            "attributes": {
+                "entity": {
+                    "legalName": {"name": "BlackRock Finance, Inc."},
+                    "status": "ACTIVE",
+                    "otherNames": [{"name": "BLACKROCK, INC.", "type": "PREVIOUS_LEGAL_NAME"}],
+                },
+                "registration": {"status": "ISSUED"},
+            }
+        }
+    }
+    current = {
+        "data": {
+            "attributes": {
+                "entity": {"legalName": {"name": "NVIDIA CORPORATION"}, "status": "ACTIVE"},
+                "registration": {"status": "ISSUED"},
+            }
+        }
+    }
+    fake, _ = _canned([lapsed, renamed, current, None])
+    monkeypatch.setattr(c, "_request_json", fake)
+    assert await c.lei_is_current("8DF36O58U3QIHUCGZB18", "MARVELL TECHNOLOGY, INC.") is False
+    assert await c.lei_is_current("549300LRIF3NWCU26A80", "BlackRock, Inc.") is False
+    assert await c.lei_is_current("549300S4KLFTLO7GSQ80", "NVIDIA Corp") is True
+    assert await c.lei_is_current("549300S4KLFTLO7GSQ80", "NVIDIA Corp") is None

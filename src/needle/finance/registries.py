@@ -287,6 +287,25 @@ class SecClient(RegistryClient):
         return facts or None
 
 
+def _lei_is_active(attrs: dict[str, Any]) -> bool:
+    entity_status = (attrs.get("entity") or {}).get("status")
+    reg_status = (attrs.get("registration") or {}).get("status")
+    return entity_status == "ACTIVE" and reg_status == "ISSUED"
+
+
+def _renamed_from(attrs: dict[str, Any], legal_name: str) -> bool:
+    entity = attrs.get("entity") or {}
+    current = ((entity.get("legalName") or {}).get("name") or "").strip().lower()
+    wanted = legal_name.strip().lower()
+    if not wanted or current == wanted:
+        return False
+    return any(
+        other.get("type") == "PREVIOUS_LEGAL_NAME"
+        and (other.get("name") or "").strip().lower() == wanted
+        for other in entity.get("otherNames") or []
+    )
+
+
 class GleifClient(RegistryClient):
     async def lei_by_name(self, legal_name: str) -> str | None:
         payload = await self._get(
@@ -297,7 +316,21 @@ class GleifClient(RegistryClient):
         wanted = legal_name.strip().lower()
         for rec in (payload or {}).get("data") or []:
             attrs = rec.get("attributes") or {}
+            if not _lei_is_active(attrs):
+                continue
             record_name = ((attrs.get("entity") or {}).get("legalName") or {}).get("name", "")
             if record_name.strip().lower() == wanted:
                 return attrs.get("lei") or rec.get("id")
         return None
+
+    async def lei_is_current(self, lei_code: str, legal_name: str) -> bool | None:
+        payload = await self._get(
+            f"{GLEIF_API}/{lei_code}",
+            headers={"Accept": "application/vnd.api+json"},
+        )
+        if payload is None:
+            return None
+        attrs = (payload.get("data") or {}).get("attributes") or {}
+        if not attrs:
+            return False
+        return _lei_is_active(attrs) and not _renamed_from(attrs, legal_name)

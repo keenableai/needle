@@ -56,9 +56,11 @@ def html_text(html: str) -> str:
 
 def quarterly_facts(facts: dict, field: str) -> list[QuarterFact]:
     unit = CONCEPT_UNITS.get(field, "USD")
-    best: dict[tuple[int, str], QuarterFact] = {}
     for concept in QUARTERLY_CONCEPTS[field]:
-        for fact in ((facts.get(concept, {}) or {}).get("units", {}) or {}).get(unit, []):
+        raw_rows = ((facts.get(concept, {}) or {}).get("units", {}) or {}).get(unit, [])
+        candidates: list[tuple[int, str, str, str, float]] = []
+        max_end_by_accn: dict[str, str] = {}
+        for fact in raw_rows:
             fp = fact.get("fp")
             fy = fact.get("fy")
             val = fact.get("val")
@@ -71,14 +73,49 @@ def quarterly_facts(facts: dict, field: str) -> list[QuarterFact]:
             span_days = _span_days(start, end)
             if span_days is None or not 70 <= span_days <= 110:
                 continue
-            key = (int(fy), str(fp))
-            if key not in best or end > best[key].end:
-                best[key] = QuarterFact(
-                    field=field, value=float(val), fy=int(fy), fp=str(fp), end=str(end)
-                )
-        if best:
-            break
-    return sorted(best.values(), key=lambda f: f.end, reverse=True)
+            filed = fact.get("filed")
+            if filed:
+                lag = _span_days(str(end), str(filed))
+                if lag is None or not -5 <= lag <= 180:
+                    continue
+            accn = str(fact.get("accn") or "")
+            end_s = str(end)
+            if accn and end_s > max_end_by_accn.get(accn, ""):
+                max_end_by_accn[accn] = end_s
+            candidates.append((int(fy), str(fp), end_s, accn, float(val)))
+        if not candidates:
+            continue
+        by_key: dict[tuple[int, str], list[tuple[str, float]]] = {}
+        for fy_i, fp_s, end_s, accn, val_f in candidates:
+            if accn and end_s != max_end_by_accn[accn]:
+                continue
+            try:
+                end_year = date.fromisoformat(end_s).year
+            except ValueError:
+                continue
+            if abs(end_year - fy_i) > 1:
+                continue
+            by_key.setdefault((fy_i, fp_s), []).append((end_s, val_f))
+        best: dict[tuple[int, str], QuarterFact] = {}
+        for (fy_i, fp_s), entries in by_key.items():
+            ends = sorted({e for e, _ in entries})
+            if len(ends) > 1 and (_span_days(ends[0], ends[-1]) or 0) > 180:
+                continue
+            best_end, best_val = max(entries, key=lambda item: item[0])
+            best[(fy_i, fp_s)] = QuarterFact(
+                field=field, value=best_val, fy=fy_i, fp=fp_s, end=best_end
+            )
+        ordered = sorted(best.values(), key=lambda f: (f.fy, f.fp))
+        inverted: set[tuple[int, str]] = set()
+        for i, earlier in enumerate(ordered):
+            for later in ordered[i + 1 :]:
+                if earlier.end >= later.end:
+                    inverted.add((earlier.fy, earlier.fp))
+                    inverted.add((later.fy, later.fp))
+        valid = [f for f in ordered if (f.fy, f.fp) not in inverted]
+        if valid:
+            return sorted(valid, key=lambda f: f.end, reverse=True)
+    return []
 
 
 def _span_days(start: str, end: str) -> int | None:

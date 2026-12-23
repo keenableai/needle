@@ -62,7 +62,7 @@ class Finance:
         suites: str | tuple[str, ...] = "finance,filings,filingdoc",
         out: str = "-",
         max_companies: int = 100,
-        use_gleif: bool = False,
+        use_gleif: bool = True,
         min_employee_year: int = 0,
         fields: str | tuple[str, ...] = "net_income,operating_income,eps_diluted",
         per_company: int = 2,
