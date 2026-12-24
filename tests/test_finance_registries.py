@@ -452,3 +452,153 @@ async def test_gleif_lei_is_current_distinguishes_404_from_transport_error(monke
     monkeypatch.setattr(c, "_request_json", fake_request_json)
     assert await c.lei_is_current("00000000000000000000", "Fake Corp") is False
     assert await c.lei_is_current("549300S4KLFTLO7GSQ80", "NVIDIA Corp") is None
+
+
+async def test_gleif_lei_by_name_strips_commas_in_filter_and_matches_punctuated_name(monkeypatch):
+    c = GleifClient()
+    payload = {
+        "meta": {"pagination": {"lastPage": 1}},
+        "data": [
+            {
+                "id": "549300LRIF3NWCU26A80",
+                "attributes": {
+                    "lei": "549300LRIF3NWCU26A80",
+                    "entity": {
+                        "legalName": {"name": "BlackRock Finance, Inc."},
+                        "status": "ACTIVE",
+                    },
+                    "registration": {"status": "ISSUED"},
+                },
+            },
+            {
+                "id": "5493006R3N5X12345678",
+                "attributes": {
+                    "lei": "5493006R3N5X12345678",
+                    "entity": {"legalName": {"name": "BlackRock, Inc."}, "status": "ACTIVE"},
+                    "registration": {"status": "ISSUED"},
+                },
+            },
+        ],
+    }
+    fake, calls = _canned([payload])
+    monkeypatch.setattr(c, "_request_json", fake)
+    assert await c.lei_by_name("BlackRock, Inc.") == "5493006R3N5X12345678"
+    assert len(calls) == 1
+    assert calls[0][2]["params"]["filter[entity.legalName]"] == "BlackRock Inc."
+    assert calls[0][2]["params"]["page[size]"] == 100
+
+
+async def test_gleif_lei_is_current_distinguishes_parent_and_subsidiary(monkeypatch):
+    c = GleifClient()
+    parent = {
+        "data": {
+            "attributes": {
+                "entity": {
+                    "legalName": {"name": "THE GOLDMAN SACHS GROUP, INC."},
+                    "status": "ACTIVE",
+                },
+                "registration": {"status": "ISSUED"},
+            }
+        }
+    }
+    subsidiary = {
+        "data": {
+            "attributes": {
+                "entity": {
+                    "legalName": {"name": "GOLDMAN SACHS & CO. LLC"},
+                    "status": "ACTIVE",
+                },
+                "registration": {"status": "ISSUED"},
+            }
+        }
+    }
+    holdings_parent = {
+        "data": {
+            "attributes": {
+                "entity": {
+                    "legalName": {"name": "Acme Holdings Inc."},
+                    "status": "ACTIVE",
+                },
+                "registration": {"status": "ISSUED"},
+            }
+        }
+    }
+    dotted_llc = {
+        "data": {
+            "attributes": {
+                "entity": {
+                    "legalName": {"name": "Acme Limited Liability Company"},
+                    "status": "ACTIVE",
+                },
+                "registration": {"status": "ISSUED"},
+            }
+        }
+    }
+    fake, _ = _canned([parent, subsidiary, holdings_parent, dotted_llc])
+    monkeypatch.setattr(c, "_request_json", fake)
+    assert await c.lei_is_current("784F5XWPLTWKTBV3E584", "GOLDMAN SACHS GROUP INC") is True
+    assert await c.lei_is_current("FOR8UP27PHTHYVLBNG30", "GOLDMAN SACHS GROUP INC") is False
+    assert await c.lei_is_current("00000000000000000001", "Acme Inc.") is False
+    assert await c.lei_is_current("00000000000000000002", "Acme L.L.C.") is True
+
+
+async def test_gleif_lei_is_current_accepts_alt_language_and_translit_but_not_trading_name(
+    monkeypatch,
+):
+    c = GleifClient()
+    sony_alt_lang = {
+        "data": {
+            "attributes": {
+                "entity": {
+                    "legalName": {"name": "ソニーグループ株式会社"},
+                    "status": "ACTIVE",
+                    "otherNames": [
+                        {
+                            "name": "Sony Group Corporation",
+                            "type": "ALTERNATIVE_LANGUAGE_LEGAL_NAME",
+                        }
+                    ],
+                },
+                "registration": {"status": "ISSUED"},
+            }
+        }
+    }
+    translit_rec = {
+        "data": {
+            "attributes": {
+                "entity": {
+                    "legalName": {"name": "АКЦИОНЕРНОЕ ОБЩЕСТВО"},
+                    "status": "ACTIVE",
+                    "transliteratedOtherNames": [
+                        {
+                            "name": "Example Holdings Corporation",
+                            "type": "PREFERRED_ASCII_TRANSLITERATED_LEGAL_NAME",
+                        }
+                    ],
+                },
+                "registration": {"status": "ISSUED"},
+            }
+        }
+    }
+    trading_only = {
+        "data": {
+            "attributes": {
+                "entity": {
+                    "legalName": {"name": "Toyota Motor Europe NV/SA"},
+                    "status": "ACTIVE",
+                    "otherNames": [
+                        {
+                            "name": "Toyota Motor Corporation",
+                            "type": "TRADING_OR_OPERATING_NAME",
+                        }
+                    ],
+                },
+                "registration": {"status": "ISSUED"},
+            }
+        }
+    }
+    fake, _ = _canned([sony_alt_lang, translit_rec, trading_only])
+    monkeypatch.setattr(c, "_request_json", fake)
+    assert await c.lei_is_current("529900R5WX9N2OI2N910", "Sony Group Corp") is True
+    assert await c.lei_is_current("00000000000000000003", "Example Holdings Corp") is True
+    assert await c.lei_is_current("21380076YXF6KFRJMP45", "Toyota Motor Corp") is False

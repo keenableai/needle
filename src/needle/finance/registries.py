@@ -3,7 +3,6 @@ import re
 from datetime import UTC, date, datetime
 from typing import Any
 
-from needle.finance.canon import strip_legal
 from needle.shared.search.base import USER_AGENT, HttpSearchClient
 
 WIKIDATA_API = "https://www.wikidata.org/w/api.php"
@@ -293,14 +292,29 @@ _LEGAL_FORM_EQUIV = {
     "inc": "incorporated",
     "co": "company",
     "ltd": "limited",
+    "llc": "limited liability company",
+    "lp": "limited partnership",
+    "plc": "public limited company",
     "&": "and",
 }
+_DOTTED_ABBREV_RE = re.compile(r"\b(?:[a-z]\.){2,}(?![a-z])")
 _LEGAL_PUNCT_RE = re.compile(r"[.,/\\-]+")
+_LEGAL_TRANSLIT_TYPES = frozenset(
+    {
+        "AUTO_ASCII_TRANSLITERATED_LEGAL_NAME",
+        "PREFERRED_ASCII_TRANSLITERATED_LEGAL_NAME",
+    }
+)
 
 
 def _norm_legal_name(name: str) -> str:
-    cleaned = _LEGAL_PUNCT_RE.sub(" ", name.strip().lower().replace("&", " & "))
-    return " ".join(_LEGAL_FORM_EQUIV.get(tok, tok) for tok in cleaned.split())
+    text = name.strip().lower().replace("&", " & ")
+    text = _DOTTED_ABBREV_RE.sub(lambda m: m.group(0).replace(".", ""), text)
+    cleaned = _LEGAL_PUNCT_RE.sub(" ", text)
+    tokens = cleaned.split()
+    if len(tokens) > 1 and tokens[0] == "the":
+        tokens = tokens[1:]
+    return " ".join(_LEGAL_FORM_EQUIV.get(tok, tok) for tok in tokens)
 
 
 def _lei_is_active(attrs: dict[str, Any]) -> bool:
@@ -309,11 +323,27 @@ def _lei_is_active(attrs: dict[str, Any]) -> bool:
     return entity_status == "ACTIVE" and reg_status == "ISSUED"
 
 
+def _current_legal_names(attrs: dict[str, Any]) -> list[str]:
+    entity = attrs.get("entity") or {}
+    names: list[str] = []
+    primary = (entity.get("legalName") or {}).get("name")
+    if primary:
+        names.append(primary)
+    for other in entity.get("otherNames") or []:
+        if other.get("type") == "ALTERNATIVE_LANGUAGE_LEGAL_NAME" and other.get("name"):
+            names.append(other["name"])
+    for translit in entity.get("transliteratedOtherNames") or []:
+        if translit.get("type") in _LEGAL_TRANSLIT_TYPES and translit.get("name"):
+            names.append(translit["name"])
+    return names
+
+
 def _renamed_from(attrs: dict[str, Any], legal_name: str) -> bool:
     entity = attrs.get("entity") or {}
-    current = _norm_legal_name((entity.get("legalName") or {}).get("name") or "")
     wanted = _norm_legal_name(legal_name)
-    if not wanted or current == wanted:
+    if not wanted:
+        return False
+    if any(_norm_legal_name(name) == wanted for name in _current_legal_names(attrs)):
         return False
     return any(
         other.get("type") == "PREVIOUS_LEGAL_NAME"
@@ -323,14 +353,10 @@ def _renamed_from(attrs: dict[str, Any], legal_name: str) -> bool:
 
 
 def _matches_issuer_name(attrs: dict[str, Any], legal_name: str) -> bool:
-    current = ((attrs.get("entity") or {}).get("legalName") or {}).get("name") or ""
-    if not current or not legal_name:
+    wanted = _norm_legal_name(legal_name)
+    if not wanted:
         return False
-    if _norm_legal_name(current) == _norm_legal_name(legal_name):
-        return True
-    cur_stripped = strip_legal(current)
-    wanted_stripped = strip_legal(legal_name)
-    return bool(cur_stripped) and cur_stripped == wanted_stripped
+    return any(_norm_legal_name(name) == wanted for name in _current_legal_names(attrs))
 
 
 class GleifClient(RegistryClient):
