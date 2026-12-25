@@ -152,6 +152,15 @@ def test_agentic_rare_generate_writes_sample(tmp_path):
     assert len(lines) == 1
 
 
+def test_agentic_rare_generate_drops_listed_names(tmp_path, monkeypatch):
+    monkeypatch.setenv("REDACT_NAMES", "Jane Roe")
+    src = tmp_path / "filtered.jsonl"
+    src.write_text('{"query_text": "who is jane roe"}\n{"query_text": "b"}\n')
+    out = tmp_path / "o.jsonl"
+    agentic_rare_cli.AgenticRare().generate(queries=str(src), out=str(out))
+    assert out.read_text() == '{"query_text": "b"}\n'
+
+
 def test_agentic_rare_run_requires_openrouter_key(tmp_path, monkeypatch):
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     f = tmp_path / "q.jsonl"

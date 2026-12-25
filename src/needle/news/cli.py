@@ -17,6 +17,7 @@ from needle.shared.cli import (
 from needle.shared.io import write_jsonl
 from needle.shared.llm import resolve_llm_model
 from needle.shared.rankeval import EvalQuery
+from needle.shared.redact import drop_listed
 from needle.shared.search import DEFAULT_SNIPPET_CHARS
 
 
@@ -161,7 +162,7 @@ class News:
         except ValueError as exc:
             raise SystemExit(f"error: {exc}") from exc
 
-        records = [r.to_dict() for r in rows]
+        records = drop_listed([r.to_dict() for r in rows])
         write_jsonl(records, out)
 
         if source == "trending":

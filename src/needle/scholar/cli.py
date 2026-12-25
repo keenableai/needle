@@ -22,6 +22,7 @@ from needle.shared.cli import (
 )
 from needle.shared.io import serialize_row, write_json, write_jsonl
 from needle.shared.llm import resolve_llm_model
+from needle.shared.redact import drop_listed
 from needle.shared.search import DEFAULT_SNIPPET_CHARS
 from needle.shared.search.base import SourceError
 
@@ -100,6 +101,7 @@ class Scholar:
             rows, stats = asyncio.run(_go())
         except SourceError as exc:
             raise SystemExit(f"error: scholar generate: {exc}") from exc
+        rows = drop_listed(rows)
         write_jsonl([serialize_row(r) for r in rows], out)
         rows_str = ", ".join(f"{b}={stats.rows.get(b, 0)}" for b in bucket_names)
         drops_str = ", ".join(f"{k}={v}" for k, v in sorted(stats.drops.items())) or "none"

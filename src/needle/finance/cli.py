@@ -22,6 +22,7 @@ from needle.shared.cli import (
 )
 from needle.shared.io import serialize_row, write_json, write_jsonl
 from needle.shared.llm import resolve_judge_model, resolve_llm_model
+from needle.shared.redact import drop_listed
 from needle.shared.search import DEFAULT_SNIPPET_CHARS
 
 KNOWN_SUITES = ("finance", "filings", "filingdoc")
@@ -130,6 +131,7 @@ class Finance:
             rows, stats = asyncio.run(_go())
         except ValueError as exc:
             raise SystemExit(f"error: {exc}") from exc
+        rows = drop_listed(rows)
         write_jsonl([serialize_row(r, fields=("query_origin",)) for r in rows], out)
 
         by_bucket = Counter(row["query_origin"]["bucket"] for row in rows)

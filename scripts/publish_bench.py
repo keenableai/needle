@@ -16,6 +16,7 @@ from needle.shared.overlap import (
     overlap_rows,
     uniqueness_rows,
 )
+from needle.shared.redact import redact_results
 
 
 def _latency_fields(e: dict) -> dict:
@@ -182,7 +183,7 @@ def publish(
         uniqueness.extend(uniqueness_rows(report, ts=ts))
         score_rows.append(score_row(report, bench, ts))
         write_json(slim_report(report), str(data / f"latest_{bench}.json"))
-        write_run_report(report, run_dir / archive_name)
+        write_run_report(redact_results(report), run_dir / archive_name)
     for path, archive_name in (
         (fresh, "fresh.jsonl"),
         (gold, "gold.jsonl"),

@@ -102,3 +102,11 @@ def test_recall_backfill_keeps_hits_and_rescores_failures():
     assert (engines["b"]["recall_at_k"], engines["b"]["num_scored"]) == (0.0, 1)
     assert engines["c"]["num_scored"] == 0
     assert engines["ultimate"]["recall_at_k"] == 1.0
+
+
+def test_finance_backfill_keeps_recorded_hit_of_redacted_results():
+    pq = _pq("q1", "net_income", hit_rank=1, results=("",))
+    pq["results"][0].update(title="[redacted]", url="")
+    report = {"engines": {"a": {"per_query": [pq]}}}
+    backfill_scores.rematch_money(report, [_gold("q1", "net_income", "money", 801e6)])
+    assert pq["hit_rank"] == 1

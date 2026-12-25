@@ -17,6 +17,7 @@ from needle.shared.ci import ci_payload, score_row
 from needle.shared.hf import fetch_report, resolve_base
 from needle.shared.io import load_jsonl, write_json, write_jsonl
 from needle.shared.recall import ULTIMATE, first_rank, summarize_engines, ultimate_per_query
+from needle.shared.redact import REDACTED
 from needle.shared.retry import RETRYABLE_STATUSES
 from needle.shared.search import SearchResult
 
@@ -36,6 +37,8 @@ def rematch_money(report: dict, gold_rows: list[dict]) -> None:
         for pq in e["per_query"]:
             query = gold[pq["query"]]
             if pq["search_error"] is not None or query.field_type != "money":
+                continue
+            if any(r["title"] == REDACTED for r in pq["results"]):
                 continue
             matches = [
                 result_answers(
