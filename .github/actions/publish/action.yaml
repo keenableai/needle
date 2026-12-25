@@ -15,6 +15,7 @@ runs:
         DAILY_ARGS: ${{ inputs.daily_args }}
         GITHUB_TOKEN: ${{ github.token }}
       run: |
+        printf '%s\n' $ARGS | grep -v '^--' | xargs uv run python scripts/redact_names.py
         git -C site-data config user.name "github-actions[bot]"
         git -C site-data config user.email "github-actions[bot]@users.noreply.github.com"
         for attempt in 1 2 3 4 5; do
