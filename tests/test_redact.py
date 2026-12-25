@@ -13,6 +13,7 @@ NAMES = """Jane Roe | Roe v. Acme | Mary Smith
 José Núñez
 Ann Smith-Jones |
 Anna Weiß | Gold
+Işıl Kaya
 """
 
 
@@ -41,6 +42,7 @@ def _redact(result):
         {"title": "Roe, Jane"},
         {"title": "Smith-Jones, Ann"},
         {"title": "Interview with ANNA WEISS"},
+        {"title": "IŞIL KAYA"},
         {"snippet": "a\nJane\nRoe\nb"},
         {"snippet": normalize("NFD", "by José Núñez")},
         {"reasoning": "The page is about Jane Roe."},

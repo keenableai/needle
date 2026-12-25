@@ -182,8 +182,9 @@ def publish(
         overlap.extend(overlap_rows(report, ts=ts))
         uniqueness.extend(uniqueness_rows(report, ts=ts))
         score_rows.append(score_row(report, bench, ts))
-        write_json(slim_report(report), str(data / f"latest_{bench}.json"))
-        write_run_report(redact_report(report), run_dir / archive_name)
+        public = redact_report(report)
+        write_json(slim_report(public), str(data / f"latest_{bench}.json"))
+        write_run_report(public, run_dir / archive_name)
     for path, archive_name in (
         (fresh, "fresh.jsonl"),
         (gold, "gold.jsonl"),

@@ -188,7 +188,11 @@ def test_publish_redacts_results_after_counting_urls(tmp_path, monkeypatch):
             ],
         }
 
-    report = {"num_queries": 1, "engines": {"a": engine("Jane Roe lost"), "b": engine("Roe lost")}}
+    report = {
+        "num_queries": 1,
+        "judge_model": "jane-roe/judge",
+        "engines": {"a": engine("Jane Roe lost"), "b": engine("Roe lost")},
+    }
     path = tmp_path / "ndcg.json"
     path.write_text(json.dumps(report))
     site, runs = tmp_path / "site", tmp_path / "runs"
@@ -198,5 +202,7 @@ def test_publish_redacts_results_after_counting_urls(tmp_path, monkeypatch):
 
     staged = "".join(p.read_text() for p in runs.rglob("*.json"))
     assert "Jane" not in staged and "Roe lost" in staged
+    latest = json.loads((site / "data" / "latest_news.json").read_text())
+    assert latest["judge_model"] == "[redacted]"
     (pair,) = publish_bench.load_jsonl(site / "data" / "overlap.jsonl")
     assert (pair["shared_urls"], pair["union_urls"]) == (1, 1)

@@ -24,7 +24,7 @@ def _listed() -> re.Pattern[str] | None:
                 patterns.append(r"[\W_]*".join(words))
     if not patterns:
         return None
-    return re.compile(rf"(?<![^\W\d_])(?:{'|'.join(patterns)})(?![^\W\d_])")
+    return re.compile(rf"(?<![^\W\d_])(?:{'|'.join(patterns)})(?![^\W\d_])", re.IGNORECASE)
 
 
 def _texts(node: Any) -> Iterator[str]:
