@@ -15,7 +15,6 @@ runs:
         DAILY_ARGS: ${{ inputs.daily_args }}
         GITHUB_TOKEN: ${{ github.token }}
       run: |
-        [ -n "$REDACT_NAMES" ] || echo "::warning::REDACT_NAMES is empty, publishing without redaction"
         git -C site-data config user.name "github-actions[bot]"
         git -C site-data config user.email "github-actions[bot]@users.noreply.github.com"
         for attempt in 1 2 3 4 5; do

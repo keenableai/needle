@@ -38,10 +38,10 @@ def rematch_money(report: dict, gold_rows: list[dict]) -> None:
             query = gold[pq["query"]]
             if pq["search_error"] is not None or query.field_type != "money":
                 continue
-            if any(r["title"] == REDACTED for r in pq["results"]):
-                continue
             matches = [
-                result_answers(
+                r["det_match"]
+                if r["title"] == REDACTED
+                else result_answers(
                     query,
                     SearchResult(url=r["url"], title=r["title"], snippet=r["snippet"]),
                     snippet_chars=0,

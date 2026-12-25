@@ -326,8 +326,9 @@ The optional repo secret `REDACT_NAMES` lists people whose names must not be
 published, one per line: the full name, then other forms that identify the
 person, split by `|` (`Jane Roe | Roe v. Acme`). Generators drop queries that
 contain a listed form. After scoring, `publish_bench.py` blanks the title, URL,
-snippet and judge reasoning of every result that contains one; ranks, ratings
-and URL overlap still count it. A surname on its own is not a match, so list
+snippet and judge reasoning of every result that contains one, and replaces any
+other report text that does with `[redacted]`; ranks, ratings and URL overlap
+still count the result. A surname on its own is not a match, so list
 the surname-only forms that need it (`src/needle/shared/redact.py`).
 
 The deployed site also serves the results page at

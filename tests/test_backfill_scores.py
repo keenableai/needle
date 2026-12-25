@@ -104,9 +104,10 @@ def test_recall_backfill_keeps_hits_and_rescores_failures():
     assert engines["ultimate"]["recall_at_k"] == 1.0
 
 
-def test_finance_backfill_keeps_recorded_hit_of_redacted_results():
-    pq = _pq("q1", "net_income", hit_rank=1, results=("",))
-    pq["results"][0].update(title="[redacted]", url="")
+@pytest.mark.parametrize(("det_match", "rank"), [(True, 1), (False, 2)])
+def test_finance_backfill_keeps_recorded_match_of_redacted_results(det_match, rank):
+    pq = _pq("q1", "net_income", results=("", "net income of $801 million"))
+    pq["results"][0].update(title="[redacted]", url="", det_match=det_match)
     report = {"engines": {"a": {"per_query": [pq]}}}
     backfill_scores.rematch_money(report, [_gold("q1", "net_income", "money", 801e6)])
-    assert pq["hit_rank"] == 1
+    assert pq["hit_rank"] == rank

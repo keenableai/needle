@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import sys
 from collections.abc import Iterator
 from typing import Any
 from unicodedata import normalize
@@ -10,7 +11,7 @@ REDACTED = "[redacted]"
 
 
 def _plain(text: str) -> str:
-    return normalize("NFKC", unquote(text))
+    return normalize("NFKC", unquote(text)).casefold()
 
 
 def _listed() -> re.Pattern[str] | None:
@@ -23,19 +24,20 @@ def _listed() -> re.Pattern[str] | None:
                 patterns.append(r"[\W_]*".join(words))
     if not patterns:
         return None
-    return re.compile(rf"(?<![^\W\d_])(?:{'|'.join(patterns)})(?![^\W\d_])", re.IGNORECASE)
+    return re.compile(rf"(?<![^\W\d_])(?:{'|'.join(patterns)})(?![^\W\d_])")
 
 
 def _texts(node: Any) -> Iterator[str]:
     if isinstance(node, dict):
         for key, value in node.items():
-            yield from _texts(key)
+            if not key.isidentifier():
+                yield _plain(key)
             yield from _texts(value)
     elif isinstance(node, list | tuple):
         for value in node:
             yield from _texts(value)
     elif isinstance(node, str):
-        if node.startswith(("{", "[")):
+        if node.lstrip().startswith(("{", "[")):
             try:
                 nested = json.loads(node)
             except ValueError:
@@ -46,34 +48,29 @@ def _texts(node: Any) -> Iterator[str]:
         yield _plain(node)
 
 
+def _named(node: Any, listed: re.Pattern[str]) -> bool:
+    return any(map(listed.search, _texts(node)))
+
+
+def _redact(node: Any, listed: re.Pattern[str]) -> Any:
+    if isinstance(node, dict):
+        if "snippet" in node and _named(node, listed):
+            blank = {key: "" for key in ("url", "snippet", "reasoning") if key in node}
+            node = {**node, **blank, "title": REDACTED}
+        return {key: _redact(value, listed) for key, value in node.items()}
+    if isinstance(node, list):
+        return [_redact(value, listed) for value in node]
+    return REDACTED if isinstance(node, str) and _named(node, listed) else node
+
+
 def drop_listed(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     listed = _listed()
-    if listed is None:
-        return rows
-    return [row for row in rows if not any(map(listed.search, _texts(row)))]
+    return [row for row in rows if not _named(row, listed)] if listed else rows
 
 
-def _blank(result: dict[str, Any]) -> dict[str, Any]:
-    blank = {**result, "title": REDACTED, "url": "", "snippet": ""}
-    if "reasoning" in result:
-        blank["reasoning"] = None
-    return blank
-
-
-def redact_results(report: dict[str, Any]) -> dict[str, Any]:
+def redact_report(report: dict[str, Any]) -> dict[str, Any]:
     listed = _listed()
     if listed is None:
+        print("::warning::REDACT_NAMES lists no names, publishing as is", file=sys.stderr)
         return report
-    engines = {}
-    for name, engine in report["engines"].items():
-        per_query = [
-            {
-                **pq,
-                "results": [
-                    _blank(r) if any(map(listed.search, _texts(r))) else r for r in pq["results"]
-                ],
-            }
-            for pq in engine["per_query"]
-        ]
-        engines[name] = {**engine, "per_query": per_query}
-    return {**report, "engines": engines}
+    return _redact(report, listed)
