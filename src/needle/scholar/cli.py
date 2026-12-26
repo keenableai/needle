@@ -162,7 +162,6 @@ class Scholar:
                     num_results=num_results,
                     snippet_chars=snippet_chars,
                     idconv=idconv,
-                    concurrent_search=search_concurrency > 1,
                 )
             finally:
                 await aclose_all(*clients.values(), idconv)

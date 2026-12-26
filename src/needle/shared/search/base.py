@@ -171,13 +171,7 @@ async def search_all(
     texts: list[str],
     *,
     num_results: int,
-    concurrent_search: bool = False,
 ) -> list[list[SearchRun]]:
-    if not concurrent_search:
-        return [
-            [await _one_search(client, text, num_results) for client in engines.values()]
-            for text in texts
-        ]
     return list(
         await asyncio.gather(
             *[

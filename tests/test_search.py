@@ -2198,24 +2198,36 @@ def _counting_engines():
     return {name: _CountingClient(name, counters) for name in ("e1", "e2")}, counters
 
 
-async def test_search_all_is_serial_and_text_major():
+async def test_search_all_overlaps_and_keeps_order():
     engines, counters = _counting_engines()
     rows = await search_all(engines, ["a", "b"], num_results=5)
-    assert counters["peak"] == 1
+    assert counters["peak"] > 1
     assert len(rows) == 2 and all(len(row) == 2 for row in rows)
     assert rows[0][0].error is None and rows[0][0].results[0].url == "https://e1/a"
     assert rows[1][1].results[0].url == "https://e2/b"
     assert await search_all({}, ["a", "b"], num_results=5) == [[], []]
 
 
-async def test_search_all_concurrent_overlaps_and_keeps_order():
-    engines, counters = _counting_engines()
-    rows = await search_all(engines, ["a", "b"], num_results=5, concurrent_search=True)
-    assert counters["peak"] > 1
-    assert len(rows) == 2 and all(len(row) == 2 for row in rows)
-    assert rows[0][0].error is None and rows[0][0].results[0].url == "https://e1/a"
-    assert rows[1][1].results[0].url == "https://e2/b"
-    assert await search_all({}, ["a"], num_results=5, concurrent_search=True) == [[]]
+async def test_search_all_does_not_hold_an_engine_back_for_a_slower_one():
+    fast_finished = asyncio.Event()
+
+    class Slow:
+        async def search(self, query, *, num_results):
+            await fast_finished.wait()
+            return [], None
+
+    class Fast:
+        seen = 0
+
+        async def search(self, query, *, num_results):
+            self.seen += 1
+            if self.seen == 3:
+                fast_finished.set()
+            return [], None
+
+    engines = {"slow": Slow(), "fast": Fast()}
+    rows = await asyncio.wait_for(search_all(engines, ["a", "b", "c"], num_results=5), timeout=5)
+    assert [len(row) for row in rows] == [2, 2, 2]
 
 
 def test_is_archive_url_needs_our_host_and_path_root():
@@ -2880,7 +2892,7 @@ async def test_queried_at_is_isolated_across_concurrent_searches():
         "slow": _StampClient("slow", _StampHttp(delay_s=0.05)),
         "fast": _StampClient("fast", _StampHttp()),
     }
-    rows = await search_all(engines, ["a", "b"], num_results=5, concurrent_search=True)
+    rows = await search_all(engines, ["a", "b"], num_results=5)
     for qi in (0, 1):
         assert rows[qi][0].queried_at == engines["slow"].http.stamps[qi]
         assert rows[qi][1].queried_at == engines["fast"].http.stamps[qi]
