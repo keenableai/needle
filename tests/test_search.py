@@ -2245,8 +2245,9 @@ async def test_search_all_stops_the_other_searches_when_one_raises():
             await asyncio.sleep(0)
             raise ValueError("bad payload")
 
+    engines = {"blocked": Blocked(), "broken": Broken()}
     with pytest.raises(ExceptionGroup):
-        await search_all({"blocked": Blocked(), "broken": Broken()}, ["a"], num_results=5)
+        await asyncio.wait_for(search_all(engines, ["a"], num_results=5), timeout=5)
     assert stopped.is_set()
 
 
