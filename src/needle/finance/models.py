@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -136,9 +137,20 @@ def quarter_phrase(fact: QuarterFact) -> str:
     return f"{fact.fp.lower()} fiscal {fact.fy}"
 
 
+BRAND_CARRYING_SUFFIXES = frozenset({"holding", "holdings", "group"})
+QUARTER_TOKEN_RE = re.compile(r"^q[1-4]$")
+
+
 def display_name(title: str) -> str:
     tokens = [t for t in title.strip().lower().split() if not t.startswith("/")]
     while tokens and (tokens[-1] == "&" or tokens[-1].strip(".,/") in LEGAL_SUFFIXES):
+        stripped = tokens[-1].strip(".,/")
+        if len(tokens) == 2 and tokens[-1] != "&":
+            stem = tokens[0].rstrip(" ,.")
+            if QUARTER_TOKEN_RE.match(stem) or (
+                stripped in BRAND_CARRYING_SUFFIXES and len(stem) <= 2
+            ):
+                break
         tokens.pop()
     name = " ".join(tokens).rstrip(" ,.")
     return name or title.strip().lower()
