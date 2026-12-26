@@ -41,6 +41,7 @@ from needle.finance.registries import (
 from needle.finance.sources import EdgarClient, quarterly_facts
 from needle.shared.concurrency import bounded_gather
 from needle.shared.llm import GENERATION_MAX_TOKENS, REASONING_EFFORT, LLMClient
+from needle.shared.redact import drop_listed
 from needle.shared.sampling import dedupe_by, shuffle_indices
 
 FINANCE_MIN_FIELDS = 4
@@ -157,10 +158,12 @@ async def _finance_rows(
                 gold_in_text("person", label, tuple(ceo_aliases), text=name) for name in listed
             ):
                 stats.ceo_dropped += 1
-                print(
-                    f"finance: dropped the ceo of {title}: wikidata={label!r}, wikipedia={listed}",
-                    file=sys.stderr,
-                )
+                if drop_listed([{"company": title, "wikidata": label, "wikipedia": listed}]):
+                    print(
+                        f"finance: dropped the ceo of {title}: "
+                        f"wikidata={label!r}, wikipedia={listed}",
+                        file=sys.stderr,
+                    )
                 ceo_qid = None
         for field, value, aliases in _grounded_fields(
             claims, labels, qid, ceo_qid, ceo_since, country, min_employee_year=min_employee_year

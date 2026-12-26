@@ -29,11 +29,15 @@ YEAR_PRECISION = 9
 MONTH_PRECISION = 10
 DAY_PRECISION = 11
 
-PERSON_ROLE_RE = re.compile(r"([^()]*\w[^()]*)\(([^()]*)\)")
-CEO_ROLE_RE = re.compile(r"\b(?:ceo|chief executive)\b", re.IGNORECASE)
-OTHER_CEO_ROLE_RE = re.compile(
-    r"\b(?:former|ex|outgoing|incoming|designate|elect|deputy)\b", re.IGNORECASE
+CEO_TITLE_RE = re.compile(
+    r"(?<!deputy )(?<!deputy group )\b(?:ceos?|chief executives?)\b(?!(?: officers?)?,? of\b)",
+    re.IGNORECASE,
 )
+NOT_CURRENT_RE = re.compile(
+    r"\b(?:former|ex|past|outgoing|incoming|designate|elect)\b|\b\d{4}\s?[-–—]\s?\d{4}\b",
+    re.IGNORECASE,
+)
+LINE_BREAK_TAGS = {"br", "li", "div", "p"}
 
 
 def _datavalue(stmt: dict) -> Any:
@@ -146,42 +150,73 @@ class _KeyPeopleParser(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self._skip = 0
-        self._cell = ""
+        self._in_label = False
+        self._in_key_people = False
         self._label = ""
         self.key_people = ""
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag in {"sup", "style"}:
             self._skip += 1
-        elif tag == "tr":
+        elif tag == "th":
+            self._in_label = True
             self._label = ""
-        elif tag in {"th", "td"}:
-            self._cell = tag
+        elif tag == "td":
+            is_key_people = " ".join(self._label.split()).lower() == "key people"
+            self._in_key_people = is_key_people and not self.key_people
+            self._label = ""
+        elif tag in LINE_BREAK_TAGS and self._in_key_people:
+            self.key_people += "\n"
 
     def handle_endtag(self, tag: str) -> None:
         if tag in {"sup", "style"}:
             self._skip = max(0, self._skip - 1)
-        elif tag in {"th", "td"}:
-            self._cell = ""
+        elif tag == "th":
+            self._in_label = False
+        elif tag == "td":
+            self._in_key_people = False
 
     def handle_data(self, data: str) -> None:
         if self._skip:
             return
-        if self._cell == "th":
+        if self._in_label:
             self._label += data
-        elif self._cell == "td" and " ".join(self._label.split()).lower() == "key people":
-            self.key_people += f" {data}"
+        elif self._in_key_people:
+            self.key_people += " " + " ".join(data.split())
+
+
+def _people_and_roles(line: str) -> list[tuple[str, str]]:
+    if "(" not in line:
+        name, _, role = line.partition(",")
+        return [] if "," in role else [(name.strip(), role)]
+    people = []
+    name = text = ""
+    depth = 0
+    for char in line:
+        if char == "(":
+            if depth == 0:
+                name, text = text.strip(" ,;") or name, ""
+            depth += 1
+        elif char == ")" and depth:
+            depth -= 1
+            if depth == 0:
+                people.append((name, text))
+                text = ""
+        else:
+            text += char
+    return people
 
 
 def infobox_ceos(page_html: str) -> list[str]:
     parser = _KeyPeopleParser()
     parser.feed(page_html)
     parser.close()
-    text = " ".join(parser.key_people.split())
+    lines = re.sub(r"\s*\n\s*\(", " (", parser.key_people).splitlines()
     return [
-        name.strip(" ,;")
-        for name, role in PERSON_ROLE_RE.findall(text)
-        if CEO_ROLE_RE.search(role) and not OTHER_CEO_ROLE_RE.search(role)
+        name
+        for line in lines
+        for name, role in _people_and_roles(" ".join(line.split()))
+        if name and CEO_TITLE_RE.search(role) and not NOT_CURRENT_RE.search(role)
     ]
 
 
@@ -264,7 +299,6 @@ class WikidataClient(RegistryClient):
                 "page": title,
                 "prop": "text",
                 "section": 0,
-                "redirects": 1,
                 "format": "json",
                 "formatversion": 2,
             },

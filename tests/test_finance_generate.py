@@ -173,6 +173,22 @@ async def test_ceo_fields_need_wikipedia_agreement(ceos, kept, dropped, unchecke
     assert (stats.ceo_dropped, stats.ceo_unchecked) == (dropped, unchecked)
 
 
+async def test_dropped_ceo_log_leaves_out_listed_names(monkeypatch, capsys):
+    monkeypatch.setenv("REDACT_NAMES", "Jane Roe | J. Roe")
+    wd = FakeWikidata(qids={"NVIDIA Corp": "Q1"}, claims={"Q1": NVDA_CLAIMS}, ceos=["J. Roe"])
+    _, stats = await run_generate(
+        [NVDA_SEED],
+        wikidata=wd,
+        sec=None,
+        gleif=None,
+        suites=("finance",),
+        hour_ts=HOUR,
+        min_employee_year=2025,
+    )
+    assert stats.ceo_dropped == 1
+    assert "Roe" not in capsys.readouterr().err
+
+
 async def test_rows_are_deterministic_for_same_hour():
     wd = FakeWikidata(qids={"NVIDIA Corp": "Q1"}, claims={"Q1": NVDA_CLAIMS})
     kwargs = {

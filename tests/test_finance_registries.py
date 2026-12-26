@@ -1,5 +1,7 @@
 from datetime import date
 
+import pytest
+
 from needle.finance.registries import (
     GleifClient,
     SecClient,
@@ -248,10 +250,33 @@ def test_infobox_ceos_reads_name_and_role():
     ]
 
 
-def test_infobox_ceos_skips_other_roles_and_unnamed_people():
-    assert infobox_ceos(_infobox("Ann Old (former CEO)<br>Bo Two (deputy CEO)")) == []
-    assert infobox_ceos(_infobox("Akio Toyoda (chairman)")) == []
-    assert infobox_ceos(_infobox("Lei Jun (雷军) (CEO)")) == []
+@pytest.mark.parametrize(
+    ("cell", "ceos"),
+    [
+        ("Ann Old (former CEO)<br>Bo Two (deputy CEO)", []),
+        ("Akio Toyoda (chairman)", []),
+        ("Lei Jun (雷军) (CEO)", ["Lei Jun"]),
+        ("Johannes Huber (Chief Executive Officer (CEO))", ["Johannes Huber"]),
+        ("<ul><li>Ann Old, chairman</li><li>Bob New (CEO)</li></ul>", ["Bob New"]),
+        ("Gary Shiffman, chairman<br>Charles D. Young, CEO", ["Charles D. Young"]),
+        ("Ann Old, chairman, Bob New, CEO", []),
+        ("Eric Singer (CEO, 2023–)<br>Jared Smith (CEO, 2020–2021)", ["Eric Singer"]),
+        (
+            "Stephen J. Hemsley (chairman & CEO)<br>Tim Noel (CEO of UnitedHealthcare)",
+            ["Stephen J. Hemsley"],
+        ),
+        ("Bo Two (chief executive officer of a unit)", []),
+        ("Ahmet Bolat (deputy chairman & CEO)", ["Ahmet Bolat"]),
+        ("Clay Magouyrk and Mike Sicilia (co-CEOs)", ["Clay Magouyrk and Mike Sicilia"]),
+    ],
+)
+def test_infobox_ceos_binds_the_role_to_the_person(cell, ceos):
+    assert infobox_ceos(_infobox(cell)) == ceos
+
+
+def test_infobox_ceos_reads_only_the_first_key_people_row():
+    other_company = _infobox("Bob New (CEO)")
+    assert infobox_ceos(_infobox("Akio Toyoda (chairman)") + other_company) == []
     assert infobox_ceos("<p>Key people (CEO)</p>") == []
 
 
@@ -270,6 +295,7 @@ async def test_wikipedia_ceos_uses_the_enwiki_sitelink(monkeypatch):
     assert await c.wikipedia_ceos("Q2") == []
     assert await c.wikipedia_ceos("Q1") == ["Junichi Hanzawa"]
     assert len(calls) == 3
+    assert "redirects" not in calls[-1][2]["params"]
 
 
 async def test_wikidata_resolve_gates_on_company_signals(monkeypatch):
