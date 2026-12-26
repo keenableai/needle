@@ -1,12 +1,14 @@
 import calendar
 import re
 from datetime import UTC, date, datetime
+from html.parser import HTMLParser
 from typing import Any
 
 from needle.shared.search.base import USER_AGENT, HttpSearchClient
 
 WIKIDATA_API = "https://www.wikidata.org/w/api.php"
 WIKIDATA_ENTITYDATA = "https://www.wikidata.org/wiki/Special:EntityData/{qid}.json"
+WIKIPEDIA_API = "https://en.wikipedia.org/w/api.php"
 SEC_TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 SEC_FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json"
 GLEIF_API = "https://api.gleif.org/api/v1/lei-records"
@@ -26,6 +28,17 @@ TIME_YMD_RE = re.compile(r"\+?(\d{1,4})-(\d{2})-(\d{2})")
 YEAR_PRECISION = 9
 MONTH_PRECISION = 10
 DAY_PRECISION = 11
+
+CEO_TITLE_RE = re.compile(
+    r"(?<!deputy )(?<!deputy group )\b(?:ceos?|chief executives?)\b(?!(?: officers?)?(?:,? of\b| emerit))",
+    re.IGNORECASE,
+)
+NOT_CURRENT_RE = re.compile(
+    r"\b(?:former|ex|past|outgoing|incoming|designate|elect)\b|\b\d{4}\s?[-–—]\s?\d{4}\b",
+    re.IGNORECASE,
+)
+NAME_SEPARATOR_RE = re.compile(r"[;&]|\band\b")
+LINE_BREAK_TAGS = {"br", "li", "div", "p"}
 
 
 def _datavalue(stmt: dict) -> Any:
@@ -134,6 +147,83 @@ def current_ceo(claims: dict) -> tuple[str | None, int | None]:
     return pid, year
 
 
+class _KeyPeopleParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self._skip = 0
+        self._in_label = False
+        self._in_key_people = False
+        self._label = ""
+        self.key_people = ""
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in {"sup", "style"}:
+            self._skip += 1
+        elif tag == "th":
+            self._in_label = True
+            self._label = ""
+        elif tag == "td":
+            is_key_people = " ".join(self._label.split()).lower() == "key people"
+            self._in_key_people = is_key_people and not self.key_people
+            self._label = ""
+        elif tag in LINE_BREAK_TAGS and self._in_key_people:
+            self.key_people += "\n"
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in {"sup", "style"}:
+            self._skip = max(0, self._skip - 1)
+        elif tag == "th":
+            self._in_label = False
+        elif tag == "td":
+            self._in_key_people = False
+
+    def handle_data(self, data: str) -> None:
+        if self._skip:
+            return
+        if self._in_label:
+            self._label += data
+        elif self._in_key_people:
+            self.key_people += " " + " ".join(data.split())
+
+
+def _people_and_roles(line: str) -> list[tuple[str, str]]:
+    if "(" not in line:
+        name, _, role = line.partition(",")
+        return [] if "," in role or ":" in line else [(name.strip(), role)]
+    people: list[tuple[str, str]] = []
+    names: list[str] = []
+    text = ""
+    depth = 0
+    for char in line:
+        if char == "(":
+            if depth == 0:
+                parts = [part.strip(" ,") for part in NAME_SEPARATOR_RE.split(text)]
+                names = [part for part in parts if part] or names
+                text = ""
+            depth += 1
+        elif char == ")" and depth:
+            depth -= 1
+            if depth == 0:
+                people.extend((name, text) for name in names)
+                text = ""
+        else:
+            text += char
+    return people
+
+
+def infobox_ceos(page_html: str) -> list[str]:
+    parser = _KeyPeopleParser()
+    parser.feed(page_html)
+    parser.close()
+    lines = re.sub(r"\s*\n\s*\(", " (", parser.key_people).splitlines()
+    return [
+        name
+        for line in lines
+        for name, role in _people_and_roles(" ".join(line.split()))
+        if name and CEO_TITLE_RE.search(role) and not NOT_CURRENT_RE.search(role)
+    ]
+
+
 def founded_years(claims: dict) -> list[int]:
     years = (_time_year(stmt) for stmt in _current_statements(claims, "P571"))
     return list(dict.fromkeys(y for y in years if y))
@@ -188,14 +278,36 @@ class WikidataClient(RegistryClient):
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self._entities: dict[str, dict] = {}
+        self._wikipedia_titles: dict[str, str] = {}
 
     async def entity(self, qid: str) -> dict:
         if qid in self._entities:
             return self._entities[qid]
         payload = await self._get(WIKIDATA_ENTITYDATA.format(qid=qid))
-        claims = (((payload or {}).get("entities") or {}).get(qid) or {}).get("claims", {})
+        entity = ((payload or {}).get("entities") or {}).get(qid) or {}
+        claims = entity.get("claims", {})
         self._entities[qid] = claims
+        title = ((entity.get("sitelinks") or {}).get("enwiki") or {}).get("title")
+        if title:
+            self._wikipedia_titles[qid] = title
         return claims
+
+    async def wikipedia_ceos(self, qid: str) -> list[str]:
+        title = self._wikipedia_titles.get(qid)
+        if title is None:
+            return []
+        payload = await self._get(
+            WIKIPEDIA_API,
+            params={
+                "action": "parse",
+                "page": title,
+                "prop": "text",
+                "section": 0,
+                "format": "json",
+                "formatversion": 2,
+            },
+        )
+        return infobox_ceos(((payload or {}).get("parse") or {}).get("text") or "")
 
     async def resolve(self, name: str) -> str | None:
         payload = await self._get(

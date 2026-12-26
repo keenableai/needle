@@ -1,5 +1,7 @@
 from datetime import date
 
+import pytest
+
 from needle.finance.registries import (
     GleifClient,
     SecClient,
@@ -8,6 +10,7 @@ from needle.finance.registries import (
     current_ceo,
     employees,
     founded_years,
+    infobox_ceos,
     lei,
     website,
 )
@@ -214,6 +217,91 @@ async def test_wikidata_entity_caches(monkeypatch):
     assert await c.entity("Q1") == {"P571": []}
     assert await c.entity("Q1") == {"P571": []}
     assert len(calls) == 1
+
+
+def _infobox(cell, label="Key people"):
+    return (
+        '<table class="infobox vcard"><tbody>'
+        '<tr><th scope="row" class="infobox-label">Founder</th>'
+        '<td class="infobox-data">Old Founder (CEO)</td></tr>'
+        '<tr><th scope="row" class="infobox-label"><div style="display: inline-block;">'
+        f'{label}</div></th><td class="infobox-data agent">{cell}</td></tr>'
+        '<tr><th scope="row" class="infobox-label">Products</th>'
+        '<td class="infobox-data">Cards (chief executive plan)</td></tr></tbody></table>'
+    )
+
+
+def test_infobox_ceos_reads_name_and_role():
+    mufg = (
+        '<style data-mw-deduplicate="TemplateStyles:r1">.plainlist ol{margin:0}</style>'
+        '<div class="plainlist"><ul><li><a href="/wiki/K">Hironori Kamezawa</a> (chairman)</li>'
+        "<li>Jun'ichi Hanzawa (president and Group&#160;CEO)"
+        '<sup class="reference"><a href="#n">&#91;2&#93;</a></sup></li></ul></div>'
+    )
+    assert infobox_ceos(_infobox(mufg)) == ["Jun'ichi Hanzawa"]
+    hsbc = (
+        'Brendan Nelson<br />(<a href="/wiki/C">Group Chairman</a>)<br />'
+        "Georges Elhedery<br />(Group Chief Executive)"
+    )
+    assert infobox_ceos(_infobox(hsbc, label="Key&#160;people")) == ["Georges Elhedery"]
+    assert infobox_ceos(_infobox("Ted Sarandos (co-CEO)<br>Greg Peters (co-CEO)")) == [
+        "Ted Sarandos",
+        "Greg Peters",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("cell", "ceos"),
+    [
+        ("Ann Old (former CEO)<br>Bo Two (deputy CEO)", []),
+        ("Akio Toyoda (chairman)", []),
+        ("Lei Jun (雷军) (CEO)", ["Lei Jun"]),
+        ("Johannes Huber (Chief Executive Officer (CEO))", ["Johannes Huber"]),
+        ("<ul><li>Ann Old, chairman</li><li>Bob New (CEO)</li></ul>", ["Bob New"]),
+        ("Gary Shiffman, chairman<br>Charles D. Young, CEO", ["Charles D. Young"]),
+        ("Ann Old, chairman, Bob New, CEO", []),
+        ("Eric Singer (CEO, 2023–)<br>Jared Smith (CEO, 2020–2021)", ["Eric Singer"]),
+        (
+            "Stephen J. Hemsley (chairman & CEO)<br>Tim Noel (CEO of UnitedHealthcare)",
+            ["Stephen J. Hemsley"],
+        ),
+        ("Bo Two (chief executive officer of a unit)", []),
+        ("Ahmet Bolat (deputy chairman & CEO)", ["Ahmet Bolat"]),
+        ("Clay Magouyrk and Mike Sicilia (co-CEOs)", ["Clay Magouyrk", "Mike Sicilia"]),
+        ("Hessam Nadji (President) &amp; (CEO)", ["Hessam Nadji"]),
+        ("Chairman: Ann Old, CEO: Bob New", []),
+        ("Bob Heil (CEO Emeritus, Founder)<br>Ash Levitt (CEO, President)", ["Ash Levitt"]),
+        ("Bo Two (chairman emeritus and CEO)", ["Bo Two"]),
+        ("Jane Roe (CEO, emeritus chair)", ["Jane Roe"]),
+        ("Kwak, Noh-jung (CEO)", ["Kwak, Noh-jung"]),
+    ],
+)
+def test_infobox_ceos_binds_the_role_to_the_person(cell, ceos):
+    assert infobox_ceos(_infobox(cell)) == ceos
+
+
+def test_infobox_ceos_reads_only_the_first_key_people_row():
+    other_company = _infobox("Bob New (CEO)")
+    assert infobox_ceos(_infobox("Akio Toyoda (chairman)") + other_company) == []
+    assert infobox_ceos("<p>Key people (CEO)</p>") == []
+
+
+async def test_wikipedia_ceos_uses_the_enwiki_sitelink(monkeypatch):
+    c = WikidataClient()
+    fake, calls = _canned(
+        [
+            {"entities": {"Q1": {"claims": {}, "sitelinks": {"enwiki": {"title": "MUFG"}}}}},
+            {"entities": {"Q2": {"claims": {}}}},
+            {"parse": {"text": _infobox("Junichi Hanzawa (CEO)")}},
+        ]
+    )
+    monkeypatch.setattr(c, "_request_json", fake)
+    await c.entity("Q1")
+    await c.entity("Q2")
+    assert await c.wikipedia_ceos("Q2") == []
+    assert await c.wikipedia_ceos("Q1") == ["Junichi Hanzawa"]
+    assert len(calls) == 3
+    assert "redirects" not in calls[-1][2]["params"]
 
 
 async def test_wikidata_resolve_gates_on_company_signals(monkeypatch):
