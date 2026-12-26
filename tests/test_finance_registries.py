@@ -267,7 +267,11 @@ def test_infobox_ceos_reads_name_and_role():
         ),
         ("Bo Two (chief executive officer of a unit)", []),
         ("Ahmet Bolat (deputy chairman & CEO)", ["Ahmet Bolat"]),
-        ("Clay Magouyrk and Mike Sicilia (co-CEOs)", ["Clay Magouyrk and Mike Sicilia"]),
+        ("Clay Magouyrk and Mike Sicilia (co-CEOs)", ["Clay Magouyrk", "Mike Sicilia"]),
+        ("Hessam Nadji (President) &amp; (CEO)", ["Hessam Nadji"]),
+        ("Chairman: Ann Old, CEO: Bob New", []),
+        ("Bob Heil (CEO Emeritus, Founder)<br>Ash Levitt (CEO, President)", ["Ash Levitt"]),
+        ("Bo Two (chairman emeritus and CEO)", ["Bo Two"]),
     ],
 )
 def test_infobox_ceos_binds_the_role_to_the_person(cell, ceos):

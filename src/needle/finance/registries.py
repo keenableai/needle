@@ -30,13 +30,14 @@ MONTH_PRECISION = 10
 DAY_PRECISION = 11
 
 CEO_TITLE_RE = re.compile(
-    r"(?<!deputy )(?<!deputy group )\b(?:ceos?|chief executives?)\b(?!(?: officers?)?,? of\b)",
+    r"(?<!deputy )(?<!deputy group )\b(?:ceos?|chief executives?)\b(?!(?: officers?)?,? (?:of\b|emerit))",
     re.IGNORECASE,
 )
 NOT_CURRENT_RE = re.compile(
     r"\b(?:former|ex|past|outgoing|incoming|designate|elect)\b|\b\d{4}\s?[-–—]\s?\d{4}\b",
     re.IGNORECASE,
 )
+NAME_SEPARATOR_RE = re.compile(r"\s*(?:[,;&]|\band\b)\s*")
 LINE_BREAK_TAGS = {"br", "li", "div", "p"}
 
 
@@ -188,19 +189,21 @@ class _KeyPeopleParser(HTMLParser):
 def _people_and_roles(line: str) -> list[tuple[str, str]]:
     if "(" not in line:
         name, _, role = line.partition(",")
-        return [] if "," in role else [(name.strip(), role)]
-    people = []
-    name = text = ""
+        return [] if "," in role or ":" in line else [(name.strip(), role)]
+    people: list[tuple[str, str]] = []
+    names: list[str] = []
+    text = ""
     depth = 0
     for char in line:
         if char == "(":
             if depth == 0:
-                name, text = text.strip(" ,;") or name, ""
+                names = [n for n in NAME_SEPARATOR_RE.split(text.strip()) if n] or names
+                text = ""
             depth += 1
         elif char == ")" and depth:
             depth -= 1
             if depth == 0:
-                people.append((name, text))
+                people.extend((name, text) for name in names)
                 text = ""
         else:
             text += char

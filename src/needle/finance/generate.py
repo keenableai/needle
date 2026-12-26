@@ -51,6 +51,7 @@ FILINGS_CONCURRENCY = 8
 DOC_OVERSAMPLE = 3
 DOC_FORMS = frozenset({"10-K", "10-Q", "8-K"})
 TIER_BOUNDS = (("mega", 0, 100), ("large", 100, 500), ("mid", 500, 2500))
+NAME_SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv"})
 MEGA_CAP_TICKERS = frozenset({"AAPL", "MSFT", "NVDA", "GOOG", "GOOGL", "AMZN"})
 
 
@@ -96,17 +97,18 @@ class GenStats:
 
 
 def _name_tokens(name: str) -> list[str]:
-    decomposed = unicodedata.normalize("NFKD", name)
-    return squad_norm("".join(c for c in decomposed if not unicodedata.combining(c))).split()
+    decomposed = unicodedata.normalize("NFKD", name.replace("’", "'"))
+    unaccented = "".join(c for c in decomposed if not unicodedata.combining(c))
+    return [t for t in squad_norm(unaccented).split() if t not in NAME_SUFFIXES]
 
 
 def _same_person(known: str, listed: str) -> bool:
     known_tokens = _name_tokens(known)
-    listed_tokens = _name_tokens(listed)
-    if not known_tokens:
+    other_tokens = _name_tokens(listed)
+    if not known_tokens or known_tokens[-1] not in other_tokens:
         return False
-    initial, surname = known_tokens[0][0], known_tokens[-1]
-    return surname in listed_tokens and any(t.startswith(initial) for t in listed_tokens)
+    other_tokens.remove(known_tokens[-1])
+    return any(t.startswith(known_tokens[0][0]) for t in other_tokens)
 
 
 def _grounded_fields(
