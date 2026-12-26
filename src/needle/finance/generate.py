@@ -1,4 +1,5 @@
 import itertools
+import sys
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -156,6 +157,11 @@ async def _finance_rows(
                 gold_in_text("person", label, tuple(ceo_aliases), text=name) for name in listed
             ):
                 stats.ceo_dropped += 1
+                print(
+                    f"finance: dropped the ceo of {title}: "
+                    f"wikidata={label!r}, wikipedia={listed}",
+                    file=sys.stderr,
+                )
                 ceo_qid = None
         for field, value, aliases in _grounded_fields(
             claims, labels, qid, ceo_qid, ceo_since, country, min_employee_year=min_employee_year
