@@ -26,6 +26,7 @@ from needle.shared.search import (
     KeenableClient,
     LinkupClient,
     OctenClient,
+    OctenPremierClient,
     ParallelClient,
     PerplexityClient,
     SearchApiClient,
@@ -804,7 +805,14 @@ async def test_context_omits_freshness_for_future_after(monkeypatch):
     assert "freshness" not in calls["json"]
 
 
-async def test_octen_maps_fields_and_builds_body(monkeypatch):
+@pytest.mark.parametrize(
+    ("client_cls", "engine", "url"),
+    [
+        (OctenClient, "octen", "https://api.octen.ai/search"),
+        (OctenPremierClient, "octen-premier", "https://api.octen.ai/search-premier"),
+    ],
+)
+async def test_octen_maps_fields_and_builds_body(monkeypatch, client_cls, engine, url):
     payload = {
         "data": {
             "query": "hi",
@@ -822,7 +830,8 @@ async def test_octen_maps_fields_and_builds_body(monkeypatch):
         "code": 0,
         "msg": "success",
     }
-    c = OctenClient(api_key="k")
+    c = client_cls(api_key="k")
+    assert c.engine == engine
     fake, calls = _canned(payload)
     monkeypatch.setattr(c, "_request_json", fake)
 
@@ -834,7 +843,7 @@ async def test_octen_maps_fields_and_builds_body(monkeypatch):
     assert results[1].title is None
     assert results[1].snippet is None
     assert results[1].published_date is None
-    assert calls["url"] == "https://api.octen.ai/search"
+    assert calls["url"] == url
     assert calls["json"] == {
         "query": "hi",
         "count": 5,
@@ -2030,6 +2039,7 @@ def test_factory_builds_new_engines(monkeypatch):
             "perplexity",
             "perplexity-fast",
             "octen",
+            "octen-premier",
             "ceramic",
             "you",
             "firecrawl",
@@ -2064,6 +2074,8 @@ def test_factory_builds_new_engines(monkeypatch):
     assert clients["perplexity-fast"].search_type == "fast"
     assert isinstance(clients["octen"], OctenClient)
     assert clients["octen"].api_key == "ok"
+    assert isinstance(clients["octen-premier"], OctenPremierClient)
+    assert clients["octen-premier"].api_key == "ok"
     assert isinstance(clients["ceramic"], CeramicClient)
     assert isinstance(clients["claude-search"], ClaudeSearchClient)
     assert clients["claude-search"].api_key == "ak"
@@ -2392,6 +2404,11 @@ def test_tinyfish_stays_under_its_rate_limit():
     assert TinyFishClient.min_interval_s >= 60 / 30
 
 
+def test_octen_premier_stays_under_its_rate_limit():
+    assert OctenPremierClient.min_interval_s >= 1 / 2
+    assert OctenClient.min_interval_s == 0.0
+
+
 async def test_non_retryable_status_fails_fast(monkeypatch):
     http = _SeqHttp([_Resp(401)])
     c = KeenableClient()
@@ -2651,6 +2668,17 @@ async def test_brave_freshness_fills_open_ends(monkeypatch):
         ),
         (
             lambda: OctenClient(api_key="k"),
+            {"data": {"results": []}},
+            "json",
+            {
+                "query": "acme filing",
+                "include_domains": ["sec.gov"],
+                "start_time": "2026-06-01T00:00:00Z",
+                "end_time": "2026-06-30T23:59:59Z",
+            },
+        ),
+        (
+            lambda: OctenPremierClient(api_key="k"),
             {"data": {"results": []}},
             "json",
             {
