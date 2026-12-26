@@ -139,6 +139,7 @@ class Finance:
         print(
             f"finance: {stats.rows} queries from {stats.companies} companies "
             f"({buckets}; {stats.resolved} resolved in wikidata; "
+            f"ceo_dropped={stats.ceo_dropped}, ceo_unchecked={stats.ceo_unchecked}; "
             f"filings={stats.filings_rows} (facts_missing={stats.facts_missing}); "
             f"filingdoc={stats.filingdoc_rows} of {stats.doc_candidates} candidates "
             f"(fetch={stats.doc_fetch_fail}, thin={stats.doc_thin}, "

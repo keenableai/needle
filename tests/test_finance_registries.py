@@ -8,6 +8,7 @@ from needle.finance.registries import (
     current_ceo,
     employees,
     founded_years,
+    infobox_ceos,
     lei,
     website,
 )
@@ -214,6 +215,61 @@ async def test_wikidata_entity_caches(monkeypatch):
     assert await c.entity("Q1") == {"P571": []}
     assert await c.entity("Q1") == {"P571": []}
     assert len(calls) == 1
+
+
+def _infobox(cell, label="Key people"):
+    return (
+        '<table class="infobox vcard"><tbody>'
+        '<tr><th scope="row" class="infobox-label">Founder</th>'
+        '<td class="infobox-data">Old Founder (CEO)</td></tr>'
+        '<tr><th scope="row" class="infobox-label"><div style="display: inline-block;">'
+        f'{label}</div></th><td class="infobox-data agent">{cell}</td></tr>'
+        '<tr><th scope="row" class="infobox-label">Products</th>'
+        '<td class="infobox-data">Cards (chief executive plan)</td></tr></tbody></table>'
+    )
+
+
+def test_infobox_ceos_reads_name_and_role():
+    mufg = (
+        '<style data-mw-deduplicate="TemplateStyles:r1">.plainlist ol{margin:0}</style>'
+        '<div class="plainlist"><ul><li><a href="/wiki/K">Hironori Kamezawa</a> (chairman)</li>'
+        "<li>Jun'ichi Hanzawa (president and Group&#160;CEO)"
+        '<sup class="reference"><a href="#n">&#91;2&#93;</a></sup></li></ul></div>'
+    )
+    assert infobox_ceos(_infobox(mufg)) == ["Jun'ichi Hanzawa"]
+    hsbc = (
+        'Brendan Nelson<br />(<a href="/wiki/C">Group Chairman</a>)<br />'
+        "Georges Elhedery<br />(Group Chief Executive)"
+    )
+    assert infobox_ceos(_infobox(hsbc, label="Key&#160;people")) == ["Georges Elhedery"]
+    assert infobox_ceos(_infobox("Ted Sarandos (co-CEO)<br>Greg Peters (co-CEO)")) == [
+        "Ted Sarandos",
+        "Greg Peters",
+    ]
+
+
+def test_infobox_ceos_skips_other_roles_and_unnamed_people():
+    assert infobox_ceos(_infobox("Ann Old (former CEO)<br>Bo Two (deputy CEO)")) == []
+    assert infobox_ceos(_infobox("Akio Toyoda (chairman)")) == []
+    assert infobox_ceos(_infobox("Lei Jun (雷军) (CEO)")) == []
+    assert infobox_ceos("<p>Key people (CEO)</p>") == []
+
+
+async def test_wikipedia_ceos_uses_the_enwiki_sitelink(monkeypatch):
+    c = WikidataClient()
+    fake, calls = _canned(
+        [
+            {"entities": {"Q1": {"claims": {}, "sitelinks": {"enwiki": {"title": "MUFG"}}}}},
+            {"entities": {"Q2": {"claims": {}}}},
+            {"parse": {"text": _infobox("Junichi Hanzawa (CEO)")}},
+        ]
+    )
+    monkeypatch.setattr(c, "_request_json", fake)
+    await c.entity("Q1")
+    await c.entity("Q2")
+    assert await c.wikipedia_ceos("Q2") == []
+    assert await c.wikipedia_ceos("Q1") == ["Junichi Hanzawa"]
+    assert len(calls) == 3
 
 
 async def test_wikidata_resolve_gates_on_company_signals(monkeypatch):

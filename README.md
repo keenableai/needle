@@ -163,7 +163,9 @@ the 10-Q for one quarter, the 424B2 and the 8-K for one note offering).
 
 Registry gold skips deprecated and ended Wikidata statements and prefers
 preferred rank; a CEO without preferred rank needs a start date, and every
-listed founding year counts.
+listed founding year counts. If the company's English Wikipedia infobox names
+a different CEO, the bench drops `ceo`, `ceo_since`, and `ceo_company`; if it
+names no CEO, the Wikidata value stays.
 
 A deterministic matcher scores each field: nickname-tolerant person names,
 a 0.1% band for money, or the source's own rounding when it gives at least

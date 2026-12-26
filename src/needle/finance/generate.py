@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from needle.finance.canon import registrable_domain
+from needle.finance.canon import gold_in_text, registrable_domain
 from needle.finance.models import (
     FILINGDOC_FIELD,
     FILINGDOC_SPEC,
@@ -75,6 +75,8 @@ class GenStats:
     companies: int = 0
     resolved: int = 0
     rows: int = 0
+    ceo_dropped: int = 0
+    ceo_unchecked: int = 0
     filings_rows: int = 0
     filingdoc_rows: int = 0
     facts_missing: int = 0
@@ -133,6 +135,7 @@ async def _finance_rows(
     *,
     min_employee_year: int,
     hour_ts: datetime,
+    stats: GenStats,
 ) -> list[dict]:
     title, ticker, cik = seed_row["title"], seed_row["ticker"], seed_row["cik"]
     qid = await wikidata.resolve(_seed_title(title))
@@ -144,6 +147,16 @@ async def _finance_rows(
         ceo_qid, ceo_since = current_ceo(claims)
         country = await wikidata.country_qid(claims)
         labels = await wikidata.labels_and_aliases([q for q in [qid, ceo_qid, country] if q])
+        if ceo_qid and ceo_qid in labels:
+            label, ceo_aliases = labels[ceo_qid]
+            listed = await wikidata.wikipedia_ceos(qid)
+            if not listed:
+                stats.ceo_unchecked += 1
+            elif not any(
+                gold_in_text("person", label, tuple(ceo_aliases), text=name) for name in listed
+            ):
+                stats.ceo_dropped += 1
+                ceo_qid = None
         for field, value, aliases in _grounded_fields(
             claims, labels, qid, ceo_qid, ceo_since, country, min_employee_year=min_employee_year
         ):
@@ -422,7 +435,12 @@ async def run_generate(
         async def company_rows(row: dict) -> list[dict]:
             try:
                 out = await _finance_rows(
-                    row, wikidata, gleif, min_employee_year=min_employee_year, hour_ts=hour_ts
+                    row,
+                    wikidata,
+                    gleif,
+                    min_employee_year=min_employee_year,
+                    hour_ts=hour_ts,
+                    stats=stats,
                 )
             except Exception:
                 stats.errors += 1

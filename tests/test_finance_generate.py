@@ -1,5 +1,7 @@
 from datetime import UTC, datetime
 
+import pytest
+
 from needle.finance.generate import run_generate
 from needle.finance.models import Filing, display_name
 from needle.finance.projection import filingdoc_query_ok, full_text_query
@@ -35,15 +37,19 @@ LABELS = {
 
 
 class FakeWikidata:
-    def __init__(self, qids=None, claims=None):
+    def __init__(self, qids=None, claims=None, ceos=None):
         self.qids = qids or {}
         self.claims = claims or {}
+        self.ceos = ceos or []
 
     async def resolve(self, name):
         return self.qids.get(name)
 
     async def entity(self, qid):
         return self.claims.get(qid, {})
+
+    async def wikipedia_ceos(self, qid):
+        return self.ceos
 
     async def country_qid(self, claims):
         return "Q30" if claims else None
@@ -138,6 +144,33 @@ async def test_finance_rows_fields_and_gold():
     assert origin["subcategory"] == "finance_ceo"
     assert origin["provenance"]["qid"] == "Q1"
     assert stats.companies == 1 and stats.resolved == 1 and stats.rows == len(rows)
+
+
+@pytest.mark.parametrize(
+    ("ceos", "kept", "dropped", "unchecked"),
+    [
+        (["Someone Else"], False, 1, 0),
+        (["Someone Else", "Jensen Huang"], True, 0, 0),
+        (["Jen-Hsun Huang"], True, 0, 0),
+        ([], True, 0, 1),
+    ],
+)
+async def test_ceo_fields_need_wikipedia_agreement(ceos, kept, dropped, unchecked):
+    wd = FakeWikidata(qids={"NVIDIA Corp": "Q1"}, claims={"Q1": NVDA_CLAIMS}, ceos=ceos)
+    rows, stats = await run_generate(
+        [NVDA_SEED],
+        wikidata=wd,
+        sec=None,
+        gleif=None,
+        suites=("finance",),
+        hour_ts=HOUR,
+        min_employee_year=2025,
+    )
+    fields = {r["gold"]["field"] for r in rows}
+    ceo_fields = {"ceo", "ceo_since", "ceo_company"}
+    assert fields & ceo_fields == (ceo_fields if kept else set())
+    assert {"founded_year", "website", "ticker"} <= fields
+    assert (stats.ceo_dropped, stats.ceo_unchecked) == (dropped, unchecked)
 
 
 async def test_rows_are_deterministic_for_same_hour():
