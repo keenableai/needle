@@ -921,10 +921,10 @@ async def test_deepseek_clips_query_and_keeps_operators(monkeypatch):
     monkeypatch.setattr(c, "_request_json", fake)
 
     await c.search(
-        " ".join(f"word{i}" for i in range(40)) + " site:sec.gov site:x.com after:2026-06-01"
+        " ".join(f"word{i}" for i in range(2000)) + " site:sec.gov site:x.com after:2026-06-01"
     )
     q = calls["json"]["query"]
-    assert len(q) <= 128
+    assert 9_900 < len(q) <= 10_000
     assert q.startswith("word0 word1 ")
     assert q.endswith(" site:sec.gov OR site:x.com lang:en after:2026-06-01")
 

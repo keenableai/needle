@@ -3,7 +3,7 @@ from typing import Any
 from needle.shared.search.base import HttpSearchClient, SearchResult
 from needle.shared.search.queryops import QueryOps, clipped_with_suffix, parse_ops
 
-MAX_QUERY_CHARS = 128
+MAX_QUERY_CHARS = 10_000
 MAX_COUNT = 50
 
 
