@@ -117,7 +117,7 @@ def _build_you(api_key: str | None, snippet_chars: int) -> SearchClient:
 
 
 def _build_firecrawl(api_key: str | None, snippet_chars: int) -> SearchClient:
-    return FirecrawlClient(api_key=api_key or "")
+    return FirecrawlClient(api_key=api_key or "", snippet_chars=snippet_chars)
 
 
 def _build_kagi(api_key: str | None, snippet_chars: int) -> SearchClient:
