@@ -172,16 +172,15 @@ async def search_all(
     *,
     num_results: int,
 ) -> list[list[SearchRun]]:
-    return list(
-        await asyncio.gather(
-            *[
-                asyncio.gather(
-                    *[_one_search(client, text, num_results) for client in engines.values()]
-                )
-                for text in texts
+    async with asyncio.TaskGroup() as group:
+        tasks = [
+            [
+                group.create_task(_one_search(client, text, num_results))
+                for client in engines.values()
             ]
-        )
-    )
+            for text in texts
+        ]
+    return [[task.result() for task in row] for row in tasks]
 
 
 class SourceError(Exception):

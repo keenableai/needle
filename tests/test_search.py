@@ -2230,6 +2230,26 @@ async def test_search_all_does_not_hold_an_engine_back_for_a_slower_one():
     assert [len(row) for row in rows] == [2, 2, 2]
 
 
+async def test_search_all_stops_the_other_searches_when_one_raises():
+    stopped = asyncio.Event()
+
+    class Blocked:
+        async def search(self, query, *, num_results):
+            try:
+                await asyncio.Event().wait()
+            finally:
+                stopped.set()
+
+    class Broken:
+        async def search(self, query, *, num_results):
+            await asyncio.sleep(0)
+            raise ValueError("bad payload")
+
+    with pytest.raises(ExceptionGroup):
+        await search_all({"blocked": Blocked(), "broken": Broken()}, ["a"], num_results=5)
+    assert stopped.is_set()
+
+
 def test_is_archive_url_needs_our_host_and_path_root():
     for url in [
         "https://huggingface.co/datasets/keenable-ai/needle-results/commit/639bb2f",
