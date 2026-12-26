@@ -7,6 +7,7 @@ from needle.shared.cli import current_hour, run_ndcg_eval, sample_or_exit
 from needle.shared.hf import DEFAULT_DATASET
 from needle.shared.identity import query_hash, query_id
 from needle.shared.rankeval import EvalQuery
+from needle.shared.redact import drop_listed
 from needle.shared.search import DEFAULT_SNIPPET_CHARS
 
 DEFAULT_FILTERED_PATH = "agentic/rare_entity.parquet"
@@ -52,7 +53,7 @@ def query_row(row: dict, *, hour_ts: datetime) -> dict:
 
 
 def _load_rows(queries: str | None, dataset: str, filtered_path: str) -> list[dict]:
-    return list(iter_rows(resolve_dataset(queries, dataset, filtered_path)))
+    return drop_listed(list(iter_rows(resolve_dataset(queries, dataset, filtered_path))))
 
 
 class AgenticRare:

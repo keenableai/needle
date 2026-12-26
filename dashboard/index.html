@@ -2829,7 +2829,7 @@ function resultBlock(r, headExtras, judgeChips = []) {
   const head = el("div", { class: "head" });
   for (const node of headExtras) head.appendChild(node);
   const title = el("span", { class: "title" });
-  const a = el("a", { href: r.url, rel: "noopener noreferrer", target: "_blank" });
+  const a = r.url ? el("a", { href: r.url, rel: "noopener noreferrer", target: "_blank" }) : el("span");
   a.textContent = r.title || r.url;
   title.appendChild(a);
   head.appendChild(title);

@@ -169,3 +169,40 @@ def test_publish_auto_ts_skips_taken_minute(tmp_path, monkeypatch, capsys):
     assert capsys.readouterr().out.strip() == "2026-08-17T00:01Z"
     ids = [r["id"] for r in json.loads((site / "data" / "runs.json").read_text(encoding="utf-8"))]
     assert ids == ["2026-08-17T0000Z", "2026-08-17T0001Z"]
+
+
+def test_publish_redacts_results_after_counting_urls(tmp_path, monkeypatch):
+    monkeypatch.setenv("REDACT_NAMES", "Jane Roe")
+
+    def engine(snippet):
+        result = {"title": "Appeal", "url": "https://x.test/roe/1", "snippet": snippet}
+        return {
+            "mean_ndcg": 0.5,
+            "num_scored": 1,
+            "search_errors": 0,
+            "account_errors": 0,
+            "service_errors": 0,
+            "judge_errors": 0,
+            "per_query": [
+                {"query": "q", "search_error": None, "score": 0.5, "results": [result]},
+            ],
+        }
+
+    report = {
+        "num_queries": 1,
+        "judge_model": "jane-roe/judge",
+        "engines": {"a": engine("Jane Roe lost"), "b": engine("Roe lost")},
+    }
+    path = tmp_path / "ndcg.json"
+    path.write_text(json.dumps(report))
+    site, runs = tmp_path / "site", tmp_path / "runs"
+    publish_bench.publish(
+        site=str(site), runs_out=str(runs), ndcg=str(path), ts="2026-07-01T12:00Z"
+    )
+
+    staged = "".join(p.read_text() for p in runs.rglob("*.json"))
+    assert "Jane" not in staged and "Roe lost" in staged
+    latest = json.loads((site / "data" / "latest_news.json").read_text())
+    assert latest["judge_model"] == "[redacted]"
+    (pair,) = publish_bench.load_jsonl(site / "data" / "overlap.jsonl")
+    assert (pair["shared_urls"], pair["union_urls"]) == (1, 1)
