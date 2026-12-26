@@ -1,10 +1,11 @@
 import itertools
 import sys
+import unicodedata
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from needle.finance.canon import gold_in_text, registrable_domain
+from needle.finance.canon import registrable_domain, squad_norm
 from needle.finance.models import (
     FILINGDOC_FIELD,
     FILINGDOC_SPEC,
@@ -94,6 +95,20 @@ class GenStats:
     errors: int = 0
 
 
+def _name_tokens(name: str) -> list[str]:
+    decomposed = unicodedata.normalize("NFKD", name)
+    return squad_norm("".join(c for c in decomposed if not unicodedata.combining(c))).split()
+
+
+def _same_person(known: str, listed: str) -> bool:
+    known_tokens = _name_tokens(known)
+    listed_tokens = _name_tokens(listed)
+    if not known_tokens:
+        return False
+    initial, surname = known_tokens[0][0], known_tokens[-1]
+    return surname in listed_tokens and any(t.startswith(initial) for t in listed_tokens)
+
+
 def _grounded_fields(
     claims: dict,
     labels: dict[str, tuple[str, list[str]]],
@@ -155,7 +170,7 @@ async def _finance_rows(
             if not listed:
                 stats.ceo_unchecked += 1
             elif not any(
-                gold_in_text("person", label, tuple(ceo_aliases), text=name) for name in listed
+                _same_person(known, name) for known in [label, *ceo_aliases] for name in listed
             ):
                 stats.ceo_dropped += 1
                 if drop_listed([{"company": title, "wikidata": label, "wikipedia": listed}]):
