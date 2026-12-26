@@ -158,8 +158,7 @@ async def _finance_rows(
             ):
                 stats.ceo_dropped += 1
                 print(
-                    f"finance: dropped the ceo of {title}: "
-                    f"wikidata={label!r}, wikipedia={listed}",
+                    f"finance: dropped the ceo of {title}: wikidata={label!r}, wikipedia={listed}",
                     file=sys.stderr,
                 )
                 ceo_qid = None
