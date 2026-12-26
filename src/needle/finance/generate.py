@@ -27,6 +27,7 @@ from needle.finance.projection import (
     full_text_query,
 )
 from needle.finance.registries import (
+    GLEIF_API,
     SEC_FACTS_URL,
     GleifClient,
     SecClient,
@@ -37,7 +38,7 @@ from needle.finance.registries import (
     lei,
     website,
 )
-from needle.finance.sources import EdgarClient, quarterly_facts
+from needle.finance.sources import EdgarClient, accession_periods, quarterly_facts
 from needle.shared.concurrency import bounded_gather
 from needle.shared.llm import GENERATION_MAX_TOKENS, REASONING_EFFORT, LLMClient
 from needle.shared.sampling import dedupe_by, shuffle_indices
@@ -150,13 +151,23 @@ async def _finance_rows(
             fields.append((field, value, aliases, "wikidata", source_url))
         if ceo_qid and ceo_qid in labels:
             ceo_name = labels[ceo_qid][0].lower()
+        seed_title = _seed_title(title)
         lei_val = lei(claims)
         lei_registry = "wikidata"
-        if gleif is not None and not lei_val:
-            lei_val = await gleif.lei_by_name(_seed_title(title))
-            lei_registry = "gleif"
+        lei_source = source_url
+        if (
+            lei_val
+            and gleif is not None
+            and await gleif.lei_is_current(lei_val, seed_title) is False
+        ):
+            lei_val = None
+        if not lei_val and gleif is not None:
+            lei_val = await gleif.lei_by_name(seed_title)
+            if lei_val:
+                lei_registry = "gleif"
+                lei_source = f"{GLEIF_API}/{lei_val}"
         if lei_val:
-            fields.append(("lei", lei_val, [], lei_registry, source_url))
+            fields.append(("lei", lei_val, [], lei_registry, lei_source))
     if len(ticker) >= 2:
         sec_url = f"https://www.sec.gov/cgi-bin/browse-edgar?CIK={cik}"
         fields.append(("ticker", ticker, [], "sec", sec_url))
@@ -215,9 +226,10 @@ async def _filings_rows(
             return []
         if not facts:
             return []
+        periods = accession_periods(facts)
         candidates: list[tuple[dict, QuarterFact]] = []
         for field in fields:
-            for fact in quarterly_facts(facts, field)[:quarters_back]:
+            for fact in quarterly_facts(facts, field, accn_periods=periods)[:quarters_back]:
                 candidates.append((row, fact))
         if not candidates:
             return []

@@ -287,17 +287,131 @@ class SecClient(RegistryClient):
         return facts or None
 
 
+_LEGAL_FORM_EQUIV = {
+    "corp": "corporation",
+    "inc": "incorporated",
+    "co": "company",
+    "ltd": "limited",
+    "llc": "limited liability company",
+    "lp": "limited partnership",
+    "plc": "public limited company",
+    "&": "and",
+}
+_DOTTED_ABBREV_RE = re.compile(r"\b(?:[a-z]\.){2,}(?![a-z])")
+_LEGAL_PUNCT_RE = re.compile(r"[.,/\\-]+")
+_LEGAL_TRANSLIT_TYPES = frozenset(
+    {
+        "AUTO_ASCII_TRANSLITERATED_LEGAL_NAME",
+        "PREFERRED_ASCII_TRANSLITERATED_LEGAL_NAME",
+    }
+)
+
+
+def _norm_legal_name(name: str) -> str:
+    text = name.strip().lower().replace("&", " & ")
+    text = _DOTTED_ABBREV_RE.sub(lambda m: m.group(0).replace(".", ""), text)
+    cleaned = _LEGAL_PUNCT_RE.sub(" ", text)
+    tokens = cleaned.split()
+    if len(tokens) > 1 and tokens[0] == "the":
+        tokens = tokens[1:]
+    return " ".join(_LEGAL_FORM_EQUIV.get(tok, tok) for tok in tokens)
+
+
+def _lei_is_active(attrs: dict[str, Any]) -> bool:
+    entity_status = (attrs.get("entity") or {}).get("status")
+    reg_status = (attrs.get("registration") or {}).get("status")
+    return entity_status == "ACTIVE" and reg_status == "ISSUED"
+
+
+def _current_legal_names(attrs: dict[str, Any]) -> list[str]:
+    entity = attrs.get("entity") or {}
+    names: list[str] = []
+    primary = (entity.get("legalName") or {}).get("name")
+    if primary:
+        names.append(primary)
+    for other in entity.get("otherNames") or []:
+        if other.get("type") == "ALTERNATIVE_LANGUAGE_LEGAL_NAME" and other.get("name"):
+            names.append(other["name"])
+    for translit in entity.get("transliteratedOtherNames") or []:
+        if translit.get("type") in _LEGAL_TRANSLIT_TYPES and translit.get("name"):
+            names.append(translit["name"])
+    return names
+
+
+def _renamed_from(attrs: dict[str, Any], legal_name: str) -> bool:
+    entity = attrs.get("entity") or {}
+    wanted = _norm_legal_name(legal_name)
+    if not wanted:
+        return False
+    if any(_norm_legal_name(name) == wanted for name in _current_legal_names(attrs)):
+        return False
+    return any(
+        other.get("type") == "PREVIOUS_LEGAL_NAME"
+        and _norm_legal_name(other.get("name") or "") == wanted
+        for other in entity.get("otherNames") or []
+    )
+
+
+def _matches_issuer_name(attrs: dict[str, Any], legal_name: str) -> bool:
+    wanted = _norm_legal_name(legal_name)
+    if not wanted:
+        return False
+    return any(_norm_legal_name(name) == wanted for name in _current_legal_names(attrs))
+
+
 class GleifClient(RegistryClient):
+    # GLEIF public API rate limit is 60 requests/minute.
+    min_interval_s = 1.05
+
     async def lei_by_name(self, legal_name: str) -> str | None:
+        query_name = " ".join(legal_name.replace(",", " ").split())
         payload = await self._get(
             GLEIF_API,
-            params={"filter[entity.legalName]": legal_name, "page[size]": 5},
+            params={
+                "filter[entity.legalName]": query_name,
+                "filter[entity.status]": "ACTIVE",
+                "filter[registration.status]": "ISSUED",
+                "page[size]": 100,
+            },
             headers={"Accept": "application/vnd.api+json"},
         )
+        if not payload:
+            return None
+        pagination = (payload.get("meta") or {}).get("pagination") or {}
+        if int(pagination.get("lastPage") or 1) > 1:
+            return None
         wanted = legal_name.strip().lower()
-        for rec in (payload or {}).get("data") or []:
+        matches: list[str] = []
+        for rec in payload.get("data") or []:
             attrs = rec.get("attributes") or {}
+            if not _lei_is_active(attrs):
+                continue
             record_name = ((attrs.get("entity") or {}).get("legalName") or {}).get("name", "")
             if record_name.strip().lower() == wanted:
-                return attrs.get("lei") or rec.get("id")
-        return None
+                code = attrs.get("lei") or rec.get("id")
+                if code:
+                    matches.append(code)
+        return matches[0] if len(matches) == 1 else None
+
+    async def lei_is_current(self, lei_code: str, legal_name: str) -> bool | None:
+        payload, err = await self._request_json(
+            "GET",
+            f"{GLEIF_API}/{lei_code}",
+            headers={"Accept": "application/vnd.api+json"},
+        )
+        if err is not None:
+            if err.get("error_type") == "http_error" and str(
+                err.get("error_message") or ""
+            ).startswith("404:"):
+                return False
+            return None
+        if payload is None:
+            return None
+        attrs = (payload.get("data") or {}).get("attributes") or {}
+        if not attrs:
+            return False
+        return (
+            _lei_is_active(attrs)
+            and not _renamed_from(attrs, legal_name)
+            and _matches_issuer_name(attrs, legal_name)
+        )
