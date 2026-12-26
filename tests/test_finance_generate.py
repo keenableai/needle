@@ -184,6 +184,10 @@ async def test_ceo_fields_need_wikipedia_agreement(ceos, kept, dropped, unchecke
         ("Andy O’Brien", "Andy O'Brien", True),
         ("Noh-Jung Kwak", "Kwak Noh-jung", True),
         ("Sam Smith", "Alice Smith", False),
+        ("Andy O’Brien", "Alice Brien", False),
+        ("Noh-Jung Kwak", "Kwak, Noh-jung", True),
+        ("An Wang", "An Wang", True),
+        ("Motoyuki Ii", "Motoyuki Matsuda", False),
         ("Kenichiro Yoshida", "Hiroki Totoki", False),
         ("James Quincey", "Henrique Braun", False),
         ("Brian Roberts", "Ann Roberts", False),
@@ -206,9 +210,10 @@ async def test_ceo_check_allows_spelling_differences(
     assert ("ceo" in {r["gold"]["field"] for r in rows}) is same
 
 
-async def test_dropped_ceo_log_leaves_out_listed_names(monkeypatch, capsys):
+@pytest.mark.parametrize("ceos", [["J. Roe"], ["Jane", "Roe"]])
+async def test_dropped_ceo_log_leaves_out_listed_names(monkeypatch, capsys, ceos):
     monkeypatch.setenv("REDACT_NAMES", "Jane Roe | J. Roe")
-    wd = FakeWikidata(qids={"NVIDIA Corp": "Q1"}, claims={"Q1": NVDA_CLAIMS}, ceos=["J. Roe"])
+    wd = FakeWikidata(qids={"NVIDIA Corp": "Q1"}, claims={"Q1": NVDA_CLAIMS}, ceos=ceos)
     _, stats = await run_generate(
         [NVDA_SEED],
         wikidata=wd,

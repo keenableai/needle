@@ -30,14 +30,14 @@ MONTH_PRECISION = 10
 DAY_PRECISION = 11
 
 CEO_TITLE_RE = re.compile(
-    r"(?<!deputy )(?<!deputy group )\b(?:ceos?|chief executives?)\b(?!(?: officers?)?,? (?:of\b|emerit))",
+    r"(?<!deputy )(?<!deputy group )\b(?:ceos?|chief executives?)\b(?!(?: officers?)?(?:,? of\b| emerit))",
     re.IGNORECASE,
 )
 NOT_CURRENT_RE = re.compile(
     r"\b(?:former|ex|past|outgoing|incoming|designate|elect)\b|\b\d{4}\s?[-–—]\s?\d{4}\b",
     re.IGNORECASE,
 )
-NAME_SEPARATOR_RE = re.compile(r"\s*(?:[,;&]|\band\b)\s*")
+NAME_SEPARATOR_RE = re.compile(r"[;&]|\band\b")
 LINE_BREAK_TAGS = {"br", "li", "div", "p"}
 
 
@@ -197,7 +197,8 @@ def _people_and_roles(line: str) -> list[tuple[str, str]]:
     for char in line:
         if char == "(":
             if depth == 0:
-                names = [n for n in NAME_SEPARATOR_RE.split(text.strip()) if n] or names
+                parts = [part.strip(" ,") for part in NAME_SEPARATOR_RE.split(text)]
+                names = [part for part in parts if part] or names
                 text = ""
             depth += 1
         elif char == ")" and depth:

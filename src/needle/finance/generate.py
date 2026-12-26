@@ -1,4 +1,5 @@
 import itertools
+import re
 import sys
 import unicodedata
 from dataclasses import dataclass
@@ -97,9 +98,12 @@ class GenStats:
 
 
 def _name_tokens(name: str) -> list[str]:
-    decomposed = unicodedata.normalize("NFKD", name.replace("’", "'"))
+    decomposed = unicodedata.normalize("NFKD", re.sub("['’]", "", name))
     unaccented = "".join(c for c in decomposed if not unicodedata.combining(c))
-    return [t for t in squad_norm(unaccented).split() if t not in NAME_SUFFIXES]
+    tokens = squad_norm(unaccented).split()
+    if len(tokens) > 2 and tokens[-1] in NAME_SUFFIXES:
+        tokens.pop()
+    return tokens
 
 
 def _same_person(known: str, listed: str) -> bool:
@@ -107,6 +111,8 @@ def _same_person(known: str, listed: str) -> bool:
     other_tokens = _name_tokens(listed)
     if not known_tokens or known_tokens[-1] not in other_tokens:
         return False
+    if known_tokens == other_tokens:
+        return True
     other_tokens.remove(known_tokens[-1])
     return any(t.startswith(known_tokens[0][0]) for t in other_tokens)
 
@@ -175,12 +181,12 @@ async def _finance_rows(
                 _same_person(known, name) for known in [label, *ceo_aliases] for name in listed
             ):
                 stats.ceo_dropped += 1
-                if drop_listed([{"company": title, "wikidata": label, "wikipedia": listed}]):
-                    print(
-                        f"finance: dropped the ceo of {title}: "
-                        f"wikidata={label!r}, wikipedia={listed}",
-                        file=sys.stderr,
-                    )
+                message = (
+                    f"finance: dropped the ceo of {title}: "
+                    f"wikidata={label!r}, wikipedia={' / '.join(listed)!r}"
+                )
+                if drop_listed([{"message": message}]):
+                    print(message, file=sys.stderr)
                 ceo_qid = None
         for field, value, aliases in _grounded_fields(
             claims, labels, qid, ceo_qid, ceo_since, country, min_employee_year=min_employee_year

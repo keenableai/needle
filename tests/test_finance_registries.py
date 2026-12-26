@@ -272,6 +272,8 @@ def test_infobox_ceos_reads_name_and_role():
         ("Chairman: Ann Old, CEO: Bob New", []),
         ("Bob Heil (CEO Emeritus, Founder)<br>Ash Levitt (CEO, President)", ["Ash Levitt"]),
         ("Bo Two (chairman emeritus and CEO)", ["Bo Two"]),
+        ("Jane Roe (CEO, emeritus chair)", ["Jane Roe"]),
+        ("Kwak, Noh-jung (CEO)", ["Kwak, Noh-jung"]),
     ],
 )
 def test_infobox_ceos_binds_the_role_to_the_person(cell, ceos):
