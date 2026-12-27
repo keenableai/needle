@@ -19,8 +19,11 @@ QUARTERLY_CONCEPTS = {
     "operating_income": ["OperatingIncomeLoss"],
     "eps_diluted": ["EarningsPerShareDiluted"],
 }
-INCOME_CONCEPTS = frozenset(itertools.chain.from_iterable(QUARTERLY_CONCEPTS.values()))
-CONCEPT_UNITS = {"eps_diluted": "USD/shares"}
+CONCEPT_UNITS = {
+    concept: "USD/shares" if field == "eps_diluted" else "USD"
+    for field, concepts in QUARTERLY_CONCEPTS.items()
+    for concept in concepts
+}
 QUARTER_FPS = frozenset({"Q1", "Q2", "Q3"})
 
 SKIP_TAGS = {"script", "style", "svg", "noscript", "head", "title", "ix:header"}
@@ -57,7 +60,7 @@ def html_text(html: str) -> str:
 
 def accession_periods(facts: dict) -> dict[str, tuple[str, str]]:
     periods: dict[str, tuple[str, str]] = {}
-    for concept in INCOME_CONCEPTS & facts.keys():
+    for concept in CONCEPT_UNITS.keys() & facts.keys():
         units = (facts[concept] or {}).get("units") or {}
         for rows in units.values():
             if not isinstance(rows, list):
@@ -94,12 +97,11 @@ def quarterly_facts(
     report_dates: dict[str, str] | None = None,
     accn_periods: dict[str, tuple[str, str]] | None = None,
 ) -> list[QuarterFact]:
-    unit = CONCEPT_UNITS.get(field, "USD")
     period_bounds = accn_periods if accn_periods is not None else accession_periods(facts)
-    concept_by_key: list[dict[tuple[int, str], list[tuple[str, float]]]] = []
+    concept_by_key: dict[str, dict[tuple[int, str], list[tuple[str, float]]]] = {}
     all_ends_by_key: dict[tuple[int, str], set[str]] = {}
 
-    for concept in QUARTERLY_CONCEPTS[field]:
+    for concept, unit in CONCEPT_UNITS.items():
         raw_rows = ((facts.get(concept, {}) or {}).get("units", {}) or {}).get(unit, [])
         by_key: dict[tuple[int, str], list[tuple[str, float]]] = {}
         for fact in raw_rows:
@@ -144,7 +146,7 @@ def quarterly_facts(
             key = (fy_i, str(fp))
             by_key.setdefault(key, []).append((end_s, float(val)))
             all_ends_by_key.setdefault(key, set()).add(end_s)
-        concept_by_key.append(by_key)
+        concept_by_key[concept] = by_key
 
     conflicting: set[tuple[int, str]] = set()
     key_bounds: dict[tuple[int, str], tuple[str, str]] = {}
@@ -162,9 +164,9 @@ def quarterly_facts(
                 conflicting.add(earlier_key)
                 conflicting.add(later_key)
 
-    for by_key in concept_by_key:
+    for concept in QUARTERLY_CONCEPTS[field]:
         valid: list[QuarterFact] = []
-        for (fy_i, fp_s), entries in by_key.items():
+        for (fy_i, fp_s), entries in concept_by_key[concept].items():
             if (fy_i, fp_s) in conflicting:
                 continue
             best_end, best_val = max(entries, key=lambda item: item[0])

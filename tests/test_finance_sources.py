@@ -262,6 +262,27 @@ def test_quarterly_facts_detects_cross_concept_inversion_on_emitted_end():
     assert quarterly_facts(facts, "net_income") == []
 
 
+def test_quarterly_facts_rejects_a_conflict_that_only_another_field_shows():
+    first = {"filed": "2024-05-10", "accn": "0001-24-000001"}
+    mislabeled = {"filed": "2025-05-10", "accn": "0001-25-000001"}
+    facts = {
+        "NetIncomeLoss": {
+            "units": {
+                "USD": [
+                    {**_fact(100, "2024-01-01", "2024-03-31", 2024, "Q1"), **first},
+                    {**_fact(120, "2025-01-01", "2025-03-31", 2024, "Q1"), **mislabeled},
+                ]
+            }
+        },
+        "EarningsPerShareDiluted": {
+            "units": {
+                "USD/shares": [{**_fact(1.2, "2025-01-01", "2025-03-31", 2024, "Q1"), **mislabeled}]
+            }
+        },
+    }
+    assert quarterly_facts(facts, "eps_diluted") == []
+
+
 def test_html_text_strips_markup():
     html = "<html><head><title>x</title></head><body><p>Net income was <b>$5</b></p><script>bad()</script></body></html>"
     assert html_text(html) == "Net income was $5"

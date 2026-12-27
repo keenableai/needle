@@ -484,9 +484,7 @@ async def test_gleif_lei_by_name_strips_commas_in_filter_and_matches_punctuated_
     monkeypatch.setattr(c, "_request_json", fake)
     assert await c.lei_by_name("BlackRock, Inc.") == "5493006R3N5X12345678"
     assert len(calls) == 1
-    assert (
-        calls[0][2]["params"]["filter[entity.legalName]"] == "BlackRock Inc.,blackrock incorporated"
-    )
+    assert calls[0][2]["params"]["filter[entity.names]"] == "BlackRock Inc.,blackrock incorporated"
     assert calls[0][2]["params"]["page[size]"] == 100
 
 
@@ -659,4 +657,30 @@ async def test_gleif_lei_by_name_finds_the_full_legal_form_of_an_abbreviated_tit
     fake, calls = _canned([payload])
     monkeypatch.setattr(c, "_request_json", fake)
     assert await c.lei_by_name("ORACLE CORP") == "1Z4GXXU7ZHVWFCD8TV52"
-    assert calls[0][2]["params"]["filter[entity.legalName]"] == "ORACLE CORP,oracle corporation"
+    assert calls[0][2]["params"]["filter[entity.names]"] == "ORACLE CORP,oracle corporation"
+
+
+async def test_gleif_lei_is_current_keeps_word_boundaries_but_joins_initials(monkeypatch):
+    c = GleifClient()
+    cases = [
+        ("FirstBank", "First Bank", False),
+        ("Heineken Holding N.V.", "HEINEKEN HOLDING N V", True),
+        ("C.H. Robinson Worldwide, Inc.", "C. H. ROBINSON WORLDWIDE, INC.", True),
+        ("U.S. BANCORP", "US BANCORP", True),
+    ]
+    fake, _ = _canned([{"data": _gleif_record(gleif_name)} for gleif_name, _, _ in cases])
+    monkeypatch.setattr(c, "_request_json", fake)
+    for _, sec_title, expected in cases:
+        assert await c.lei_is_current("549300OBO7DOF2KOP535", sec_title) is expected
+
+
+async def test_gleif_lei_by_name_matches_an_alternative_language_legal_name(monkeypatch):
+    c = GleifClient()
+    sony = _gleif_record("ソニーグループ株式会社", lei_code="529900R5WX9N2OI2N910")
+    sony["attributes"]["entity"]["otherNames"] = [
+        {"name": "Sony Group Corporation", "type": "ALTERNATIVE_LANGUAGE_LEGAL_NAME"}
+    ]
+    fake, calls = _canned([{"data": [sony]}])
+    monkeypatch.setattr(c, "_request_json", fake)
+    assert await c.lei_by_name("Sony Group Corp") == "529900R5WX9N2OI2N910"
+    assert calls[0][2]["params"]["filter[entity.names]"] == "Sony Group Corp,sony group corporation"

@@ -141,7 +141,6 @@ async def _finance_rows(
     qid = await wikidata.resolve(_seed_title(title))
     fields: list[tuple[str, Any, list[str], str, str]] = []
     ceo_name = ""
-    lei_dropped = False
     if qid:
         source_url = f"https://www.wikidata.org/wiki/{qid}"
         claims = await wikidata.entity(qid)
@@ -155,29 +154,25 @@ async def _finance_rows(
         if ceo_qid and ceo_qid in labels:
             ceo_name = labels[ceo_qid][0].lower()
         seed_title = _seed_title(title)
-        wikidata_lei = lei(claims)
-        lei_val = wikidata_lei
+        lei_val = lei(claims)
         lei_registry = "wikidata"
         lei_source = source_url
-        if (
-            lei_val
-            and gleif is not None
-            and await gleif.lei_is_current(lei_val, seed_title) is False
-        ):
-            lei_val = None
-        if not lei_val and gleif is not None:
-            lei_val = await gleif.lei_by_name(seed_title)
-            if lei_val:
-                lei_registry = "gleif"
-                lei_source = f"{GLEIF_API}/{lei_val}"
-        lei_dropped = wikidata_lei is not None and not lei_val
+        if gleif is not None:
+            is_current = await gleif.lei_is_current(lei_val, seed_title) if lei_val else False
+            if not is_current:
+                lei_by_name = await gleif.lei_by_name(seed_title)
+                if lei_by_name:
+                    lei_val = lei_by_name
+                    lei_registry = "gleif"
+                    lei_source = f"{GLEIF_API}/{lei_by_name}"
+                elif is_current is False:
+                    lei_val = None
         if lei_val:
             fields.append(("lei", lei_val, [], lei_registry, lei_source))
     if len(ticker) >= 2:
         sec_url = f"https://www.sec.gov/cgi-bin/browse-edgar?CIK={cik}"
         fields.append(("ticker", ticker, [], "sec", sec_url))
-    known_facts = len(fields) + lei_dropped
-    if known_facts < FINANCE_MIN_FIELDS:
+    if len(fields) < FINANCE_MIN_FIELDS:
         return []
     name = display_name(title)
     entity_keys = {"entity": title, "ticker": ticker, "cik": cik, "qid": qid}

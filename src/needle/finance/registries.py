@@ -297,7 +297,7 @@ _LEGAL_FORM_EQUIV = {
     "plc": "public limited company",
     "&": "and",
 }
-_DOTTED_ABBREV_RE = re.compile(r"\b(?:[a-z]\.){2,}(?![a-z])")
+_INITIALS_RE = re.compile(r"\b([a-z]) (?=[a-z]\b)")
 _LEGAL_PUNCT_RE = re.compile(r"[.,/\\-]+")
 _APOSTROPHE_RE = re.compile("['\u2018\u2019\u02bc`]")
 _OPEN_REGISTRATIONS = frozenset({"ISSUED", "LAPSED", "PENDING_TRANSFER", "PENDING_ARCHIVAL"})
@@ -309,18 +309,17 @@ _LEGAL_TRANSLIT_TYPES = frozenset(
 )
 
 
-def _full_legal_name(name: str) -> str:
-    text = _APOSTROPHE_RE.sub("", name.strip().lower()).replace("&", " & ")
-    text = _DOTTED_ABBREV_RE.sub(lambda m: m.group(0).replace(".", ""), text)
-    cleaned = _LEGAL_PUNCT_RE.sub(" ", text)
-    tokens = cleaned.split()
+def _full_legal_name(name: str, apostrophe: str = "") -> str:
+    text = _APOSTROPHE_RE.sub(apostrophe, name.lower()).replace("&", " & ")
+    words = " ".join(_LEGAL_PUNCT_RE.sub(" ", text).split())
+    tokens = _INITIALS_RE.sub(r"\1", words).split()
     if len(tokens) > 1 and tokens[0] == "the":
         tokens = tokens[1:]
     return " ".join(_LEGAL_FORM_EQUIV.get(tok, tok) for tok in tokens)
 
 
-def _norm_legal_name(name: str) -> str:
-    return _full_legal_name(name).replace(" ", "")
+def _legal_name_spellings(name: str) -> set[str]:
+    return {_full_legal_name(name), _full_legal_name(name, apostrophe=" ")}
 
 
 def _lei_is_active(attrs: dict[str, Any], registrations: frozenset[str]) -> bool:
@@ -344,25 +343,9 @@ def _current_legal_names(attrs: dict[str, Any]) -> list[str]:
     return names
 
 
-def _renamed_from(attrs: dict[str, Any], legal_name: str) -> bool:
-    entity = attrs.get("entity") or {}
-    wanted = _norm_legal_name(legal_name)
-    if not wanted:
-        return False
-    if any(_norm_legal_name(name) == wanted for name in _current_legal_names(attrs)):
-        return False
-    return any(
-        other.get("type") == "PREVIOUS_LEGAL_NAME"
-        and _norm_legal_name(other.get("name") or "") == wanted
-        for other in entity.get("otherNames") or []
-    )
-
-
 def _matches_issuer_name(attrs: dict[str, Any], legal_name: str) -> bool:
-    wanted = _norm_legal_name(legal_name)
-    if not wanted:
-        return False
-    return any(_norm_legal_name(name) == wanted for name in _current_legal_names(attrs))
+    wanted = _legal_name_spellings(legal_name)
+    return any(wanted & _legal_name_spellings(name) for name in _current_legal_names(attrs))
 
 
 class GleifClient(RegistryClient):
@@ -374,7 +357,7 @@ class GleifClient(RegistryClient):
         payload = await self._get(
             GLEIF_API,
             params={
-                "filter[entity.legalName]": f"{query_name},{_full_legal_name(legal_name)}",
+                "filter[entity.names]": f"{query_name},{_full_legal_name(legal_name)}",
                 "filter[entity.status]": "ACTIVE",
                 "filter[registration.status]": "ISSUED",
                 "page[size]": 100,
@@ -413,8 +396,5 @@ class GleifClient(RegistryClient):
         attrs = (payload.get("data") or {}).get("attributes") or {}
         if not attrs:
             return False
-        return (
-            _lei_is_active(attrs, _OPEN_REGISTRATIONS)
-            and not _renamed_from(attrs, legal_name)
-            and _matches_issuer_name(attrs, legal_name)
-        )
+        is_open = _lei_is_active(attrs, _OPEN_REGISTRATIONS)
+        return is_open and _matches_issuer_name(attrs, legal_name)
