@@ -285,6 +285,8 @@ tokens. To add an engine: subclass `HttpSearchClient`, map its response to
 [`factory.py`](src/needle/shared/search/factory.py), and set the key env
 var — reports and the dashboard pick it up automatically.
 
+Purili is available as an opt-in engine (`--engines purili`) without a key for personal, non-commercial evaluation. Its [API documentation](https://puri.li/developer/documentation) describes the independent index and search parameters; see the [terms](https://puri.li/terms) before use. The adapter requests the first result page, preserving its ranking, and omits unsupported date filters. It is not enabled in the scheduled benchmark by default.
+
 Pipelines are pure (inputs + clients in, rows/reports out), so a notebook or
 scheduler can also drive them: the ranking harness is
 `needle.shared.rankeval.run_ndcg`, the recall scorer

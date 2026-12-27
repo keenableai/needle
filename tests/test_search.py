@@ -29,6 +29,7 @@ from needle.shared.search import (
     OctenPremierClient,
     ParallelClient,
     PerplexityClient,
+    PuriliClient,
     SearchApiClient,
     SearchResult,
     SeltzClient,
@@ -2891,3 +2892,37 @@ async def test_queried_at_is_none_when_a_client_issues_no_request():
     engines, _ = _counting_engines()
     rows = await search_all(engines, ["a"], num_results=5)
     assert [run.queried_at for run in rows[0]] == [None, None]
+
+
+async def test_purili_results(monkeypatch):
+    client = build_search_clients(["purili"])["purili"]
+    assert isinstance(client, PuriliClient)
+    fake, calls = _canned(
+        {
+            "results": [
+                {"url": "https://a.example", "title": "Title", "description": "A snippet"},
+                {"url": None},
+                {"url": "https://b.example"},
+            ]
+        }
+    )
+    monkeypatch.setattr(client, "_request_json", fake)
+    results, err = await client.search(OPS_QUERY, num_results=1)
+    assert err is None
+    assert results == [SearchResult(url="https://a.example", title="Title", snippet="A snippet")]
+    assert calls["method"] == "GET"
+    assert calls["url"] == "https://puri.li/api/search"
+    assert calls["params"] == {"q": "acme filing site:sec.gov", "page": 1, "exact": 1}
+    assert "headers" not in calls
+    assert await client.search("ignored", num_results=0) == ([], None)
+    await client.aclose()
+
+
+async def test_purili_bad_response(monkeypatch):
+    client = PuriliClient()
+    fake, _ = _canned({"error": "unexpected"})
+    monkeypatch.setattr(client, "_request_json", fake)
+    results, err = await client.search("example")
+    assert results is None
+    assert err["error_type"] == "bad_response"
+    await client.aclose()

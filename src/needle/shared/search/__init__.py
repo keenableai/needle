@@ -26,6 +26,7 @@ from needle.shared.search.linkup import LinkupClient
 from needle.shared.search.octen import OctenClient, OctenPremierClient
 from needle.shared.search.parallel import ParallelClient
 from needle.shared.search.perplexity import PerplexityClient
+from needle.shared.search.purili import PuriliClient
 from needle.shared.search.searchapi import SearchApiClient
 from needle.shared.search.seltz import SeltzClient
 from needle.shared.search.serper import SerperClient
@@ -57,6 +58,7 @@ __all__ = [
     "OctenPremierClient",
     "ParallelClient",
     "PerplexityClient",
+    "PuriliClient",
     "SearchApiClient",
     "SearchClient",
     "SearchResult",
