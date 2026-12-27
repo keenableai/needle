@@ -2,7 +2,7 @@ from collections.abc import Iterable, Sequence
 from datetime import UTC, date, datetime
 from typing import Any
 
-from needle.shared.search.base import HttpSearchClient, SearchResult
+from needle.shared.search.base import HttpSearchClient, SearchResult, results_problem
 from needle.shared.search.queryops import QueryOps, normalize_domain_host, parse_ops
 
 BASE_URL = "https://sofya.co"
@@ -104,12 +104,6 @@ def build_sofya_search_payload(
     return body
 
 
-def _results_problem(payload: object) -> str | None:
-    if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
-        return "results is not a list"
-    return None
-
-
 def _extract_snippet(row: dict[str, Any], snippet_chars: int) -> str | None:
     content = row.get("content")
     desc = row.get("description")
@@ -165,7 +159,7 @@ class SofyaClient(HttpSearchClient):
         payload, err = await self._request_json(
             "POST",
             f"{self.base_url}/v1/search",
-            validate=_results_problem,
+            validate=results_problem,
             json=build_sofya_search_payload(
                 text,
                 include=include,

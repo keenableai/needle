@@ -16,6 +16,7 @@ from needle.shared.search import (
     CeramicClient,
     ChatGptSearchClient,
     ClaudeSearchClient,
+    ClawifiClient,
     ContextDevClient,
     DeepSeekClient,
     EpochalClient,
@@ -46,9 +47,9 @@ from needle.shared.search import (
 )
 from needle.shared.search import base as search_base
 from needle.shared.search import sofya as search_sofya
-from needle.shared.search.context import _freshness
+from needle.shared.search.errors import account_side
 from needle.shared.search.factory import ENGINES
-from needle.shared.search.queryops import parse_ops
+from needle.shared.search.queryops import parse_ops, recency
 
 OPS_QUERY = "acme filing site:sec.gov after:2026-06-01 before:2026-06-30"
 
@@ -1096,7 +1097,7 @@ async def test_context_maps_recent_after_to_freshness(monkeypatch):
     ],
 )
 def test_context_freshness_covers_after_midnight(now, after, expected):
-    assert _freshness(parse_ops(f"hello after:{after}"), now=now) == expected
+    assert recency(parse_ops(f"hello after:{after}"), now=now) == expected
 
 
 async def test_context_omits_freshness_for_future_after(monkeypatch):
@@ -1876,6 +1877,95 @@ async def test_sofya_rate_limit_and_429_retry_after(monkeypatch):
     assert len(slept) == 1 and 2.0 <= slept[0] <= 2.5
 
 
+async def test_clawifi_maps_fields_and_builds_body(monkeypatch):
+    payload = {
+        "results": [
+            {"url": "https://a", "title": "A", "snippet": "sa", "published_at": "2026-07-01"},
+            {"url": "https://b", "title": "", "snippet": None},
+            {"title": "no url"},
+        ]
+    }
+    c = ClawifiClient(api_key="k")
+    fake, calls = _canned(payload)
+    monkeypatch.setattr(c, "_request_json", fake)
+
+    results, err = await c.search("hi", num_results=5)
+    assert err is None
+    assert [r.url for r in results] == ["https://a", "https://b"]
+    assert results[0].snippet == "sa"
+    assert results[0].published_date == "2026-07-01"
+    assert results[1].title is None
+    assert results[1].snippet is None
+    assert calls["method"] == "POST"
+    assert calls["url"] == "https://api.clawifi.dev/search/free"
+    assert calls["json"] == {"query": "hi", "max_results": 5}
+    assert calls["headers"] == {"Authorization": "Bearer k"}
+
+
+async def test_clawifi_clips_query_and_caps_results(monkeypatch):
+    c = ClawifiClient(api_key="k")
+    fake, calls = _canned({"results": []})
+    monkeypatch.setattr(c, "_request_json", fake)
+
+    long_query = " ".join(f"word{i}" for i in range(200))
+    await c.search(long_query, num_results=100)
+    assert len(calls["json"]["query"]) <= 500
+    assert long_query.startswith(calls["json"]["query"])
+    assert calls["json"]["max_results"] == 50
+
+
+async def test_clawifi_maps_recent_after_to_time_range(monkeypatch):
+    c = ClawifiClient(api_key="k")
+    fake, calls = _canned({"results": []})
+    monkeypatch.setattr(c, "_request_json", fake)
+
+    after = (datetime.now(UTC).date() - timedelta(days=3)).isoformat()
+    await c.search(f"hello after:{after}")
+    assert calls["json"]["time_range"] == "week"
+
+    await c.search(OPS_QUERY)
+    assert calls["json"]["include_domains"] == ["sec.gov"]
+    assert "time_range" not in calls["json"]
+
+
+@pytest.mark.parametrize(
+    ("payload", "error_type", "message"),
+    [
+        (
+            {"success": False, "errors": [{"reason": "upstream quota used"}], "results": []},
+            "search_failed",
+            "upstream quota used",
+        ),
+        ({"success": True, "errors": [], "results": None}, "bad_json", "results is not a list"),
+        ({}, "bad_json", "results is not a list"),
+        ([], "bad_json", "results is not a list"),
+    ],
+)
+async def test_clawifi_failed_search_leaves_no_latency_sample(
+    monkeypatch, payload, error_type, message
+):
+    c = ClawifiClient(api_key="k")
+    monkeypatch.setattr(c, "_http", lambda: _SeqHttp([_Resp(200, payload)]))
+    results, err = await c.search("hi")
+    assert results is None
+    assert err is not None
+    assert err["error_type"] == error_type
+    assert message in err["error_message"]
+    assert not account_side(err)
+    assert c.latencies_ms == []
+
+
+@pytest.mark.parametrize(
+    ("rows", "expected"), [([], []), ([{"url": "https://a"}], [SearchResult(url="https://a")])]
+)
+async def test_clawifi_partial_errors_still_count_as_a_search(monkeypatch, rows, expected):
+    c = ClawifiClient(api_key="k")
+    payload = {"success": True, "errors": [{"code": "upstream"}], "results": rows}
+    monkeypatch.setattr(c, "_http", lambda: _SeqHttp([_Resp(200, payload)]))
+    assert await c.search("hi") == (expected, None)
+    assert len(c.latencies_ms) == 1
+
+
 async def test_tinyfish_maps_fields_and_builds_params(monkeypatch):
     payload = {
         "results": [
@@ -2322,6 +2412,7 @@ def test_factory_builds_new_engines(monkeypatch):
     monkeypatch.setenv("KAGI_API_KEY", "kk")
     monkeypatch.setenv("JINA_API_KEY", "jk")
     monkeypatch.setenv("CONTEXT_DEV_API_KEY", "cdk")
+    monkeypatch.setenv("CLAWIFI_API_KEY", "clk")
     monkeypatch.setenv("DEEPSEEK_API_KEY", "dk")
     monkeypatch.setenv("SELTZ_API_KEY", "slk")
     monkeypatch.setenv("WEBIQ_API_TOKEN", "wk")
@@ -2351,6 +2442,7 @@ def test_factory_builds_new_engines(monkeypatch):
             "kagi",
             "jina",
             "context",
+            "clawifi",
             "deepseek",
             "seltz",
             "webiq",
@@ -2398,6 +2490,8 @@ def test_factory_builds_new_engines(monkeypatch):
     assert clients["jina"].api_key == "jk"
     assert clients["jina"].snippet_chars == 0
     assert isinstance(clients["context"], ContextDevClient)
+    assert isinstance(clients["clawifi"], ClawifiClient)
+    assert clients["clawifi"].api_key == "clk"
     assert clients["context"].api_key == "cdk"
     assert clients["context"].engine == "context"
     assert isinstance(clients["deepseek"], DeepSeekClient)
@@ -3064,6 +3158,12 @@ async def test_brave_freshness_fills_open_ends(monkeypatch):
                 "count": 10,
                 "need_content": False,
             },
+        ),
+        (
+            lambda: ClawifiClient(api_key="k"),
+            {"results": []},
+            "json",
+            {"query": "acme filing", "include_domains": ["sec.gov"]},
         ),
         (
             lambda: TinyFishClient(api_key="k"),
