@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -6,6 +7,8 @@ from needle.finance.canon import LEGAL_SUFFIXES, Cue
 from needle.shared.identity import query_hash, query_id
 
 FINANCE_PRODUCER_ID = "finance"
+
+STATE_CODE_RE = re.compile(r"\s*[/\\]\s*[a-z]{2}[/\\]?$", re.IGNORECASE)
 
 FRESHNESS_LADDER = ("1h", "24h", "7d", "30d", "1y", "5y", "static")
 
@@ -137,7 +140,8 @@ def quarter_phrase(fact: QuarterFact) -> str:
 
 
 def display_name(title: str) -> str:
-    tokens = [t for t in title.strip().lower().split() if not t.startswith("/")]
+    base_title = STATE_CODE_RE.sub("", title.strip()).lower()
+    tokens = [t for t in base_title.split() if not t.startswith("/")]
     while tokens and (tokens[-1] == "&" or tokens[-1].strip(".,/") in LEGAL_SUFFIXES):
         tokens.pop()
     name = " ".join(tokens).rstrip(" ,.")

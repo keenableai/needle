@@ -225,6 +225,36 @@ async def test_resolve_uses_title_without_state_markers():
     assert rows[0]["query_text"].startswith("applied materials ")
 
 
+async def test_state_code_joined_to_the_title_is_dropped_from_lookup_and_query():
+    titles = {
+        "QUALCOMM INC/DE": ("QUALCOMM INC", "qualcomm"),
+        "PROGRESSIVE CORP/OH/": ("PROGRESSIVE CORP", "progressive"),
+        "US BANCORP \\DE\\": ("US BANCORP", "us bancorp"),
+        "VERTEX PHARMACEUTICALS INC / MA": (
+            "VERTEX PHARMACEUTICALS INC",
+            "vertex pharmaceuticals",
+        ),
+    }
+    for title, (lookup_name, query_name) in titles.items():
+        rows, stats = await run_generate(
+            [{"ticker": "TICK", "title": title, "cik": 1}],
+            wikidata=FakeWikidata(qids={lookup_name: "Q1"}, claims={"Q1": NVDA_CLAIMS}),
+            sec=None,
+            gleif=None,
+            suites=("finance",),
+            hour_ts=HOUR,
+            min_employee_year=2025,
+        )
+        assert stats.resolved == 1
+        assert f"{query_name} ceo" in {r["query_text"] for r in rows}
+
+
+def test_display_name_keeps_slashes_that_are_not_state_codes():
+    assert display_name("Pandora A/S") == "pandora a/s"
+    assert display_name("CULLEN/FROST BANKERS, INC.") == "cullen/frost bankers"
+    assert display_name("Siemens Energy AG/ADR") == "siemens energy ag/adr"
+
+
 async def test_gleif_backfills_missing_lei():
     claims = {k: v for k, v in NVDA_CLAIMS.items() if k != "P1278"}
     wd = FakeWikidata(qids={"NVIDIA Corp": "Q1"}, claims={"Q1": claims})

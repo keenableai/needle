@@ -11,6 +11,7 @@ from needle.finance.models import (
     FILINGS_SYNTAX_CYCLE,
     FINANCE_FIELDS,
     QUARTERLY_FIELDS,
+    STATE_CODE_RE,
     Filing,
     QuarterFact,
     build_gold_row,
@@ -53,7 +54,8 @@ MEGA_CAP_TICKERS = frozenset({"AAPL", "MSFT", "NVDA", "GOOG", "GOOGL", "AMZN"})
 
 
 def _seed_title(title: str) -> str:
-    return " ".join(t for t in title.split() if not t.startswith("/"))
+    name = STATE_CODE_RE.sub("", title.strip())
+    return " ".join(t for t in name.split() if not t.startswith("/"))
 
 
 def tiered_companies(all_rows: list[dict], per_tier: int, seed: int) -> list[dict]:
