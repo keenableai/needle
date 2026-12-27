@@ -1,9 +1,12 @@
 import itertools
+import re
+import sys
+import unicodedata
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from needle.finance.canon import registrable_domain
+from needle.finance.canon import registrable_domain, squad_norm
 from needle.finance.models import (
     FILINGDOC_FIELD,
     FILINGDOC_SPEC,
@@ -40,6 +43,7 @@ from needle.finance.registries import (
 from needle.finance.sources import EdgarClient, quarterly_facts
 from needle.shared.concurrency import bounded_gather
 from needle.shared.llm import GENERATION_MAX_TOKENS, REASONING_EFFORT, LLMClient
+from needle.shared.redact import drop_listed
 from needle.shared.sampling import dedupe_by, shuffle_indices
 
 FINANCE_MIN_FIELDS = 4
@@ -48,6 +52,7 @@ FILINGS_CONCURRENCY = 8
 DOC_OVERSAMPLE = 3
 DOC_FORMS = frozenset({"10-K", "10-Q", "8-K"})
 TIER_BOUNDS = (("mega", 0, 100), ("large", 100, 500), ("mid", 500, 2500))
+NAME_SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv"})
 MEGA_CAP_TICKERS = frozenset({"AAPL", "MSFT", "NVDA", "GOOG", "GOOGL", "AMZN"})
 
 
@@ -75,6 +80,8 @@ class GenStats:
     companies: int = 0
     resolved: int = 0
     rows: int = 0
+    ceo_dropped: int = 0
+    ceo_unchecked: int = 0
     filings_rows: int = 0
     filingdoc_rows: int = 0
     facts_missing: int = 0
@@ -88,6 +95,26 @@ class GenStats:
     doc_lookup_failed: int = 0
     llm_errors: int = 0
     errors: int = 0
+
+
+def _name_tokens(name: str) -> list[str]:
+    decomposed = unicodedata.normalize("NFKD", re.sub("['’]", "", name))
+    unaccented = "".join(c for c in decomposed if not unicodedata.combining(c))
+    tokens = squad_norm(unaccented).split()
+    if len(tokens) > 2 and tokens[-1] in NAME_SUFFIXES:
+        tokens.pop()
+    return tokens
+
+
+def _same_person(known: str, listed: str) -> bool:
+    known_tokens = _name_tokens(known)
+    other_tokens = _name_tokens(listed)
+    if not known_tokens or known_tokens[-1] not in other_tokens:
+        return False
+    if known_tokens == other_tokens:
+        return True
+    other_tokens.remove(known_tokens[-1])
+    return any(t.startswith(known_tokens[0][0]) for t in other_tokens)
 
 
 def _grounded_fields(
@@ -133,6 +160,7 @@ async def _finance_rows(
     *,
     min_employee_year: int,
     hour_ts: datetime,
+    stats: GenStats,
 ) -> list[dict]:
     title, ticker, cik = seed_row["title"], seed_row["ticker"], seed_row["cik"]
     qid = await wikidata.resolve(_seed_title(title))
@@ -144,6 +172,22 @@ async def _finance_rows(
         ceo_qid, ceo_since = current_ceo(claims)
         country = await wikidata.country_qid(claims)
         labels = await wikidata.labels_and_aliases([q for q in [qid, ceo_qid, country] if q])
+        if ceo_qid and ceo_qid in labels:
+            label, ceo_aliases = labels[ceo_qid]
+            listed = await wikidata.wikipedia_ceos(qid)
+            if not listed:
+                stats.ceo_unchecked += 1
+            elif not any(
+                _same_person(known, name) for known in [label, *ceo_aliases] for name in listed
+            ):
+                stats.ceo_dropped += 1
+                message = (
+                    f"finance: dropped the ceo of {title}: "
+                    f"wikidata={label!r}, wikipedia={' / '.join(listed)!r}"
+                )
+                if drop_listed([{"message": message}]):
+                    print(message, file=sys.stderr)
+                ceo_qid = None
         for field, value, aliases in _grounded_fields(
             claims, labels, qid, ceo_qid, ceo_since, country, min_employee_year=min_employee_year
         ):
@@ -422,7 +466,12 @@ async def run_generate(
         async def company_rows(row: dict) -> list[dict]:
             try:
                 out = await _finance_rows(
-                    row, wikidata, gleif, min_employee_year=min_employee_year, hour_ts=hour_ts
+                    row,
+                    wikidata,
+                    gleif,
+                    min_employee_year=min_employee_year,
+                    hour_ts=hour_ts,
+                    stats=stats,
                 )
             except Exception:
                 stats.errors += 1
