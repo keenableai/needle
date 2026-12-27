@@ -73,6 +73,22 @@ async def test_run_ndcg_ranks_engines():
     assert b == 0.0
 
 
+async def test_run_ndcg_rates_benchmark_archive_zero_without_judging():
+    archive = SearchResult(
+        url="https://huggingface.co/datasets/keenable-ai/needle-results/blob/main/x.json",
+        title="GOODDOC",
+    )
+    good = SearchResult(url="https://g1", title="GOODDOC one")
+    judge = FakeJudge()
+    report = await run_ndcg(
+        [q("q1")], {"a": FakeEngine([archive, good]), "b": FakeEngine([good])}, judge
+    )
+    results = report["engines"]["a"]["per_query"][0]["results"]
+    assert [r["rating"] for r in results] == [0, 4]
+    assert not any("needle-results" in p for p in judge.prompts)
+    assert report["engines"]["a"]["mean_ndcg"] < report["engines"]["b"]["mean_ndcg"] == 1.0
+
+
 async def test_run_ndcg_excludes_search_error_without_ideal():
     good = [SearchResult(url="https://g1", title="GOODDOC one")]
 
@@ -195,20 +211,21 @@ async def test_run_ndcg_judges_identical_docs_once_across_engines():
     assert report["engines"]["b"]["per_query"][0]["ratings"] == [4]
 
 
-async def test_run_ndcg_penalizes_duplicate_urls():
+@pytest.mark.parametrize("query", ["q1", "site:ex.com docs"])
+async def test_run_ndcg_penalizes_duplicate_urls(query):
     results = [
         SearchResult(url="https://ex.com/1", title="GOODDOC"),
         SearchResult(url="https://www.ex.com/1/", title="GOODDOC"),
         SearchResult(url="https://ex.com/2", title="GOODDOC"),
     ]
-    report = await run_ndcg([q("q1")], {"e": FakeEngine(results)}, FakeJudge())
+    report = await run_ndcg([q(query)], {"e": FakeEngine(results)}, FakeJudge())
     pq = report["engines"]["e"]["per_query"][0]
-    assert pq["ratings"] == [4, 4, 4]
-    assert pq["penalized_ratings"] == [4, 0, 4]
     expected = 1.0 + 1.0 / math.log2(4)
-    assert pq["dcg"] == pytest.approx(expected)
     ideal = 1.0 + 1.0 / math.log2(3)
     assert pq["ndcg"] == pytest.approx(expected / ideal)
+    assert pq["dcg"] == pytest.approx(expected)
+    assert pq["ratings"] == [4, 4, 4]
+    assert pq["penalized_ratings"] == [4, 0, 4]
 
 
 async def test_run_ndcg_reports_latency():
@@ -404,3 +421,14 @@ async def test_run_ndcg_reports_when_each_engine_was_queried(monkeypatch):
     assert report["engines"]["e1"]["per_query"][0]["queried_at"] == "2026-07-01T00:00:01.000Z"
     assert report["engines"]["e2"]["per_query"][0]["queried_at"] == "2026-07-01T00:00:02.000Z"
     assert report["engines"]["ultimate"]["per_query"][0]["queried_at"] is None
+
+
+async def test_run_ndcg_reports_published_date():
+    docs = [
+        SearchResult(url="https://a", title="GOODDOC", published_date="2026-06-30"),
+        SearchResult(url="https://b", title="GOODDOC"),
+    ]
+    report = await run_ndcg([q("one")], {"e": FakeEngine(docs)}, FakeJudge())
+    for name in ("e", "ultimate"):
+        results = report["engines"][name]["per_query"][0]["results"]
+        assert [r["published_date"] for r in results] == ["2026-06-30", None]

@@ -38,7 +38,7 @@ class GoldQuery:
 
 def result_answers(query: GoldQuery, result: SearchResult, *, snippet_chars: int) -> bool:
     text = titled_snippet(result, snippet_chars)
-    return gold_in_text(
+    return not result.archive and gold_in_text(
         query.field_type,
         query.value,
         query.aliases,
@@ -107,6 +107,8 @@ async def run_answers(
 
     async def judge_result(query: GoldQuery, result: SearchResult) -> tuple[bool | None, bool]:
         assert judge is not None
+        if result.archive:
+            return False, False
         async with judge_sem:
             verdict, err = await judge_answer(
                 judge,

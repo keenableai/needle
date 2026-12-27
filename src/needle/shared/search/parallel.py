@@ -42,6 +42,7 @@ class ParallelClient(HttpSearchClient):
             SearchResult(
                 url=r["url"],
                 title=r.get("title"),
+                published_date=r.get("publish_date"),
                 snippet="\n".join(r.get("excerpts") or []) or None,
             )
             for r in raw_results[:num_results]

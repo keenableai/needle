@@ -29,6 +29,7 @@ FAMILIES = {
     "parallel-fast": "parallel",
     "perplexity-fast": "perplexity",
     "brave-llmcontext": "brave",
+    "octen-premier": "octen",
 }
 
 

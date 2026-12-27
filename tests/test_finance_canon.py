@@ -52,6 +52,37 @@ def test_text_amounts_preserves_negative_signs_and_accounting_parentheses():
     assert not gold_in_text("money", -2.3e9, text="reported net income of $2.3 billion")
 
 
+def test_text_amounts_negates_prose_loss_phrases():
+    assert text_amounts("reported a net loss of $73.1M and cash of $520.0M") == [-73.1e6, 520.0e6]
+    assert text_amounts("Net loss: $73.1 million") == [-73.1e6]
+    assert text_amounts("net loss was USD 73.13 million") == [-73.13e6]
+    assert text_amounts("Net income (loss) was a loss of $73.1M") == [-73.1e6]
+    assert text_amounts("net loss (GAAP) of $12.8 million") == [-12.8e6]
+    assert text_amounts("operating loss of $5.1 million") == [-5.1e6]
+    assert text_amounts("diluted loss per share of $0.65") == [-0.65]
+    assert gold_in_text(
+        "money", -73_127_000, text="recording revenue of $0 and a net loss of $73.1M"
+    )
+    assert gold_in_text("money", -12_814_000, text="reported a net loss of $12.8 million for Q2")
+    assert not gold_in_text("money", 73_127_000, text="reported a net loss of $73.1M")
+    assert not gold_in_text("money", -520_000_000, text="net loss of $73.1M and cash of $520.0M")
+    assert not gold_in_text("money", -4_000_000, text="net loss of $73.1M, versus revenue of $4M")
+    assert not gold_in_text("money", -500_000_000, text="Net loss of $73.1M. Revenue was $500M.")
+    assert gold_in_text("money", -12_000_000, text="net loss of €12 million")
+    assert not gold_in_text("money", 12_000_000, text="net loss of €12 million")
+    assert not gold_in_text("money", -125_000_000, text="reported a net loss of $125")
+    assert not gold_in_text("money", -125_000_000, text="reported a net loss of ($125)")
+    assert gold_in_text("money", -125, text="reported a net loss of $125")
+    assert gold_in_text("money", -458_000_000, text="Amounts in millions\nNet loss ($458) ($312)")
+    assert gold_in_text("money", -5_100_000, text="Q2 net loss $5.1 million")
+    assert not gold_in_text("money", 5_100_000, text="Q2 net loss $5.1 million")
+    assert not gold_in_text("money", -125_000_000, text="reported a net loss of $(125)")
+    assert gold_in_text("money", -125, text="reported a net loss of US$125")
+    assert not gold_in_text("money", 125_000_000, text="reported a net loss of US$125")
+    assert gold_in_text("money", 7_000_000, text="Net loss ($3M) $7M")
+    assert gold_in_text("money", 312_000_000, text="Net loss ($458) $312 million")
+
+
 def test_text_amounts_ignores_range_hyphens_and_bare_parentheses():
     assert text_amounts("revenue between $10-15 billion") == [10.0, 15e9]
     assert text_amounts("guidance of 1.5-2.0 billion") == [1.5, 2e9]
@@ -79,6 +110,54 @@ def test_money_tenth_percent_band():
     assert not gold_in_text("money", 416161000000, text="about $390 billion")
     assert not gold_in_text("money", 29_500_000, text="net income of $30 million")
     assert not gold_in_text("money", 416161000000, text="revenue of $410 billion")
+
+
+def test_money_accepts_three_digit_rounding_only():
+    assert gold_in_text("money", 28_857_000, text="net income of $28.9 million")
+    assert not gold_in_text("money", 28_857_000, text="net income of $28.8 million")
+    assert gold_in_text("money", 3_516_000_000, text="operating profit of $3.52 billion")
+    assert not gold_in_text("money", 1_229_189_000, text="net income was $1.2 billion")
+    assert not gold_in_text("money", 28_260_000, text="net income of $28 million")
+    assert not gold_in_text("money", 28_857_000, text="net income of 28.9 thousand")
+
+
+def test_money_currency_before_parenthesized_loss():
+    eps = cues_for("eps_diluted")
+    assert text_amounts("EPS of $(0.07)") == [-0.07]
+    assert text_amounts("EPS $ (0.07) 0.44") == [-0.07, 0.44]
+    assert gold_in_text("money", -0.07, text="GAAP diluted earnings per share of $(0.07)", cues=eps)
+    assert not gold_in_text(
+        "money", 0.07, text="GAAP diluted earnings per share of $(0.07)", cues=eps
+    )
+
+
+def test_money_scale_after_parenthesized_loss():
+    text = "Operating loss of $(28.9) million"
+    assert text_amounts(text) == [-28.9e6]
+    assert gold_in_text("money", -28_857_000, text=text)
+    assert not gold_in_text("money", -28.9, text=text)
+
+
+def test_money_matchers_survive_long_space_runs():
+    assert text_amounts("(" + " " * 400 + "-" + " " * 400 + "x $5") == [5.0]
+    assert not gold_in_text("money", 5e6, text="Revenue |" + " " * 1500 + "N/A")
+    assert not gold_in_text("money", 5e6, text="Revenue |" + " \n" * 800 + "N/A")
+    assert gold_in_text("money", 801e6, text="Net income |" + " " * 250 + "801")
+
+
+def test_eps_cues_need_earnings_context_for_common_share():
+    eps = cues_for("eps_diluted")
+    text = "Diluted net earnings (loss) attributable to stockholders per\ncommon share $ 0.15 0.47"
+    assert gold_in_text("money", 0.15, text=text, cues=eps)
+    text = "Diluted (loss) income per common share attributable to Sphere $ (1.07)"
+    assert gold_in_text("money", -1.07, text=text, cues=eps)
+    assert gold_in_text("money", 1.96, text="$4.1 billion, or $1.96 per diluted share", cues=eps)
+    text = "| Net Income Attributable to PepsiCo per Common Share | | | Diluted | $ 1.70 | 1.33 |"
+    assert gold_in_text("money", 1.7, text=text, cues=eps)
+    text = "The board declared a quarterly cash dividend of $0.15 per common share"
+    assert not gold_in_text("money", 0.15, text=text, cues=eps)
+    text = "Weighted-average diluted shares: 120 million. Cash dividend per common share: $0.15."
+    assert not gold_in_text("money", 0.15, text=text, cues=eps)
 
 
 def test_numeric_band_keeps_fifteen_percent():
@@ -116,6 +195,31 @@ def test_money_table_reading_parenthesized_losses():
     eps = cues_for("eps_diluted")
     assert gold_in_text("money", -3.98, text="Diluted EPS $(3.98) $(1.02)", cues=eps)
     assert not gold_in_text("money", -3.98, text="Diluted $(3.98) $(1.02)", cues=eps)
+
+
+def test_money_table_reading_scales_thousands_figures_over_one_million():
+    assert gold_in_text("money", 1_023_338_000, text="Operating income | $ 1,023,338 | $ 1,411,790")
+    assert gold_in_text("money", 2_244_714_000, text="OPERATING INCOME | 2,493,547 | 2,244,714")
+    assert gold_in_text("money", -1_439_933_000, text="Operating loss (1,439,933) (839,982)")
+    assert gold_in_text("money", 1_023_338_000, text="Operating income 1023338 1411790")
+    assert gold_in_text(
+        "money",
+        1_023_338_000,
+        text="(In thousands, except per share data)\nOperating income $1,023,338",
+    )
+    assert gold_in_text(
+        "money", 2_500_000_000, text="(in thousands)\nRevenue from customers | $2,500,000"
+    )
+    assert gold_in_text("money", 1_023_338_000, text="Operating income · $ 1,023,338 · $ 1,411,790")
+    assert gold_in_text(
+        "money", 2_244_714_000, text="**OPERATING INCOME**\n**2,244,714** **2,046,427**"
+    )
+    assert gold_in_text(
+        "money", 1_023_338_000, text="Net income $1,023,338\nShares outstanding 5,000"
+    )
+    assert not gold_in_text("money", 1_023_338_000_000, text="Operating income | 1,023,338")
+    assert not gold_in_text("money", 4_866_000_000, text="Operating income | 4,866,000,0")
+    assert not gold_in_text("money", 2_500_000_000, text="revenue | 2,500,000 shares")
 
 
 def test_money_table_reading_skips_years_percentages_and_fractions():

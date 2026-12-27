@@ -80,7 +80,11 @@
     --series-24: #00838F;
     --series-25: #F57F17;
     --series-26: #00A651;
-    --series-27: #AD1457;
+    --series-27: #AA00FF;
+    --series-28: #B05A00;
+    --series-29: #3A4A7A;
+    --series-30: #039855;
+    --series-31: #E600B8;
   }
   @media screen {
     [data-theme="dark"] {
@@ -123,7 +127,11 @@
       --series-24: #4DD0E1;
       --series-25: #FFB300;
       --series-26: #00E676;
-      --series-27: #F06292;
+      --series-27: #EA80FC;
+      --series-28: #FFB86C;
+      --series-29: #D8B76A;
+      --series-30: #039855;
+      --series-31: #E600B8;
     }
   }
   * { box-sizing: border-box; }
@@ -359,7 +367,7 @@
   .result .head { display: flex; gap: 8px; align-items: baseline; }
   .result .title { font-weight: 500; }
   .result .title a { color: inherit; }
-  .result .host { color: var(--text-muted); font-size: 12px; }
+  .result .host, .result .date { color: var(--text-muted); font-size: 12px; }
   .result .snippet { color: var(--text-muted); font-size: 12px; margin-top: 2px; }
   .result .judgement {
     display: flex; gap: 8px; align-items: baseline;
@@ -454,6 +462,7 @@
     color: var(--text-secondary); font-size: 12px;
   }
   .overlap-pair b { color: var(--text-primary); font-weight: 500; }
+  .overlap-pair-entry { display: inline-block; }
   .bar-table td, .bar-table th { white-space: nowrap; padding: 6px 8px; }
   .bar-table .bar-track {
     display: inline-block; width: 100px; height: 8px; border-radius: 0;
@@ -476,15 +485,27 @@
     .bar-table td:last-child, .bar-table th:last-child { white-space: normal; }
     .bar-table .bar-track { width: 36px; margin-right: 5px; }
   }
-  #sharegraph svg { max-width: 460px; margin: 0 auto; }
-  #sharegraph .sg-edge { stroke: var(--text-muted); }
-  #sharegraph .sg-arrow { fill: var(--text-primary); }
+  #sharegraph svg { margin: 0 auto; }
+  #sharegraph .sg-edge { stroke: var(--text-muted); fill: none; }
+  #sharegraph .sg-hit { stroke: transparent; stroke-width: 12; fill: none; }
+  #sharegraph .sg-arrow { fill: var(--text-muted); }
+  #sharegraph .sg-link, #sharegraph .sg-node { transition: opacity 0.12s; }
+  #sharegraph .sg-focus .sg-link:not(.sg-on) { opacity: 0.12; }
+  #sharegraph .sg-focus .sg-node:not(.sg-on) { opacity: 0.35; }
+  #sharegraph .sg-on .sg-edge { stroke: var(--text-primary); }
+  #sharegraph .sg-on .sg-arrow { fill: var(--text-primary); }
   #sharegraph .sg-label {
-    fill: var(--text-secondary); font-family: var(--font-utility); font-size: 11px;
-    letter-spacing: -0.004em; font-variant-numeric: tabular-nums;
+    fill: var(--text-primary); font-family: var(--font-utility); font-size: 11px;
+    letter-spacing: -0.004em; font-variant-numeric: tabular-nums; pointer-events: none;
     text-anchor: middle; paint-order: stroke; stroke: var(--surface-1); stroke-width: 3px;
+    display: none;
   }
-  #sharegraph .sg-name { fill: var(--text-primary); font-size: 12px; font-weight: 500; }
+  #sharegraph .sg-label.sg-on { display: block; }
+  @media print { #sharegraph .sg-label { display: block; } }
+  #sharegraph .sg-name {
+    fill: var(--text-primary); font-size: 12px; font-weight: 500;
+    paint-order: stroke; stroke: var(--surface-1); stroke-width: 3px;
+  }
 
   @media print {
     .header-actions, .chart-tools, #toc, .runbar, #run-detail, #history-details, .lb-tabs { display: none; }
@@ -831,7 +852,7 @@
         on the judged verticals, the known-item gold hit on the known-answer
         verticals); the URLs column counts unique relevant URLs / all URLs
         the engine returned; same-family engines (Exa/Exa-instant,
-        Parallel Advanced/Parallel Turbo/Parallel Fast) do not count against each other</div>
+        Parallel Advanced/Parallel Turbo/Parallel Fast, Octen/Octen Premier) do not count against each other</div>
       <div id="uniqueness-table" class="bar-table"></div>
     </div>
   </div>
@@ -856,6 +877,11 @@
       <select id="run-bench" aria-label="Benchmark"></select>
       <select id="run-select" aria-label="Run"></select>
       <select id="run-engine" aria-label="Engine"></select>
+      <select id="run-subset" aria-label="Subset" hidden></select>
+      <select id="run-outcome" aria-label="Outcome">
+        <option value="all">all queries</option>
+        <option value="miss">misses only</option>
+      </select>
       <select id="run-page" aria-label="Page" hidden></select>
     </div>
     <div id="run-detail"></div>
@@ -911,13 +937,13 @@
       <tr><td><span class="vert" data-vert="finance"></span></td><td>filings</td>
         <td>single-quarter 10-Q facts (net income, operating income, diluted EPS) from SEC XBRL, companies stratified by market cap; half the queries are quoted phrases</td></tr>
       <tr><td><span class="vert" data-vert="finance"></span></td><td>filingdoc</td>
-        <td>known-item SEC-filing retrieval; the gold answer is the filing's accession number; half the queries carry operator syntax (site:, "quoted", after:/before:)</td></tr>
+        <td>known-item SEC-filing retrieval; the gold answer is the filing's accession number, plus the company's filings from within 45 days that hold every query term (the earnings 8-K and 10-Q for one quarter); the query writer never sees the hidden XBRL header; half the queries carry operator syntax (site:, "quoted", after:/before:)</td></tr>
       <tr><td><span class="vert" data-vert="agentic_rare"></span></td><td>rare-entity</td>
         <td>sampled from the merged DeepResearchGym + OpenResearcher + LRAT-Train query stream, keeping queries where BERT WordPiece splits a word into 5+ subwords or maps it to [UNK]; fastText language ID gates for English, an n-gram cap drops near-copies, and each run samples stratified by query length</td></tr>
       <tr><td><span class="vert" data-vert="legal"></span></td><td>caselaw</td>
         <td>recent published opinions from the CourtListener API across 14 federal courts, one caption-style query per case; gold is the reporter citation, docket number with party tokens, and cluster id</td></tr>
       <tr><td><span class="vert" data-vert="legal"></span></td><td>code</td>
-        <td>eCFR sections; an LLM projects each section into a query about its regulatory substance with one verbatim quoted span, rejected if it leaks the citation; gold is the "title CFR section" citation</td></tr>
+        <td>eCFR sections; an LLM projects each section into a query about its regulatory substance with one verbatim quoted span, rejected if it leaks the citation; gold is the "title CFR section" citation, plus each copy of the same rule that another agency or part holds under the same heading (12 CFR 226.46 and 1026.46)</td></tr>
     </table>
   </div>
 
@@ -925,9 +951,9 @@
     <h2>Appendix C — comparison protocol</h2>
     <div class="sub">the fairness rules behind every number on this page</div>
     <div class="prose">
-      <p>We send each engine in a run the same query text. We pin the per-engine request shapes in git (Appendix F). Each engine has one request in flight at a time, two on <span class="vert" data-vert="scholar"></span>, so the latency percentiles are comparable across engines. On <span class="vert" data-vert="news"></span>, <span class="vert" data-vert="agentic_rare"></span> and <span class="vert" data-vert="scholar"></span> the runner queries all engines in parallel; on <span class="vert" data-vert="finance"></span> and <span class="vert" data-vert="legal"></span> it queries them one after another. We do not time each engine's connection warm-up, the requests that open its first connections in a run: they pay one-time connection setup and, in a parallel run, every engine starting at once. The latency figures therefore show performance on repeated requests. A later request that has to reconnect is timed, and reports count it in <code>latency.reconnects</code>. Engines see the live web minutes apart in a run, not at the same instant.</p>
+      <p>We send each engine in a run the same query text. We pin the per-engine request shapes in git (Appendix F). Each engine has one request in flight at a time, two on <span class="vert" data-vert="scholar"></span>, so the latency percentiles are comparable across engines. The runner queries all engines in parallel. Until late December 2026 it queried them one after another on <span class="vert" data-vert="finance"></span> and <span class="vert" data-vert="legal"></span>, so older latency samples there include more reconnects for engines that close idle connections, and a 7-day window that spans the change mixes both. We do not time each engine's connection warm-up, the requests that open its first connections in a run: they pay one-time connection setup, and every engine starts at once. The latency figures therefore show performance on repeated requests. A later request that has to reconnect is timed, and reports count it in <code>latency.reconnects</code>. Engines do not see the live web at the same instant: a fast engine finishes its queries sooner, so on a long run two engines can get the same query more than an hour apart.</p>
       <p>We judge an engine on its own ranking, titles, and snippets. We do not fetch pages and we do not re-rank. We cap the evidence at the same snippet length for each engine, so engines that return more content get no extra signal to the judge or the answer matchers. We judge each distinct combination of URL, title, snippet, and date once per query. We use that rating again where the identical result occurs for other engines (Appendix E gives the full judging setup).</p>
-      <p>A failed search scores zero when the engine's side caused it (timeout, server error, content filter, a rejected query); an agent gets nothing back either. We remove a failed search from the mean only when our own account or plan caused it (HTTP 401, 402, 403 or 429, a plan limit, or a message about our credits, quota, billing or API key). We pace each engine to its rate limit and retry a 429 with exponential backoff. We also remove failed judgements. Reports list <code>search_errors</code>, split into <code>account_errors</code> and <code>service_errors</code>, and <code>judge_errors</code>.</p>
+      <p>A failed search scores zero when the engine's side caused it (timeout, server error, content filter, a rejected query); an agent gets nothing back either. We remove a failed search from the mean only when our own account or plan caused it (HTTP 401, 402, 403 or 429, a plan limit, or a message about our credits, quota, billing or API key). We pace each engine to its rate limit and retry a 429 with exponential backoff. We also remove failed judgements. Reports list <code>search_errors</code>, split into <code>account_errors</code> and <code>service_errors</code>, and <code>judge_errors</code>. A result from this benchmark's own archive (the results dataset, this page, the repo) holds the query text, so it keeps its rank but scores as irrelevant: it never matches gold and its judge rating is 0.</p>
       <p>We make fresh <span class="vert" data-vert="news"></span> queries each hour and new known-answer queries each day from public sources (Appendix B), so there is no fixed benchmark set to overfit. We archive the exact queries with each run (Appendix G).</p>
       <p>Each vertical also reports <em>ultimate</em>, a synthetic engine. It pools all engines' results per query and ranks them oracle-style: best judge rating first on the judged verticals, and the gold item first on the known-answer verticals. Its score shows what one engine could get if it always returned the best results that the full field found. This separates "the engine ranked poorly" from "no engine found better results". We do not include <em>ultimate</em> in the overlap and uniqueness statistics.</p>
     </div>
@@ -939,11 +965,11 @@
     <table>
       <tr><th>metric</th><th>benches</th><th>definition</th></tr>
       <tr><td>recall@10, MRR@10</td><td><span class="vert" data-vert="scholar"></span></td>
-        <td>known-item: the gold paper identified in the top 10 by arXiv&nbsp;ID / DOI / PMID match.</td></tr>
+        <td>known-item: the gold paper identified in the top 10 by arXiv&nbsp;ID / DOI / PMID match, or by a result whose title is the paper's title, alone or beside a site name.</td></tr>
       <tr><td>nDCG@5</td><td><span class="vert" data-vert="news"></span>, <span class="vert" data-vert="agentic_rare"></span></td>
         <td>DCG over the top 5 results (Σ gain(rᵢ) / log₂(i + 1), with judge ratings mapped to gain 4 → 1.0, 3 → 0.667, 2 → 0.117, 1/0 → 0), divided by the DCG of the ideal ranking: the pooled ultimate ordering of every engine's deduplicated results, so ultimate scores exactly 1. A query is scored only if every one of its results was judged (otherwise it is dropped from the mean and counted as judge errors) and only if the pooled ideal has any gain; queries where no engine found anything relevant are excluded.</td></tr>
       <tr><td>redundancy penalty</td><td><span class="vert" data-vert="news"></span>, <span class="vert" data-vert="agentic_rare"></span></td>
-        <td>applied to engine ratings before scoring: a duplicate URL drops the rating to 0. The pooled ideal is already deduplicated, so no penalty applies there. Skipped when the query itself carries a site: operator. Raw and penalized ratings are both shown in the judgement browser.</td></tr>
+        <td>later copies of a canonical URL receive a rating of 0, including for <code>site:</code> queries. Distinct pages from the same site still count separately. The pooled ideal is already deduplicated. Raw and penalized ratings are both shown in the judgement browser.</td></tr>
       <tr><td>answer-recall@5, MRR@5</td><td><span class="vert" data-vert="finance"></span></td>
         <td>a query is a hit when the gold answer appears in a top-5 title or snippet (deterministic matcher: a 0.1% band for money, with bare table figures in thousands or millions and parenthesized losses; an LLM-judge backstop for paraphrased non-money answers). MRR is the mean reciprocal rank of the first hit.</td></tr>
       <tr><td>recall@5, MRR@5</td><td><span class="vert" data-vert="legal"></span></td>
@@ -968,7 +994,7 @@
   <div class="card" id="app-engines">
     <h2>Appendix F — engine configuration</h2>
     <div class="sub">request shapes pinned in git (src/needle/shared/search/); k = 5 results per query except <span class="vert" data-vert="scholar"></span> (10). Engines are live, unversioned APIs; provider-side changes surface as trend shifts.</div>
-    <p>Every run builds each client with the same snippet budget of 2,000 characters. Keenable, Exa and Ceramic accept a request-side length parameter, so they get it in the request (snippet_max_length=2000, highlights.maxCharacters=2000, maxDescriptionLength=2000). The other engines have no such parameter; we clip whatever they return to the same 2,000 characters before judging and answer matching (Appendix C). Requests time out at 30 s (60 s for Perplexity, Parallel and Jina, 180 s for claude-search and chatgpt-search) and retry up to 3 times with exponential backoff on transport errors, 429, and 5xx.</p>
+    <p>Every run builds each client with the same snippet budget of 2,000 characters. Engines that accept a request-side length parameter receive this budget in the request (see each engine's pinned request in the table below); for the rest, we clip whatever they return to the same 2,000 characters before judging and answer matching (Appendix C). Requests time out at 30 s (60 s for Perplexity, Parallel and Jina, 90 s for Sofya, 180 s for claude-search and chatgpt-search) and retry up to 3 times with exponential backoff on transport errors, 429, and 5xx.</p>
     <table>
       <tr><th>engine</th><th>API</th><th>pinned request</th></tr>
       <tr><td>Keenable</td><td>Keenable POST /v1/search</td><td>mode=realtime, snippet_max_length=2000; query verbatim with site: kept in the text, after:/before: → published_after:/published_before: tokens; no count parameter — we keep the first k results</td></tr>
@@ -987,14 +1013,18 @@
       <tr><td>linkup</td><td>Linkup POST /v1/search</td><td>depth=standard, outputType=searchResults, maxResults=k; site: → includeDomains, after:/before: → fromDate/toDate (ISO dates); HTML entities in name/content unescaped, image results dropped; the API returns no published date</td></tr>
       <tr><td>tinyfish</td><td>TinyFish GET api.search.tinyfish.ai</td><td>query = query text clipped to 2,000 chars; no count parameter — we keep the first k results; site: → include_domains (comma-separated), after:/before: → after_date/before_date (ISO dates)</td></tr>
       <tr><td>you</td><td>You.com POST /v1/search</td><td>count=min(k,100); site: → include_domains, after:/before: → freshness=YYYY-MM-DDtoYYYY-MM-DD; web and news sections merge, deduplicated by URL</td></tr>
-      <tr><td>firecrawl</td><td>Firecrawl POST /v2/search</td><td>limit=min(k,100), sources=[web]; site: kept in the query text, after:/before: → tbs=cdr:1,cd_min:M/D/YYYY,cd_max:M/D/YYYY</td></tr>
+      <tr><td>firecrawl</td><td>Firecrawl POST /v2/search</td><td>query = query text clipped to 500 chars, limit=min(k,100), sources=[web], highlights.maxCharacters clamped to 100–20,000 when a snippet budget is set; site: → includeDomains, after:/before: → date={from,to} (ISO dates); a site: value that is not a full hostname stays in the query text; additionalResults rows follow the web rows, deduplicated by URL and limited to the site: hosts; enrichment summaries come before the highlight in the snippet</td></tr>
       <tr><td>kagi</td><td>Kagi POST /api/v1/search</td><td>query = query text, limit=min(k,1024); site: → lens.sites_included, after:/before: → filters.after/filters.before (ISO dates); search and news sections merge, deduplicated by URL; HTML markup stripped from titles and snippets</td></tr>
       <tr><td>octen</td><td>Octen POST /search</td><td>query = query text clipped to 500 chars, count=k, language=[en], safesearch=off, highlight.enable=true with max_tokens=512; site: → include_domains, after:/before: → start_time/end_time (full-day UTC bounds); highlight is the snippet</td></tr>
+      <tr><td>octen-premier</td><td>Octen POST /search-premier</td><td>same as octen but on the Web Search Premier endpoint (deeper retrieval and reranking); requests are paced to 2 per second, the endpoint's rate limit</td></tr>
       <tr><td>jina</td><td>Jina GET s.jina.ai</td><td>q = full query with site:/after:/before: kept as Google operators, num=min(k,20); default mode fetches each result page, so the snippet is the page markdown (content) clipped client-side to the 2,000-char budget, falling back to the SERP description when the fetch returns nothing; published date from publishedTime, else the SERP date string</td></tr>
       <tr><td>context.dev</td><td>Context.dev POST /v1/web/search</td><td>query = query text clipped to 500 chars, numResults=min(max(k,10),100) (API floor is 10), country=us, queryFanout=false; site: → includeDomains, after: (with no before:) → freshness last_24_hours/last_week/last_month/last_year covering that date, before: dropped; snippet is the SERP description, markdown scrape left off</td></tr>
-      <tr><td>deepseek</td><td>DeepSeek POST /v1/tools/search</td><td>query = query text clipped to fit 128 chars with site: (several joined by OR), lang:en and after:/before: as native operators, count=min(k,50), need_content=false; snippet is the long query-aware summary, falling back to the short snippet; published date from date</td></tr>
+      <tr><td>deepseek</td><td>DeepSeek POST /v1/tools/search</td><td>query = query text clipped to fit 10,000 chars with site: (several joined by OR), lang:en and after:/before: as native operators, count=min(k,50), need_content=false; snippet is the long query-aware summary, falling back to the short snippet; published date from date</td></tr>
       <tr><td>seltz</td><td>Seltz POST /v1/search</td><td>query = query text, max_results=k, default scope and tier (pro), fields.content capped at the snippet length; site: → include_domains, after:/before: → from_date/to_date (ISO dates); the leading “# heading” line of content becomes the title, markdown backslash escapes removed</td></tr>
+      <tr><td>yep</td><td>Yep POST /api/v1/search</td><td>Balanced search in English, up to 50 results. Yep interprets native site: operators and enforces limits of 512 query characters and 50 distinct site domains. The client translates after: and before: into inclusive publish_time bounds. Snippets use highlights when available and fall back to the description.</td></tr>
       <tr><td>webiq</td><td>Microsoft Web IQ POST /v3/search/web</td><td>query = query text clipped to fit 1,000 chars with site: (several joined by OR) and after:/before: kept as native operators (dates act as a soft filter), maxResults=min(k,50), language=en, region=US, safeSearch=off, contentFormat=passage, maxLength = snippet length capped at 3,000 (the API ceiling without full document access); snippet is the query-relevant passage, published date from lastUpdatedAt</td></tr>
+      <tr><td>epochal</td><td>Epochal POST /v1/search</td><td>query = query text clipped to 1,000 chars, num_results=min(k,20), include_text=false (snippet only); site: → domains, after:/before: → published_after/published_before (full-day UTC bounds, before: exclusive at the next midnight); published date from published_at</td></tr>
+      <tr><td>sofya</td><td>Sofya POST /v1/search</td><td>query = query text clipped to 2,048 chars, max_results=min(k,20), search_depth=snippets; site: → include_domains (bare hostnames, max 10), after:/before: → freshness YYYY-MM-DD:YYYY-MM-DD (inclusive bounds from 2000-01-01); snippet from content falling back to description, clipped to snippet length; published date from published_date</td></tr>
       <tr><td>clawifi</td><td>Clawifi POST /search/free</td><td>query = query text clipped to 500 chars, max_results=min(k,50), provider=free_auto (the hosted default); site: → include_domains (up to 20), after: (with no before:) → time_range day/week/month/year covering that date, before: dropped; snippet is the SERP description; published date from published_at</td></tr>
       <tr><td>claude-search</td><td>Anthropic POST /v1/messages</td><td>model=claude-sonnet-5, max_tokens=32000, tools=[web_search_20250305 with max_uses=1], system prompt asks for a JSON array of every search result with the snippet copied verbatim (≤500 chars); rank = web_search_tool_result order, title/snippet from the JSON row with the same URL, published_date = page_age; the prompt tells the model to pass the query to the tool verbatim (operators kept as text), site: also → allowed_domains</td></tr>
       <tr><td>chatgpt-search</td><td>OpenAI POST /v1/responses</td><td>model=gpt-5.5, reasoning.effort=low, max_output_tokens=32000, tools=[web_search with search_context_size=low], tool_choice forces the search, include=web_search_call.action.sources, same system prompt; rank = action.sources order, title/snippet from the JSON row with the same URL (utm_ parameters stripped); the prompt tells the model to pass the query to the tool verbatim (operators kept as text), site: also → filters.allowed_domains</td></tr>
@@ -1056,9 +1086,9 @@ function registerEngines(names) {
 
 registerEngines(["keenable-realtime", "google", "bing", "brave", "brave-llmcontext",
   "exa", "exa-instant", "exa-lite", "parallel", "parallel-turbo", "perplexity-fast", "perplexity", "tavily", "linkup", "you", "firecrawl",
-  "tinyfish", "kagi", "jina", "context", "deepseek", "octen", "claude-search", "chatgpt-search", "parallel-fast", "seltz", "webiq", "clawifi"]);
+  "tinyfish", "kagi", "jina", "context", "deepseek", "octen", "claude-search", "chatgpt-search", "parallel-fast", "seltz", "webiq", "epochal", "yep", "sofya", "octen-premier", "clawifi"]);
 
-const SERIES_COUNT = 27;
+const SERIES_COUNT = 31;
 function colorOf(engine) {
   if (engine === ULTIMATE_ENGINE) return "var(--text-muted)";
   const slot = ENGINE_SLOT.get(engine);
@@ -1108,6 +1138,9 @@ const ENGINE_LOGOS = new Map([
   ["linkup", "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAAAAABWESUoAAAABGdBTUEAALGPC/xhBQAAACBjSFJNAAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAAAAmJLR0QA/4ePzL8AAAAJcEhZcwAACxMAAAsTAQCanBgAAAAHdElNRQfqCggUECHpi6upAAABf0lEQVQ4y2NgGA6AEcFkUlRnunPnD04FQvm2r/+JX+55jMMo/rnzNViYFXo2K6KKM8MYpRJ5T//9/7BfJfChq6fWt7foCgyzKp4wMDAw/Ocs8Gb+pZL47xKaDd31DAwMDAxirXsm75FgYLA5aARzOoSSNVjLwMDAYDpPKK34pSsDw5HjrqgKLF7dZGBgDOzdXHDv1xYPVgaGe1KoCqxO/mZgSipsmfmTgeGwqDIDA8dPFAU8KmcZmDKiS3YxMDAwPHtsxsCgfB9FgSTbPYaUkKJTDAwMDAz/TpswSWl/UpVlZ2BgYGBhYGBgYJD//DYyqvgCAwMDA5uYgpKnqKxSUizzzdr3MAWyL2yyas4ysErrmmoIfnv756Dv1On/jDpl4QrEhcomnDK1NRV9e2XhjWcMi1mZln7zTtt6E26FsP8WjXi2a6vPP/3FwMDA8K54s30A8/Stv+EK+Nil7k869w4WrK/lrfkX7/mEFN0+vHtfIYW7leHBm7+pkNhGFAAAt/R3CaRv9kwAAAAldEVYdGRhdGU6Y3JlYXRlADIwMjYtMTAtMDhUMjA6MTY6MzMrMDA6MDD6gO4vAAAAJXRFWHRkYXRlOm1vZGlmeQAyMDI2LTEwLTA4VDIwOjE2OjMzKzAwOjAwi91WkwAAAA50RVh0U29mdHdhcmUARmlnbWGesZZjAAAAAElFTkSuQmCC"],
   ["deepseek", "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAABGdBTUEAALGPC/xhBQAAACBjSFJNAAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAAABmJLR0QA/wD/AP+gvaeTAAAAB3RJTUUH6goRFBcFt9jBqgAABLpJREFUWMPt12+o3nUZBvDP9Txnwz+bzj8xTCG1FCPBGaGNIEEkMreliCRUhCZaZ/VCobCQIBMiNZJgRyIRzLDEsvQcKYvCjDRGfyBMbCVJKppQ6nRzbXueqxfPmdvOzsz1Ksj7effj+7uv63df131/74c34v89cqAvrJkeiQ7IYY0jsT08g9HshqG10yM4BaekuafR2ZnB6ycwSdDIYHnblWIFlmi2YDNOip6L1eIY3I1rsKWNhLbXRtbRNXgqHbj35t1Qa67YRgYxGOwmsHb9iApOxsWSc3B8dTkGmu3YgqMSh0Lbx/EBsmmgxpN0S3Bn0gtwb+tGPJzYuatCTaRdhbXZA3wpPozPSU56PXK0fQoX4DcRnTxeirsT582f+Ue4Grfj1MaJqWNxKVk2XLt+BEMxLW6QHPP6DZTDEmcmnsbjoclglPTd5ExIcgg5GaeJa8lHw7mSlWXjoA28H18gyw/IkYGchlvLx5suqTF1v9qyx7lTJJeQN4WhRNtX6F0D6ZvL1eSoAwLfm8nR4gbN5e14iJ/T22n3I55wJ+6awgdxxn8PvluO6nUxGFVviVyjiivEpA/bimfVd3B9YvNU5AIsVU/Qp8gUVpZjEgcdEIlkRduvkJW4ifwUl2GgHscNrYfCY9gxu2FoSr2zvIjLxMOpqXKkeAd9X1kXjt/vzKrnyu+kJ+PEJIdVr9GcTYdYMv/uX8htYdueg2mAFZPUfVltnZ0ZbJ6bGTxB76teiXNbN7V9YT8f/sfw5XBhmJvomynxXsl7ZD47z5XtC00xmMjn0HBc9vjKuQ1DcxumxuoxfBaX0k2LlOBYelWbw9W0+vV+iD4aHUv3IbADU2VVs2sU7465mSG6I8kPcAl9ZIHyK8m7wpFNnsR19MUF4FvFb4nNB29dQCCenbjYWWkPX4z63MyUtNo8pD6tfXI3vsPFsdKL6Il4Uic594hN4Q/CgzcuX0BAfz+f6XSsbmLdJ0b7kLh3ZihqRwYPiC/RVxYc+RD5WZMfkre9KtDk92PN32vfsTBQ96ntYhm5LO2h3c/tOTsztKRj6tvzvbynFINwfDhBDHdbxN9wR42NDtq6CAHux7yuPQ8Xj5N9vPAqzOTxK7heF/phYXSEb+j4keBHX9130mfN+rG06yU3YUr7V3ysyS/TTpqKQTnfpIQ/wcuT5umF4hayYlH49nvhcvH87IbhohQHmYzrO7RzRZMTykzas+1sqPFo1Og5+C5uTayab9l71I1tt+8FPAH/RfiMeN54P1fCvAeI5/H56MYgyanltk5lWhyR4aDi+5JtSS4qd8n4I2JQvoav194k8GLjLWWZwcCa9TsWlxTWTY+ME9FVmCGr50u4XWyMbCzHhfNNFg70pfJN3KL+iU/hqsn9v6sS3YoHUldi0+zMcHEC7NqKQvrW8kV1YZLXvIyqjTzTidNfkD6thpG3V1dgJ/4UuRp/Xmw53euGWffJGmcMy8RaXIEzIge/BovR/IjeIL7VZiuW0UPmCbw0WjrYNvWvkdmbp16bwK5Ys36nGKrxEVhNzlKnh6Nl3mWTcfsofoUHU09PVvDF3b6/+I//C86bHkOiB4elk70buqOTeTCeO0DQN+J/Kv4N8i0LCZOZV/cAAAAldEVYdGRhdGU6Y3JlYXRlADIwMjYtMTAtMTdUMjA6MjM6MDUrMDA6MDBhWN3KAAAAJXRFWHRkYXRlOm1vZGlmeQAyMDI2LTEwLTE3VDIwOjIzOjA1KzAwOjAwEAVldgAAAABJRU5ErkJggg=="],
   ["seltz", "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAMAAACdt4HsAAAAVFBMVEX///8cwZwAv5jr+fWU38z2/fwixKFdz7KY4M9iz7Tw+/g+yqvb9vDz/Prm+fTQ8ups07rL7eM0xaPG7uVQza+F2cO06Nui5NS+6+B318Cr5daM3Mju0M2xAAACH0lEQVRYhc1X25KDIAyVWEWQLaj06v//54pctHFFizudnocddw45DSEJIcuiEE0j4iui4IoAEMWTBRiQAcBS7fOWjGjzRAFRWoEyNQzCe5AscNSDO3G4JgpQgHpACTrJvGDkab+ehBUJAoxI/ylJQio8oJv+6eCx167IR5zp3N4oKEvkG5u50XIEwPOVqIBYhj7/tvTLwJ2cRumb144AqNbtuV81FBBytaCeIvV6deZkXYBBINdr67sF6Ec8+NFhEf1B3CUIaEzNcAWXCIDzIDtbavgbLe5O0REaekyJBzOM6v6ym29jBO9BnQJu55EqDLNhPoHBHKfddgGnKepm69G2eJZiWaTVq8BtsaAQ0u6Mq7Ys20VokMCiBO/Gytx6LsVAxgVwEDrw+SbdCvWegHK0zBr3Vb8n4DoHNEGgfU+gDQLS5S59T8AV5xA6X2b4GLaCSHwQdx7jIhU7f4zZSiLdNvJgSqQViA0PttG/VBNOk3WYkrUbktVU0Ap6bgt9w1xeTNNg/aLt9aBtq7ngnH/BNfQtHJ+8dgcfbWlTU4ULomZdOdJU//Niod93tX1GYBowSCQGkQFjSJewCv0Mn054cWfNUdV+yEJ9fEgxO2XVG2XF7TAnNBrziJaW2f18QYPm/moMODrqmmHb+XBPG7azTENrxv1lx96Lqz/Ue6LAvz260gWOesCPPjwPP32znJorgSY7MHRZ2TQyfhX8AjQuFwECvVDNAAAAAElFTkSuQmCC"],
+  ["epochal", "data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%20500%20500%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Ccircle%20cx%3D%22250%22%20cy%3D%22250%22%20r%3D%22250%22%20fill%3D%22%2328523C%22%2F%3E%3Cpath%20d%3D%22M378.941%20175.8C397.067%20165.258%20420.732%20171.355%20427.378%20191.243C449.076%20256.174%20434.077%20330.675%20382.378%20382.375C309.545%20455.208%20191.458%20455.208%20118.625%20382.375C45.7917%20309.542%2045.7917%20191.455%20118.625%20118.622C174.531%2062.7162%20257.097%2049.7266%20325.396%2079.647C336.117%2084.3437%20339.512%2097.4415%20333.628%20107.56C326.78%20119.336%20310.716%20121.555%20298.942%20114.704C253.679%2088.3675%20194.678%2094.5855%20155.904%20133.36C109.724%20179.541%20109.723%20254.417%20155.904%20300.598C202.085%20346.779%20276.96%20346.778%20323.141%20300.598C346.026%20277.713%20357.566%20247.783%20357.768%20217.79C357.88%20201.092%20364.507%20184.194%20378.941%20175.8Z%22%20fill%3D%22white%22%2F%3E%3C%2Fsvg%3E"],
+  ["yep", "data:image/svg+xml,%3Csvg%20width%3D%2258%22%20height%3D%2248%22%20viewBox%3D%220%200%2058%2048%22%20fill%3D%22none%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%20%3Cpath%20d%3D%22M29.0093%200C11.7241%200%200%208.77434%200%2021.7658C0%2034.3492%2011.1603%2043.1406%2029.0093%2043.1406V48C45.1915%2046.3452%2058%2035.9307%2058%2021.7658C57.9995%208.77434%2046.2572%200%2029.0093%200Z%22%20fill%3D%22%23F4F42A%22%2F%3E%20%3Cg%20transform%3D%22translate(7.3544%2C13.9248)%22%3E%20%3Cpath%20d%3D%22M36.4651%200.00402343C32.4893%200.00402343%2029.6404%202.91235%2029.6404%206.88707C29.7178%208.29276%2029.9887%209.54334%2031.1592%2012.7037L33.2922%2018.4961L36.2959%2017.5267L34.7916%2013.3339C35.4424%2013.6207%2036.146%2013.7676%2036.8569%2013.7653C40.3684%2013.7653%2043.2947%2010.7939%2043.2947%206.88707C43.2947%202.89781%2040.4071%200.00402343%2036.4651%200.00402343ZM36.4265%2010.5225C35.9581%2010.5311%2035.493%2010.443%2035.0601%2010.2638C34.6272%2010.0846%2034.2357%209.81798%2033.91%209.48064C33.5842%209.1433%2033.3313%208.7424%2033.1667%208.30289C33.0022%207.86338%2032.9297%207.39465%2032.9536%206.92585C32.9325%206.45773%2033.007%205.99024%2033.1726%205.552C33.3381%205.11376%2033.5912%204.71402%2033.9164%204.37728C34.2415%204.04053%2034.6319%203.77388%2035.0635%203.59366C35.4951%203.41344%2035.9589%203.32346%2036.4265%203.32921C36.8989%203.31839%2037.3686%203.40432%2037.8068%203.58174C38.245%203.75916%2038.6424%204.02434%2038.9747%204.36103C39.3071%204.69773%2039.5674%205.09887%2039.7396%205.53988C39.9119%205.9809%2039.9926%206.45251%2039.9767%206.92585C39.9954%207.39991%2039.9167%207.87277%2039.7454%208.31507C39.5742%208.75736%2039.314%209.15965%2038.9811%209.49694C38.6481%209.83423%2038.2496%2010.0993%2037.8101%2010.2757C37.3706%2010.4522%2036.8997%2010.5361%2036.4265%2010.5225Z%22%20fill%3D%22black%22%2F%3E%20%3Cpath%20d%3D%22M21.33%2010.6388C20.7717%2010.6644%2020.2168%2010.5399%2019.7227%2010.2782C19.2286%2010.0166%2018.8133%209.62732%2018.5198%209.15073L28.2321%205.90795C27.7484%202.35009%2025.0737%200.00404118%2021.4606%200.00404118C20.5501%20-0.0277672%2019.6428%200.128514%2018.7951%200.463162C17.9475%200.797811%2017.1776%201.30367%2016.5334%201.94927C15.8892%202.59487%2015.3844%203.36641%2015.0505%204.21589C14.7165%205.06537%2014.5606%205.97462%2014.5923%206.88709C14.5614%207.79789%2014.7174%208.70535%2015.0508%209.55324C15.3841%2010.4011%2015.8877%2011.1714%2016.5303%2011.8162C17.1728%2012.4611%2017.9407%2012.9668%2018.7863%2013.3021C19.6319%2013.6374%2020.5372%2013.795%2021.4461%2013.7653C22.3394%2013.7953%2023.2295%2013.6444%2024.0633%2013.3216C24.8971%2012.9988%2025.6573%2012.5108%2026.2985%2011.8868C26.9397%2011.2628%2027.4488%2010.5155%2027.7951%209.68975C28.1415%208.864%2028.3181%207.97671%2028.3143%207.08097L24.8415%208.254C24.4884%209.77603%2022.8487%2010.6388%2021.33%2010.6388ZM21.5235%202.95599C22.0795%202.93524%2022.6308%203.06579%2023.1188%203.33377C23.6067%203.60175%2024.0132%203.99716%2024.2949%204.47802L17.8572%206.61079C17.8416%206.12496%2017.9259%205.64111%2018.1049%205.18933C18.2838%204.73755%2018.5537%204.3275%2018.8975%203.9847C19.2414%203.6419%2019.652%203.37367%2020.1038%203.19669C20.5555%203.01972%2021.0388%202.93779%2021.5235%202.95599Z%22%20fill%3D%22black%22%2F%3E%20%3Cpath%20d%3D%22M12.4354%200L9.10767%201.09547L9.53815%209.82046C8.32895%2010.3052%207.82109%209.78168%207.08106%208.60865L3.38575%202.85501L0%203.98926L4.35311%2010.7123C5.52361%2012.4719%207.55506%2013.4122%209.67358%2012.5882C9.81868%2014.2508%209.10767%2015.1718%207.79207%2015.1718C7.33589%2015.1748%206.88893%2015.0431%206.507%2014.7931C6.12507%2014.5431%205.82509%2014.1859%205.64453%2013.7661L2.74246%2014.7355C4.27088%2017.8281%206.54418%2018.1286%207.75337%2018.1286C10.4039%2018.1286%2013.1367%2016.1897%2012.9432%2011.9872L12.4354%200Z%22%20fill%3D%22black%22%2F%3E%20%3C%2Fg%3E%20%3C%2Fsvg%3E"],
+  ["sofya", "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%20width%3D%22100%22%20height%3D%22100%22%3E%3Cg%20transform%3D%22translate%280.00%2C0.00%29%20scale%281.0000%29%22%3E%3Cpath%20d%3D%22M38.87%208.47A14.06%2014.06%200%200%201%2061.13%208.47A14.06%2014.06%200%200%201%2080.41%2019.59A14.06%2014.06%200%200%201%2091.53%2038.87A14.06%2014.06%200%200%201%2091.53%2061.13A14.06%2014.06%200%200%201%2080.41%2080.41A14.06%2014.06%200%200%201%2061.13%2091.53A14.06%2014.06%200%200%201%2038.87%2091.53A14.06%2014.06%200%200%201%2019.59%2080.41A14.06%2014.06%200%200%201%208.47%2061.13A14.06%2014.06%200%200%201%208.47%2038.87A14.06%2014.06%200%200%201%2019.59%2019.59A14.06%2014.06%200%200%201%2038.87%208.47Z%22%20fill%3D%22%233A4A7A%22%3E%3C%2Fpath%3E%3Cpath%20d%3D%22M52.85%2030.43L57.42%2016.42A7.8%207.8%200%201%200%2042.58%2016.42L47.15%2030.43A3%203%200%200%200%2052.85%2030.43Z%22%20fill%3D%22%23E3EAF6%22%3E%3C%2Fpath%3E%3Cpath%20d%3D%22M62.26%2034.48L73.22%2024.62A7.8%207.8%200%201%200%2060.37%2017.21L57.32%2031.62A3%203%200%200%200%2062.26%2034.48Z%22%20fill%3D%22%23E3EAF6%22%3E%3C%2Fpath%3E%3Cpath%20d%3D%22M68.38%2042.68L82.79%2039.63A7.8%207.8%200%201%200%2075.38%2026.78L65.52%2037.74A3%203%200%200%200%2068.38%2042.68Z%22%20fill%3D%22%23E3EAF6%22%3E%3C%2Fpath%3E%3Cpath%20d%3D%22M69.57%2052.85L83.58%2057.42A7.8%207.8%200%201%200%2083.58%2042.58L69.57%2047.15A3%203%200%200%200%2069.57%2052.85Z%22%20fill%3D%22%23E3EAF6%22%3E%3C%2Fpath%3E%3Cpath%20d%3D%22M65.52%2062.26L75.38%2073.22A7.8%207.8%200%201%200%2082.79%2060.37L68.38%2057.32A3%203%200%200%200%2065.52%2062.26Z%22%20fill%3D%22%23E3EAF6%22%3E%3C%2Fpath%3E%3Cpath%20d%3D%22M57.32%2068.38L60.37%2082.79A7.8%207.8%200%201%200%2073.22%2075.38L62.26%2065.52A3%203%200%200%200%2057.32%2068.38Z%22%20fill%3D%22%23E3EAF6%22%3E%3C%2Fpath%3E%3Cpath%20d%3D%22M47.15%2069.57L42.58%2083.58A7.8%207.8%200%201%200%2057.42%2083.58L52.85%2069.57A3%203%200%200%200%2047.15%2069.57Z%22%20fill%3D%22%23E3EAF6%22%3E%3C%2Fpath%3E%3Cpath%20d%3D%22M37.74%2065.52L26.78%2075.38A7.8%207.8%200%201%200%2039.63%2082.79L42.68%2068.38A3%203%200%200%200%2037.74%2065.52Z%22%20fill%3D%22%23E3EAF6%22%3E%3C%2Fpath%3E%3Cpath%20d%3D%22M31.62%2057.32L17.21%2060.37A7.8%207.8%200%201%200%2024.62%2073.22L34.48%2062.26A3%203%200%200%200%2031.62%2057.32Z%22%20fill%3D%22%23E3EAF6%22%3E%3C%2Fpath%3E%3Cpath%20d%3D%22M30.43%2047.15L16.42%2042.58A7.8%207.8%200%201%200%2016.42%2057.42L30.43%2052.85A3%203%200%200%200%2030.43%2047.15Z%22%20fill%3D%22%23E3EAF6%22%3E%3C%2Fpath%3E%3Cpath%20d%3D%22M34.48%2037.74L24.62%2026.78A7.8%207.8%200%201%200%2017.21%2039.63L31.62%2042.68A3%203%200%200%200%2034.48%2037.74Z%22%20fill%3D%22%23E3EAF6%22%3E%3C%2Fpath%3E%3Cpath%20d%3D%22M42.68%2031.62L39.63%2017.21A7.8%207.8%200%201%200%2026.78%2024.62L37.74%2034.48A3%203%200%200%200%2042.68%2031.62Z%22%20fill%3D%22%23E3EAF6%22%3E%3C%2Fpath%3E%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2212.5%22%20fill%3D%22%23D8B76A%22%3E%3C%2Fcircle%3E%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%228%22%20fill%3D%22%23E9D49C%22%3E%3C%2Fcircle%3E%3C%2Fg%3E%3C%2Fsvg%3E"],
   ["webiq", "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAB1SURBVFhH7daxDYAwDERRm0wCLOINwkbxLmEHFBgqAgYwstjATZorfnnWK01vXuXOs0bzfblISmONRH7k2RaL5ns/pCdbJAAAAAAAAAAAgIb/A6l24do1mu/tSGKNNRL5kWnvFs33/7HJIgEAAAAAAADAcMAHzW+BkkFXWVgAAAAASUVORK5CYII="],
   ["clawifi", "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAABGdBTUEAALGPC/xhBQAAACBjSFJNAAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAAEUGVYSWZNTQAqAAAACAABh2kABAAAAAEAAAAaAAAAAAAEkoYABwAAA/8AAABQoAEAAwAAAAEAAQAAoAIABAAAAAEAAAAgoAMABAAAAAEAAAAgAAAAAEFTQ0lJAAAAU2lnbmF0dXJlOiBGQWRGSzJRZTBocDJ0Q2lwblJST0NYcWRndndMdkNwSmZVME1NRlBjd3JuNGpveEE1NHUwaFQ4aDc5RDQzWW10MmdTbFBNM2dsUnBCcHh0c2srU1p5ZUlOMGdhRmJHQzdLbzJ3QnVpbHBOYzlMazMwZVBCZldQVGZkNlhaNzRaUGdQeEVDa2t0U3VmWnBiamtVakRHd1VFaFErZUd2dHYrbGY1dW1pSUZkakV4aysvL0RISk5GZ1VjWHF0WHV0eTBqT0g5WTRKY0lrRE0xK3lkSDNOM05TWkgvbEZTd0tZN3RXazdIS0Q5a3VzR25mbXduaFRpdklaMG1SbDcvS1BSS2VVYVI1OU40SCtvZGJDNkd4aURjbzJ4M0c4OXRlL2ZhWENQYk5UVjNIUWhoOTRUM1g4TGRpWGh6M3NUVkNvSHVrSHBwclJYSzFSMng1TXB3bXZzaU5PN0xGSk9RWVYzZ1FRYkhRUzl1UDdVS1ViUFU4Sks1ZmVRV1lxWXR4MVU2QWU4NkNpK2Y5ODRDcEZRNnRseWY4UWtqbFByQ3VOUDFHQ1lmN3Q5S0lvZE5sMWxXS3Zrd0t1REtoUE9GSnB0VzAvYlJDc0tPZno2Z21RdGdrUlg1c2tzTHJFY25XcTB5NEZ4TjFiZVd5ZXZTOGh4b0hHaDA2RjRhOXZRdG5ZdTZwblVKaXQ5VU9od2pscjZneWFyVGpzWmhqMDZVVkM2SHZOOENwbnBMUGk5QWhBYWdlWkJPSTZpSmFUc1J5eUhmK2NxYnR6SllKaHh2M1F6WmtnYndIbWM4L3I5czFPa3JRN3RkemxaYit6UHdUY1JCcC9yZ2Zldm5pNWkzYVFRRkhqZ3BaaUtsa2g1emlEUWJJbHpSek0zUms5a0M3ZGQ4b1JwTzRaM0ttYm9WWmZOdDBmYnpaYlpCVW4yV2kyRko4Y05ZQ3lXSWh0c1p1UU1qMnYwMnBzbUdCNHhQR0FKS3d5ak9NSDdMSFhGNHhMR1RtRTg2RGw2VWROZklHZGVaVkQvdUxMeEpUWjZFK0doWjZBS1VxdHY0STFSQ25aRi9QL3VENEFvWjR3TW9tWXZEbHVTUGo2NWVZT3JybGd2K0E2T2pSdWJJcjJ4NDcvUEZjdEp2ZzNKc3p5V2ZLbFJZdUFHSlpaV3FRN3lydHJNa2JSOVdGNHU1ZVMwMWpmQURveC9aUG9pNmJ5bkZXdjlXWUE2SG9jY3daQW5BT2ZBOENwTUFlU2IwdHZ2Snl6VmE1cEExV0RmVmNEdlVDZXpzbnV0cmJqQjBTSWVyRVVKekt2M1dRTFJjYkhrM0srUzFQWWZZcEJZWDRnPQAARoR1AAAKuGlUWHRYTUw6Y29tLmFkb2JlLnhtcAAAAAAAPHg6eG1wbWV0YSB4bWxuczp4PSJhZG9iZTpuczptZXRhLyIgeDp4bXB0az0iWE1QIENvcmUgNi4wLjAiPgogICA8cmRmOlJERiB4bWxuczpyZGY9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkvMDIvMjItcmRmLXN5bnRheC1ucyMiPgogICAgICA8cmRmOkRlc2NyaXB0aW9uIHJkZjphYm91dD0iIgogICAgICAgICAgICB4bWxuczpleGlmPSJodHRwOi8vbnMuYWRvYmUuY29tL2V4aWYvMS4wLyIKICAgICAgICAgICAgeG1sbnM6ZGM9Imh0dHA6Ly9wdXJsLm9yZy9kYy9lbGVtZW50cy8xLjEvIj4KICAgICAgICAgPGV4aWY6VXNlckNvbW1lbnQ+U2lnbmF0dXJlOiBGQWRGSzJRZTBocDJ0Q2lwblJST0NYcWRndndMdkNwSmZVME1NRlBjd3JuNGpveEE1NHUwaFQ4aDc5RDQzWW10MmdTbFBNM2dsUnBCcHh0c2srU1p5ZUlOMGdhRmJHQzdLbzJ3QnVpbHBOYzlMazMwZVBCZldQVGZkNlhaNzRaUGdQeEVDa2t0U3VmWnBiamtVakRHd1VFaFErZUd2dHYrbGY1dW1pSUZkakV4aysvL0RISk5GZ1VjWHF0WHV0eTBqT0g5WTRKY0lrRE0xK3lkSDNOM05TWkgvbEZTd0tZN3RXazdIS0Q5a3VzR25mbXduaFRpdklaMG1SbDcvS1BSS2VVYVI1OU40SCtvZGJDNkd4aURjbzJ4M0c4OXRlL2ZhWENQYk5UVjNIUWhoOTRUM1g4TGRpWGh6M3NUVkNvSHVrSHBwclJYSzFSMng1TXB3bXZzaU5PN0xGSk9RWVYzZ1FRYkhRUzl1UDdVS1ViUFU4Sks1ZmVRV1lxWXR4MVU2QWU4NkNpK2Y5ODRDcEZRNnRseWY4UWtqbFByQ3VOUDFHQ1lmN3Q5S0lvZE5sMWxXS3Zrd0t1REtoUE9GSnB0VzAvYlJDc0tPZno2Z21RdGdrUlg1c2tzTHJFY25XcTB5NEZ4TjFiZVd5ZXZTOGh4b0hHaDA2RjRhOXZRdG5ZdTZwblVKaXQ5VU9od2pscjZneWFyVGpzWmhqMDZVVkM2SHZOOENwbnBMUGk5QWhBYWdlWkJPSTZpSmFUc1J5eUhmK2NxYnR6SllKaHh2M1F6WmtnYndIbWM4L3I5czFPa3JRN3RkemxaYit6UHdUY1JCcC9yZ2Zldm5pNWkzYVFRRkhqZ3BaaUtsa2g1emlEUWJJbHpSek0zUms5a0M3ZGQ4b1JwTzRaM0ttYm9WWmZOdDBmYnpaYlpCVW4yV2kyRko4Y05ZQ3lXSWh0c1p1UU1qMnYwMnBzbUdCNHhQR0FKS3d5ak9NSDdMSFhGNHhMR1RtRTg2RGw2VWROZklHZGVaVkQvdUxMeEpUWjZFK0doWjZBS1VxdHY0STFSQ25aRi9QL3VENEFvWjR3TW9tWXZEbHVTUGo2NWVZT3JybGd2K0E2T2pSdWJJcjJ4NDcvUEZjdEp2ZzNKc3p5V2ZLbFJZdUFHSlpaV3FRN3lydHJNa2JSOVdGNHU1ZVMwMWpmQURveC9aUG9pNmJ5bkZXdjlXWUE2SG9jY3daQW5BT2ZBOENwTUFlU2IwdHZ2Snl6VmE1cEExV0RmVmNEdlVDZXpzbnV0cmJqQjBTSWVyRVVKekt2M1dRTFJjYkhrM0srUzFQWWZZcEJZWDRnPTwvZXhpZjpVc2VyQ29tbWVudD4KICAgICAgICAgPGV4aWY6UGl4ZWxZRGltZW5zaW9uPjQwMDwvZXhpZjpQaXhlbFlEaW1lbnNpb24+CiAgICAgICAgIDxleGlmOlBpeGVsWERpbWVuc2lvbj40MDA8L2V4aWY6UGl4ZWxYRGltZW5zaW9uPgogICAgICAgICA8ZXhpZjpDb2xvclNwYWNlPjE8L2V4aWY6Q29sb3JTcGFjZT4KICAgICAgICAgPGRjOmRlc2NyaXB0aW9uPgogICAgICAgICAgICA8cmRmOkFsdD4KICAgICAgICAgICAgICAgPHJkZjpsaSB4bWw6bGFuZz0ieC1kZWZhdWx0Ij5TaWduYXR1cmU6IEZBZEZLMlFlMGhwMnRDaXBuUlJPQ1hxZGd2d0x2Q3BKZlUwTU1GUGN3cm40am94QTU0dTBoVDhoNzlENDNZbXQyZ1NsUE0zZ2xScEJweHRzaytTWnllSU4wZ2FGYkdDN0tvMndCdWlscE5jOUxrMzBlUEJmV1BUZmQ2WFo3NFpQZ1B4RUNra3RTdWZacGJqa1VqREd3VUVoUStlR3Z0ditsZjV1bWlJRmRqRXhrKy8vREhKTkZnVWNYcXRYdXR5MGpPSDlZNEpjSWtETTEreWRIM04zTlNaSC9sRlN3S1k3dFdrN0hLRDlrdXNHbmZtd25oVGl2SVowbVJsNy9LUFJLZVVhUjU5TjRIK29kYkM2R3hpRGNvMngzRzg5dGUvZmFYQ1BiTlRWM0hRaGg5NFQzWDhMZGlYaHozc1RWQ29IdWtIcHByUlhLMVIyeDVNcHdtdnNpTk83TEZKT1FZVjNnUVFiSFFTOXVQN1VLVWJQVThKSzVmZVFXWXFZdHgxVTZBZTg2Q2krZjk4NENwRlE2dGx5ZjhRa2psUHJDdU5QMUdDWWY3dDlLSW9kTmwxbFdLdmt3S3VES2hQT0ZKcHRXMC9iUkNzS09mejZnbVF0Z2tSWDVza3NMckVjbldxMHk0RnhOMWJlV3lldlM4aHhvSEdoMDZGNGE5dlF0bll1NnBuVUppdDlVT2h3amxyNmd5YXJUanNaaGowNlVWQzZIdk44Q3BucExQaTlBaEFhZ2VaQk9JNmlKYVRzUnl5SGYrY3FidHpKWUpoeHYzUXpaa2did0htYzgvcjlzMU9rclE3dGR6bFpiK3pQd1RjUkJwL3JnZmV2bmk1aTNhUVFGSGpncFppS2xraDV6aURRYklselJ6TTNSazlrQzdkZDhvUnBPNFozS21ib1ZaZk50MGZielpiWkJVbjJXaTJGSjhjTllDeVdJaHRzWnVRTWoydjAycHNtR0I0eFBHQUpLd3lqT01IN0xIWEY0eExHVG1FODZEbDZVZE5mSUdkZVpWRC91TEx4SlRaNkUrR2haNkFLVXF0djRJMVJDblpGL1AvdUQ0QW9aNHdNb21ZdkRsdVNQajY1ZVlPcnJsZ3YrQTZPalJ1YklyMng0Ny9QRmN0SnZnM0pzenlXZktsUll1QUdKWlpXcVE3eXJ0ck1rYlI5V0Y0dTVlUzAxamZBRG94L1pQb2k2YnluRld2OVdZQTZIb2Njd1pBbkFPZkE4Q3BNQWVTYjB0dnZKeXpWYTVwQTFXRGZWY0R2VUNlenNudXRyYmpCMFNJZXJFVUp6S3YzV1FMUmNiSGszSytTMVBZZllwQllYNGc9PC9yZGY6bGk+CiAgICAgICAgICAgIDwvcmRmOkFsdD4KICAgICAgICAgPC9kYzpkZXNjcmlwdGlvbj4KICAgICAgPC9yZGY6RGVzY3JpcHRpb24+CiAgIDwvcmRmOlJERj4KPC94OnhtcG1ldGE+CvkDhBEAAAKtSURBVEgN7VJLTBNBGJ7H7rbbFhaLVFNpUgyiCSgKaNSERBJDMPEVAzEmQLjozehFD3rx4sVETYzGgxdjTFSQgxcOGpOiCFGDPDwIqZQiAqa0xdp2t9vdnXFLwybS1XLAW+cy/+v7vsz3DwCFU3Cg4MB/dwCuRQHZOKayFFc48UY7AJBERHU6on4Nk2Q6LzyPALu9zHZmD3d4G/II0M4BBusAqlGQlLWZn/Jrv/RkVJkM/UPmrwKoyOK40GjtrEcuByCELEn0R1yLSjoAO23QXQRLrAAiEkpIj4eTt9+SuGwqYy7AVDiFOyeYg15AqPZ5IdUzLvum1OASlRSdBfEs9jotTVv5tlpUswlirAwFf51/oQQiuRomApBBzp52tqmShJPi7QHx4ces15BjsJOnAJCoRNNqRsnO8V0N9ouNqMyh+KairY+oSlZpMKvybApLeDIfi53tld8F9YrlgJc/XcvWleNSnlKgRUV1ZE56NiYPBpP3BpWROeFBGxSsplTYpEoocgs6THo6hkp44XqL41ozs68cuuyARZBnkbuYqdtiPV7NeATlw6zqD2MHpwWjcn8gl81MAAD1Swgk0tr3mHDzmLWrAWgk3R8Q7w5K94dS3ePqp3nIYuzdwO714DJHqm8CESq/8lMxs6G1Hri8HefzDtfsVXtHPczmK2g9tbXXub5dKe3t1Gt/NleGlm/zFxgjukV0MRm/4YMY8S07HOf2W5qrEIfVQEQZnWc8xen3s8rwnDGfG+QR0CbDIJZSZ5aKLx8qunUU73IzuzdbW3ciAOWBaSRrqZd+mtZyeY2K+S8y2iQhp95kVqdMhDKfVf9DuiEYqxOLeiD5TLZqYLNBnhcY0+rkIlmIW45U6V4lLvWJ3WNGaz0D/mS17VTNejIWuAoOFBxYDwd+A6hLCGDERObcAAAAAElFTkSuQmCC"],
   ["firecrawl", "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAACWUlEQVR42u2XX0hTURjAf3c256RVbmEyVrEyHCIM6yENwoiCoAejPy8x6EUiMqqXQCIjMh/C6qWCAskYPYgvLhgFUYFBZLGgUvBBcWtBfzbQxKXOTW8P9+Gydnd33b1tBJ2Xc78/fOfHd893zncEURRFSjhMlHj8wwChIHyfLCHAyBC018OjS5BOlQCgZgukkjDQDdePFQyhYw8I8ufbxzDQVWSAr+OZcuAWzMSLBJBOwfBgpm7hF4SeFAng6V34Ec7Wfx4pAsD4O/BfVLbNzfxlgFgEug9Bcl7ZvroK0ovw0i9ViKEACwm41gpT33L72J3QuQ/utIGpTFPYVZoB+i5A5JO6T/9VSEyDYIKfMXA4DcrAlzF41pvfLzEtzeJydpXoAnjRB0vple2uwRuQnDMIYHRo5aUai0DgpgEAogjxqLLN7QWLVSULPfJvKQhg4j2IS7nT790P7fcz74WMc2EWhgM6APwd0N8F5nJle20jtPigYXfuGGOvdZRhPAofnivbXHXQfBgEAfb4YPRV7hgFZ0BcVtaXV8C5h2CukOSt29WC6ACwuxTaAAFO34O6JllnXSPpLZXZ/o6NOgA8Tdm6Ix2w98Qf1/MinH0APoWmxNOs3taovgvCH+F8o1SKALU7oOcNlJmV/WenoG0zzCck2VIJvWFYW11gBtxe2NkqywfP5F4cwGaHXUdl+cAp1cW1HUQnb0NVjQyUbzS0SPOmejh+xYCTcL0LLgdhXbW2ztdsAec26AyC1Za/tdX8NoxHpcvF5VH3mwjBBjfYHNp66/+P01ID/AbrBqtU2IrxsQAAAABJRU5ErkJggg=="],
@@ -1118,6 +1151,7 @@ const ENGINE_LOGOS = new Map([
 ]);
 
 ENGINE_LOGOS.set("parallel-fast", ENGINE_LOGOS.get("parallel"));
+ENGINE_LOGOS.set("octen-premier", ENGINE_LOGOS.get("octen"));
 
 const isDarkTheme = () => document.documentElement.dataset.theme === "dark";
 const LOGO_DARK = new Map([[ENGINE_LOGOS.get("keenable"), ENGINE_LOGOS.get("keenable").replaceAll("%232A2A2A", "%23E6E6E6")]]);
@@ -2052,9 +2086,13 @@ const PRICES = new Map([
   ["context", { usd: 0.50, plan: "Scale — $499/mo / 1M credits, 1 credit per 10 results" }],
   ["deepseek", { usd: 0.75, plan: "pay-as-you-go — $0.75 / 1k requests" }],
   ["seltz", { usd: 5.00, plan: "pay-as-you-go — $5 / 1k requests" }],
+  ["yep", { usd: 1.00, plan: "Balanced — $1 / 1k completed requests", url: "https://platform.yep.com/en/docs/errors-and-limits/#billing" }],
   ["webiq", { usd: 7.00, plan: "pay-as-you-go — $7 / 1k requests" }],
+  ["epochal", { usd: 5.00, plan: "pay-as-you-go — $5 / 1k requests (up to 10 results)" }],
+  ["sofya", { usd: 2.50, plan: "pay-as-you-go — $2.50 / 1k requests (snippets depth)" }],
   ["clawifi", { usd: 0.60, plan: "Scale — $299/mo / 500k credits, 1 credit per search" }],
   ["octen", { usd: 1.00, plan: "pay-as-you-go" }],
+  ["octen-premier", { usd: 3.75, plan: "pay-as-you-go — $3.75 / 1k calls", url: "https://octen.ai/pricing" }],
   ["tinyfish", { usd: 0.00, plan: "free" }],
   ["ceramic", { usd: 0.05, plan: "pay-as-you-go" }],
   ["claude-search", { usd: 10.00, plan: "web search tool — $10 / 1k searches, plus tokens" }],
@@ -2390,7 +2428,9 @@ function renderHistoryTable(rows) {
 const RATING_BG = ["#EAF2FF", "#C7E0FF", "#74A6FF", "#005CFF", "#0D2C6A"];
 const RATING_INK = ["#2A2A2A", "#2A2A2A", "#2A2A2A", "#ffffff", "#ffffff"];
 
-let ENGINE_FAMILY = new Map();
+let ENGINE_FAMILY = null;
+const engineFamily = (engine) => ENGINE_FAMILY?.get(engine) ?? engine;
+const pairKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 const OVERLAP_BG = ["#62BB78", "#C3EAC9", "#F7EFB5", "#FCA68E", "#D34517"];
 const OVERLAP_INK = ["#2A2A2A", "#2A2A2A", "#2A2A2A", "#2A2A2A", "#ffffff"];
 const LOWSHARED_STEPS = [0.05, 0.12, 0.25, 0.5];
@@ -2434,7 +2474,9 @@ function overlapMatrix(holder, engines, cellFor, pairNote = "of queries share su
         td.style.background = OVERLAP_BG[cell.step];
         td.style.color = OVERLAP_INK[cell.step];
         td.title = cell.title;
-        if (j > i) scored.push({ a, b, text: cell.text, step: cell.step });
+        if (ENGINE_FAMILY && j > i && engineFamily(a) !== engineFamily(b)) {
+          scored.push({ a, b, text: cell.text, value: cell.value });
+        }
       }
       td.addEventListener("pointerenter", () => highlightOverlap(i, j, cell));
       td.addEventListener("pointerleave", () => highlightOverlap(-1, -1, null));
@@ -2449,20 +2491,30 @@ function overlapMatrix(holder, engines, cellFor, pairNote = "of queries share su
     cells.push(rowCells);
   }
   const pairEl = holder.parentElement?.querySelector(".overlap-pair");
+  const top = [];
+  const seenFamilies = new Set();
+  for (const pair of scored.sort((x, y) => y.value - x.value)) {
+    const key = pairKey(engineFamily(pair.a), engineFamily(pair.b));
+    if (seenFamilies.has(key)) continue;
+    seenFamilies.add(key);
+    top.push(pair);
+    if (top.length === 5) break;
+  }
   const showDefaultPair = () => {
     if (!pairEl) return;
     pairEl.replaceChildren();
-    const top = scored.sort((x, y) => parseFloat(y.text) - parseFloat(x.text)).slice(0, 3);
     if (!top.length) return;
-    pairEl.append(document.createTextNode("highest: "));
+    pairEl.append(document.createTextNode("highest across providers · "));
     top.forEach((p, i) => {
-      if (i) pairEl.append(document.createTextNode(", "));
-      pairEl.append(
+      if (i) pairEl.append(document.createTextNode(" "));
+      const entry = el("span", { class: "overlap-pair-entry" });
+      entry.append(
         el("b", {}, displayName(p.a)),
         document.createTextNode(" × "),
         el("b", {}, displayName(p.b)),
-        document.createTextNode(` ${p.text}`),
+        document.createTextNode(` ${p.text}${i === top.length - 1 ? "" : ","}`),
       );
+      pairEl.append(entry);
     });
   };
   const highlightOverlap = (ri, cj, cell) => {
@@ -2496,17 +2548,18 @@ function renderOverlap(rows, uniqAgg) {
   lowHolder.replaceChildren();
   shareHolder.replaceChildren();
   graphHolder.replaceChildren();
-  const pairKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
   const pairs = new Map(rows.map((r) => [pairKey(r.a, r.b), {
     low2: r.num_suspect, lowUrls: r.low_shared_urls, nLow: r.num_queries, shared: r.shared_urls, union: r.union_urls,
   }]));
   const seen = new Set(rows.flatMap((r) => [r.a, r.b]));
   const engines = ENGINES.filter((e) => seen.has(e));
   const rank = new Map(engines.map((e, i) => [e, i]));
-  const famRank = (e) => rank.get(ENGINE_FAMILY.get(e) ?? e) ?? rank.get(e);
+  const famRank = (e) => rank.get(engineFamily(e)) ?? rank.get(e);
   engines.sort((a, b) => famRank(a) - famRank(b));
   const emptyMsg = "No overlap data yet.";
   if (engines.length < 2) {
+    document.getElementById("lowshared-pair").replaceChildren();
+    document.getElementById("urlshare-pair").replaceChildren();
     lowHolder.appendChild(el("div", { class: "empty" }, emptyMsg));
     shareHolder.appendChild(el("div", { class: "empty" }, emptyMsg));
     graphHolder.appendChild(el("div", { class: "empty" }, emptyMsg));
@@ -2519,6 +2572,7 @@ function renderOverlap(rows, uniqAgg) {
     if (!agg || !agg.nLow) return null;
     const v = agg.low2 / agg.nLow;
     return {
+      value: v,
       text: `${Math.round(v * 100)}%`,
       step: overlapStep(v),
       title: `${displayName(a)} ∩ ${displayName(b)}: ${agg.low2} of ${agg.nLow} queries share a low-relevance URL or 3+ URLs (${agg.lowUrls} junk URLs total)`,
@@ -2531,6 +2585,7 @@ function renderOverlap(rows, uniqAgg) {
     if (!agg || !agg.union) return null;
     const v = agg.shared / agg.union;
     return {
+      value: v,
       text: `${Math.round(v * 100)}%`,
       step: overlapStep(v),
       title: `${displayName(a)} ∩ ${displayName(b)}: ${agg.shared} shared of ${agg.union} pooled URLs`,
@@ -2545,7 +2600,7 @@ const GRAPH_TIE_GAP = 0.05;
 function renderSharingGraph(holder, engines, pairs, uniqAgg) {
   const fmtPct = (v) => `${Math.round(v * 100)}%`;
   document.getElementById("sharegraph-sub").textContent =
-    `pairs at ${fmtPct(GRAPH_MIN_SHARE)}+ suspicious sharing; arrows point from the likely source (less-unique engine), width tracks the share`;
+    `pairs at ${fmtPct(GRAPH_MIN_SHARE)}+ suspicious sharing; arrows point to the likely source (less-unique engine), width tracks the share; hover an engine for its shares`;
   const uniqPct = (e) => {
     const u = uniqAgg.get(e);
     return u?.total ? u.unique / u.total : null;
@@ -2568,9 +2623,9 @@ function renderSharingGraph(holder, engines, pairs, uniqAgg) {
     return;
   }
   card._mdRows = () => [
-    ["source", "dir", "borrower", "share of queries", "source uniqueness", "borrower uniqueness"],
-    ...edges.map((d) => [displayName(d.source), d.tie ? "↔" : "→", displayName(d.borrower), fmtPct(d.share),
-      fmtPct(uniqPct(d.source)), fmtPct(uniqPct(d.borrower))]),
+    ["borrower", "dir", "source", "share of queries", "borrower uniqueness", "source uniqueness"],
+    ...edges.map((d) => [displayName(d.borrower), d.tie ? "↔" : "→", displayName(d.source), fmtPct(d.share),
+      fmtPct(uniqPct(d.borrower)), fmtPct(uniqPct(d.source))]),
   ];
   const adj = new Map();
   for (const d of edges) {
@@ -2596,47 +2651,102 @@ function renderSharingGraph(holder, engines, pairs, uniqAgg) {
     if (Math.floor(((s + 1) * ringIso.length) / total) > ii) ring.push(ringIso[ii++]);
     else ring.push(ringNodes[ci++]);
   }
-  const W = 460, H = 330, cx = W / 2, cy = H / 2, PAD = 20;
+  const narrow = matchMedia("(max-width: 640px)").matches;
+  const W = narrow ? 460 : 760, H = narrow ? 330 : 560, cx = W / 2, cy = H / 2, PAD = 20;
   const R = H / 2 - 50;
   const pos = new Map(ring.map((e, i) => {
     const ang = -Math.PI / 2 + (i * 2 * Math.PI) / ring.length;
-    return [e, { x: cx + R * Math.cos(ang), y: cy + R * Math.sin(ang), ang }];
+    return [e, { x: cx + R * Math.cos(ang), y: cy + R * Math.sin(ang), ang, lift: i % 2 ? 14 : 0 }];
   }));
   if (center) pos.set(center, { x: cx, y: cy, ang: null });
-  const svg = el("svg", { viewBox: `${-PAD} 0 ${W + 2 * PAD} ${H}`, role: "img" });
+  const svg = el("svg", { viewBox: `${-PAD} 0 ${W + 2 * PAD} ${H}`, role: "img", style: `max-width: ${W}px` });
   const arrowAt = (tipX, tipY, ux, uy) => {
-    const bx = tipX - ux * 13, by = tipY - uy * 13;
+    const bx = tipX - ux * 9, by = tipY - uy * 9;
     return el("path", {
-      d: `M${tipX},${tipY} L${bx - uy * 5.5},${by + ux * 5.5} L${bx + ux * 3.5},${by + uy * 3.5} L${bx + uy * 5.5},${by - ux * 5.5} Z`,
+      d: `M${tipX},${tipY} L${bx - uy * 3.5},${by + ux * 3.5} L${bx + ux * 2.5},${by + uy * 2.5} L${bx + uy * 3.5},${by - ux * 3.5} Z`,
       class: "sg-arrow",
     });
   };
-  for (const d of edges) {
-    const p1 = pos.get(d.source), p2 = pos.get(d.borrower);
-    const ux = (p2.x - p1.x) / Math.hypot(p2.x - p1.x, p2.y - p1.y);
-    const uy = (p2.y - p1.y) / Math.hypot(p2.x - p1.x, p2.y - p1.y);
-    const trim = 11, back = trim + 10;
-    const line = el("line", {
-      x1: p1.x + ux * (d.tie ? back : trim), y1: p1.y + uy * (d.tie ? back : trim),
-      x2: p2.x - ux * back, y2: p2.y - uy * back,
-      class: "sg-edge",
-      "stroke-width": (1.5 + (d.share - GRAPH_MIN_SHARE) * 3).toFixed(1),
-    });
-    const g = el("g");
-    g.appendChild(arrowAt(p2.x - ux * trim, p2.y - uy * trim, ux, uy));
-    if (d.tie) g.appendChild(arrowAt(p1.x + ux * trim, p1.y + uy * trim, -ux, -uy));
-    g.appendChild(el("title", {}, `${displayName(d.source)} → ${displayName(d.borrower)}: suspicious sharing on ${fmtPct(d.share)} of queries; uniqueness ${displayName(d.source)} ${fmtPct(uniqPct(d.source))} vs ${displayName(d.borrower)} ${fmtPct(uniqPct(d.borrower))}${d.tie ? " — direction unclear" : ""}`));
-    g.appendChild(line);
+  const TRIM = 12, BACK = TRIM + 7, CLEAR = 14;
+  const routeEdge = (p1, p2, others) => {
+    const len = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+    const nx = -(p2.y - p1.y) / len, ny = (p2.x - p1.x) / len;
     const mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2;
-    const sgn = (cx - mx) * -uy + (cy - my) * ux >= 0 ? 1 : -1;
-    g.appendChild(el("text", {
-      x: mx - uy * 11 * sgn, y: my + ux * 11 * sgn + 4,
-      class: "sg-label",
-    }, fmtPct(d.share)));
+    const depth = (cx - mx) * nx + (cy - my) * ny;
+    const inward = depth >= 0 ? 1 : -1;
+    const arc = Math.min(len * 0.3, Math.abs(depth) * 0.9);
+    let best = null;
+    for (let k = 0; k <= R / 2 && !(best?.gap >= CLEAR); k++) {
+      const bow = inward * (arc + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 4);
+      const c = { x: mx + nx * bow, y: my + ny * bow };
+      const l1 = Math.hypot(c.x - p1.x, c.y - p1.y), l2 = Math.hypot(p2.x - c.x, p2.y - c.y);
+      const u1 = { x: (c.x - p1.x) / l1, y: (c.y - p1.y) / l1 };
+      const u2 = { x: (p2.x - c.x) / l2, y: (p2.y - c.y) / l2 };
+      const a = { x: p1.x + u1.x * TRIM, y: p1.y + u1.y * TRIM };
+      const b = { x: p2.x - u2.x * TRIM, y: p2.y - u2.y * TRIM };
+      let gap = Infinity;
+      for (let i = 0; i <= 40; i++) {
+        const t = i / 40, s = 1 - t;
+        const x = s * s * a.x + 2 * s * t * c.x + t * t * b.x;
+        const y = s * s * a.y + 2 * s * t * c.y + t * t * b.y;
+        for (const o of others) gap = Math.min(gap, Math.hypot(o.x - x, o.y - y));
+      }
+      if (!best || gap > best.gap) best = { gap, c, u1, u2, nx: nx * inward, ny: ny * inward };
+    }
+    return best;
+  };
+  const taken = [...pos.values()].map((p) => ({ x: p.x, y: p.y, w: 10, h: 10 }));
+  const links = [];
+  const nodeEls = new Map();
+  const hits = svg.appendChild(el("g"));
+  const focus = (hot) => {
+    svg.classList.toggle("sg-focus", hot.length > 0);
+    const ends = new Set(hot.flatMap((l) => [l.d.source, l.d.borrower]));
+    for (const l of links) for (const n of [l.g, l.label]) n.classList.toggle("sg-on", hot.includes(l));
+    for (const [e, g] of nodeEls) g.classList.toggle("sg-on", ends.has(e));
+  };
+  for (const d of edges) {
+    const p1 = pos.get(d.borrower), p2 = pos.get(d.source);
+    const others = [...pos].filter(([e]) => e !== d.source && e !== d.borrower).map(([, p]) => p);
+    const { c, u1, u2, nx, ny } = routeEdge(p1, p2, others);
+    const from = d.tie ? BACK : TRIM;
+    const sx = p1.x + u1.x * from, sy = p1.y + u1.y * from;
+    const ex = p2.x - u2.x * BACK, ey = p2.y - u2.y * BACK;
+    const path = `M${sx},${sy} Q${c.x},${c.y} ${ex},${ey}`;
+    const line = el("path", {
+      d: path, class: "sg-edge",
+      "stroke-width": (1 + (d.share - GRAPH_MIN_SHARE) * 3.5).toFixed(1),
+    });
+    const g = el("g", { class: "sg-link" });
+    const hit = hits.appendChild(el("path", { d: path, class: "sg-hit" }));
+    g.appendChild(arrowAt(p2.x - u2.x * TRIM, p2.y - u2.y * TRIM, u2.x, u2.y));
+    if (d.tie) g.appendChild(arrowAt(p1.x + u1.x * TRIM, p1.y + u1.y * TRIM, -u1.x, -u1.y));
+    const tip = `${displayName(d.borrower)} ${d.tie ? "↔" : "borrows from"} ${displayName(d.source)}: suspicious sharing on ${fmtPct(d.share)} of queries; uniqueness ${displayName(d.borrower)} ${fmtPct(uniqPct(d.borrower))} vs ${displayName(d.source)} ${fmtPct(uniqPct(d.source))}${d.tie ? " — direction unclear" : ""}`;
+    for (const n of [g, hit]) n.appendChild(el("title", {}, tip));
+    g.appendChild(line);
     svg.appendChild(g);
+    const spot = [0.5, 0.38, 0.62, 0.26, 0.74].map((t) => {
+      const s = 1 - t;
+      const x = s * s * sx + 2 * s * t * c.x + t * t * ex + nx * 11;
+      const y = s * s * sy + 2 * s * t * c.y + t * t * ey + ny * 11;
+      const hits = taken.filter((b) => Math.abs(b.x - x) < b.w + 15 && Math.abs(b.y - y) < b.h + 8).length;
+      return { x, y, hits };
+    }).reduce((a, b) => (b.hits < a.hits ? b : a));
+    taken.push({ x: spot.x, y: spot.y, w: 15, h: 8 });
+    const link = { d, g, label: el("text", { x: spot.x, y: spot.y + 4, class: "sg-label" }, fmtPct(d.share)) };
+    links.push(link);
+    for (const n of [g, hit]) {
+      n.addEventListener("mouseenter", () => focus([link]));
+      n.addEventListener("mouseleave", () => focus([]));
+    }
   }
   for (const [e, p] of pos) {
-    const g = el("g");
+    const g = el("g", { class: "sg-node" });
+    nodeEls.set(e, g);
+    const own = links.filter((l) => l.d.source === e || l.d.borrower === e);
+    if (own.length) g.setAttribute("tabindex", "0");
+    for (const ev of ["mouseenter", "focus"]) g.addEventListener(ev, () => focus(own));
+    for (const ev of ["mouseleave", "blur"]) g.addEventListener(ev, () => focus([]));
     const u = uniqPct(e);
     g.appendChild(el("title", {}, u == null ? displayName(e) : `${displayName(e)}: ${fmtPct(u)} unique URLs`));
     const logo = engineLogo(e);
@@ -2647,14 +2757,16 @@ function renderSharingGraph(holder, engines, pairs, uniqAgg) {
         class: "sg-name" }, displayName(e)));
     } else {
       const c = Math.cos(p.ang);
+      const out = R + 15 + (Math.abs(c) < 0.5 ? p.lift : 0);
       g.appendChild(el("text", {
-        x: cx + (R + 15) * Math.cos(p.ang), y: cy + (R + 15) * Math.sin(p.ang) + 4,
+        x: cx + out * Math.cos(p.ang), y: cy + out * Math.sin(p.ang) + 4,
         "text-anchor": c > 0.35 ? "start" : c < -0.35 ? "end" : "middle",
         class: "sg-name",
       }, displayName(e)));
     }
     svg.appendChild(g);
   }
+  for (const l of links) svg.appendChild(l.label);
   holder.appendChild(svg);
 }
 
@@ -2727,11 +2839,12 @@ function resultBlock(r, headExtras, judgeChips = []) {
   const head = el("div", { class: "head" });
   for (const node of headExtras) head.appendChild(node);
   const title = el("span", { class: "title" });
-  const a = el("a", { href: r.url, rel: "noopener noreferrer", target: "_blank" });
+  const a = r.url ? el("a", { href: r.url, rel: "noopener noreferrer", target: "_blank" }) : el("span");
   a.textContent = r.title || r.url;
   title.appendChild(a);
   head.appendChild(title);
   head.appendChild(el("span", { class: "host" }, host(r.url)));
+  if (r.published_date) head.appendChild(el("span", { class: "date" }, `published ${r.published_date}`));
   div.appendChild(head);
   if (r.snippet) div.appendChild(el("div", { class: "snippet" }, r.snippet));
   if (judgeChips.length || r.reasoning) {
@@ -2791,6 +2904,21 @@ function pooledIdcg(report, query, k) {
   return dcgAtK([...best.values()].sort((a, b) => b - a), k) || null;
 }
 
+function legacyPenalizedRatings(pq) {
+  const ratings = pq.penalized_ratings;
+  const results = pq.results || [];
+  if (!ratings || ratings.length !== results.length || results.some((r) => !r.url)) {
+    return ratings;
+  }
+  const seen = new Set();
+  return ratings.map((rating, i) => {
+    const url = normalizeUrl(results[i].url);
+    if (seen.has(url)) return 0;
+    seen.add(url);
+    return rating;
+  });
+}
+
 function legacyNdcg(report) {
   const k = report.k ?? report.num_results ?? 5;
   const ultimate = report.engines?.ultimate;
@@ -2798,14 +2926,14 @@ function legacyNdcg(report) {
   for (const pq of ultimate?.per_query || []) {
     if (pq.rbp != null) idcg.set(pq.query, dcgAtK(pq.penalized_ratings, k));
   }
-  return (pq) => {
-    if (!pq.penalized_ratings) return null;
+  return (pq, ratings) => {
+    if (!ratings) return null;
     let ideal = idcg.get(pq.query);
     if (ideal === undefined && !ultimate) {
       ideal = pooledIdcg(report, pq.query, k);
       idcg.set(pq.query, ideal);
     }
-    return ideal ? dcgAtK(pq.penalized_ratings, k) / ideal : null;
+    return ideal ? dcgAtK(ratings, k) / ideal : null;
   };
 }
 
@@ -2817,13 +2945,15 @@ function renderNewsRun(holder, per, legacy) {
     const chips = el("span", { class: "chips" });
     for (const r of pq.ratings || []) chips.appendChild(ratingChip(r));
     summary.appendChild(chips);
+    const legacyRatings = pq.ndcg == null ? legacyPenalizedRatings(pq) : null;
     summary.appendChild(el("span", { class: "score" },
-      pq.search_error ? "search error" : `nDCG ${fmt3(pq.ndcg ?? legacy(pq))}`));
+      pq.search_error ? "search error" : `nDCG ${fmt3(pq.ndcg ?? legacy(pq, legacyRatings))}`));
     row.appendChild(summary);
-    for (const r of pq.results || []) {
+    for (const [i, r] of (pq.results || []).entries()) {
       const chips = [ratingChip(r.rating, "judge rating")];
-      if (r.penalized != null && r.penalized !== r.rating) {
-        chips.push(ratingChip(r.penalized, "after redundancy penalty"));
+      const penalized = legacyRatings?.[i] ?? r.penalized;
+      if (penalized != null && penalized !== r.rating) {
+        chips.push(ratingChip(penalized, "after redundancy penalty"));
       }
       row.appendChild(resultBlock(r, [], chips));
     }
@@ -2912,6 +3042,8 @@ async function renderRunDetail(runs) {
   const benchSel = document.getElementById("run-bench");
   const engineSel = document.getElementById("run-engine");
   const pageSel = document.getElementById("run-page");
+  const subsetSel = document.getElementById("run-subset");
+  const outcomeSel = document.getElementById("run-outcome");
   holder.replaceChildren();
   const run = runs.find((r) => r.id === runSel.value);
   if (!run) {
@@ -2940,9 +3072,21 @@ async function renderRunDetail(runs) {
       entry = await fetchEngineReport(`${base}/${entry.per_query_path}`);
       if (seq !== runDetailSeq) return;
     }
-    const per = entry?.per_query || [];
+    const all = entry?.per_query || [];
+    const subsets = [...new Set(all.map((pq) => pq.bucket).filter(Boolean))];
+    const subset = subsets.includes(subsetSel.value) ? subsetSel.value : "";
+    subsetSel.replaceChildren(el("option", { value: "" }, "all subsets"),
+      ...subsets.map((b) => el("option", { value: b }, b)));
+    subsetSel.value = subset;
+    subsetSel.hidden = subsets.length <= 1;
+    const legacy = legacyNdcg(report);
+    const isMiss = (pq) => "hit_rank" in pq
+      ? !pq.hit_rank
+      : (pq.ndcg ?? legacy(pq, legacyPenalizedRatings(pq))) === 0;
+    const missesOnly = outcomeSel.value === "miss";
+    const per = all.filter((pq) => (!subset || pq.bucket === subset) && (!missesOnly || isMiss(pq)));
     const pages = Math.ceil(per.length / RUN_PAGE_SIZE);
-    const key = `${benchSel.value}|${run.id}|${engineSel.value}`;
+    const key = `${benchSel.value}|${run.id}|${engineSel.value}|${subset}|${missesOnly}`;
     const page = key === pageSel.dataset.key
       ? Math.max(0, Math.min(Number(pageSel.value) || 0, pages - 1))
       : 0;
@@ -2960,9 +3104,10 @@ async function renderRunDetail(runs) {
     if (benchSel.value === "finance") renderFinanceRun(holder, slice);
     else if (benchSel.value === "scholar") renderKnownItemRun(holder, slice, "paper_key");
     else if (benchSel.value === "legal") renderKnownItemRun(holder, slice, "case_key");
-    else renderNewsRun(holder, slice, legacyNdcg(report));
+    else renderNewsRun(holder, slice, legacy);
     if (!holder.children.length) {
-      holder.appendChild(el("div", { class: "empty" }, "No per-query data in this run."));
+      holder.appendChild(el("div", { class: "empty" },
+        all.length ? "No queries match these filters." : "No per-query data in this run."));
     } else {
       const cfg = [];
       if (report.judge_model) cfg.push(`judge ${report.judge_model}`);
@@ -3005,6 +3150,9 @@ async function initRunBrowser() {
   runSel.addEventListener("change", () => renderRunDetail(runs));
   engineSel.addEventListener("change", () => renderRunDetail(runs));
   pageSel.addEventListener("change", () => renderRunDetail(runs));
+  for (const id of ["run-subset", "run-outcome"]) {
+    document.getElementById(id).addEventListener("change", () => renderRunDetail(runs));
+  }
   const card = document.getElementById("card-runs");
   const observer = new IntersectionObserver(([e]) => {
     if (!e.isIntersecting) return;
@@ -3372,11 +3520,11 @@ async function main() {
   const [histRows, indep, families, ci] = await Promise.all([
     fetchRows("data/history.jsonl"),
     fetchJson("data/independence.json").catch(() => ({})),
-    fetchJson("data/families.json").catch(() => ({})),
+    fetchJson("data/families.json").catch(() => null),
     fetchJson("data/ci.json").catch(() => null),
   ]);
   ciData = ci;
-  ENGINE_FAMILY = new Map(Object.entries(families));
+  ENGINE_FAMILY = families == null ? null : new Map(Object.entries(families));
   for (const r of histRows) r.bench = LEGACY_BENCH[r.bench] || r.bench;
   history = establishedRows(histRows.filter((r) => BENCHES.includes(r.bench) && !HIDDEN_ENGINES.has(r.engine)));
   const established = new Set(history.map((r) => r.engine));
@@ -3404,6 +3552,8 @@ async function main() {
     for (const b of ev.currentTarget.querySelectorAll("button")) b.setAttribute("aria-pressed", b === btn);
     renderIndependence(btn.dataset.range);
   });
+  matchMedia("(max-width: 640px)").addEventListener("change", () =>
+    renderIndependence(document.querySelector('#independence-range [aria-pressed="true"]').dataset.range));
   initRunBrowser();
   initChartTools();
   revealHash();

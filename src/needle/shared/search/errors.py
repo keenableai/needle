@@ -3,7 +3,7 @@ import re
 ACCOUNT_STATUSES = frozenset({401, 402, 403, 429, 432, 433})
 ACCOUNT_MESSAGE = re.compile(
     r"credit[ _]balance|not enough credits|insufficient[ _]credits|usage limit"
-    r"|\bquota\b|insufficient_quota|billing|api[ _-]?key",
+    r"|\bquota\b|insufficient_quota|billing|api[ _-]?key|malformed[ _]token",
     re.IGNORECASE,
 )
 HTTP_STATUS = re.compile(r"(\d{3}):")

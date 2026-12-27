@@ -1,10 +1,14 @@
+import calendar
 import re
+from datetime import UTC, date, datetime
+from html.parser import HTMLParser
 from typing import Any
 
 from needle.shared.search.base import USER_AGENT, HttpSearchClient
 
 WIKIDATA_API = "https://www.wikidata.org/w/api.php"
 WIKIDATA_ENTITYDATA = "https://www.wikidata.org/wiki/Special:EntityData/{qid}.json"
+WIKIPEDIA_API = "https://en.wikipedia.org/w/api.php"
 SEC_TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 SEC_FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json"
 GLEIF_API = "https://api.gleif.org/api/v1/lei-records"
@@ -20,6 +24,21 @@ COMPANY_CLASSES = {
 }
 
 TIME_YEAR_RE = re.compile(r"([+-]?\d{1,4})-")
+TIME_YMD_RE = re.compile(r"\+?(\d{1,4})-(\d{2})-(\d{2})")
+YEAR_PRECISION = 9
+MONTH_PRECISION = 10
+DAY_PRECISION = 11
+
+CEO_TITLE_RE = re.compile(
+    r"(?<!deputy )(?<!deputy group )\b(?:ceos?|chief executives?)\b(?!(?: officers?)?(?:,? of\b| emerit))",
+    re.IGNORECASE,
+)
+NOT_CURRENT_RE = re.compile(
+    r"\b(?:former|ex|past|outgoing|incoming|designate|elect)\b|\b\d{4}\s?[-–—]\s?\d{4}\b",
+    re.IGNORECASE,
+)
+NAME_SEPARATOR_RE = re.compile(r"[;&]|\band\b")
+LINE_BREAK_TAGS = {"br", "li", "div", "p"}
 
 
 def _datavalue(stmt: dict) -> Any:
@@ -66,31 +85,152 @@ def _qual_year(stmt: dict, pcode: str) -> int | None:
     return None
 
 
+def _time_span(qualifier: dict) -> tuple[date, date] | None:
+    value = (qualifier.get("datavalue") or {}).get("value")
+    if not isinstance(value, dict):
+        return None
+    m = TIME_YMD_RE.search(value.get("time") or "")
+    if m is None or int(m.group(1)) < 1:
+        return None
+    year, month, day = map(int, m.groups())
+    precision = value.get("precision", DAY_PRECISION)
+    try:
+        if precision < YEAR_PRECISION:
+            years = 10 ** (YEAR_PRECISION - precision)
+            first = year // years * years
+            return date(max(first, 1), 1, 1), date(min(first + years - 1, 9999), 12, 31)
+        if precision < MONTH_PRECISION or month == 0:
+            return date(year, 1, 1), date(year, 12, 31)
+        if precision < DAY_PRECISION or day == 0:
+            return date(year, month, 1), date(year, month, calendar.monthrange(year, month)[1])
+        return date(year, month, day), date(year, month, day)
+    except ValueError:
+        return None
+
+
+def _in_effect(stmt: dict, today: date) -> bool:
+    qualifiers = stmt.get("qualifiers") or {}
+    for q in qualifiers.get("P580", []):
+        span = _time_span(q)
+        if span is not None and span[0] > today:
+            return False
+    for q in qualifiers.get("P582", []):
+        if q.get("snaktype") == "novalue":
+            continue
+        span = _time_span(q)
+        if span is None or span[1] < today:
+            return False
+    return True
+
+
+def _current_statements(claims: dict, pcode: str) -> list[dict]:
+    today = datetime.now(UTC).date()
+    live = [
+        stmt
+        for stmt in claims.get(pcode, [])
+        if stmt.get("rank") != "deprecated" and _in_effect(stmt, today)
+    ]
+    return sorted(live, key=lambda stmt: stmt.get("rank") != "preferred")
+
+
 def current_ceo(claims: dict) -> tuple[str | None, int | None]:
-    candidates = []
-    for stmt in claims.get("P169", []):
-        if stmt.get("rank") == "deprecated" or "P582" in (stmt.get("qualifiers") or {}):
-            continue
-        pid = _entity_id(stmt)
-        if not pid:
-            continue
-        candidates.append((stmt.get("rank") == "preferred", _qual_year(stmt, "P580") or 0, pid))
-    if not candidates:
+    candidates = [
+        (stmt.get("rank") == "preferred", _qual_year(stmt, "P580"), pid)
+        for stmt in _current_statements(claims, "P169")
+        if (pid := _entity_id(stmt))
+    ]
+    preferred = [c for c in candidates if c[0]]
+    pool = preferred or candidates
+    if not pool or (not preferred and any(year is None for _, year, _ in pool)):
         return None, None
-    _, year, pid = max(candidates)
-    return pid, year or None
+    _, year, pid = max(pool, key=lambda c: (c[1] or 0, c[2]))
+    return pid, year
 
 
-def founded_year(claims: dict) -> int | None:
-    for stmt in claims.get("P571", []):
-        y = _time_year(stmt)
-        if y:
-            return y
-    return None
+class _KeyPeopleParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self._skip = 0
+        self._in_label = False
+        self._in_key_people = False
+        self._label = ""
+        self.key_people = ""
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in {"sup", "style"}:
+            self._skip += 1
+        elif tag == "th":
+            self._in_label = True
+            self._label = ""
+        elif tag == "td":
+            is_key_people = " ".join(self._label.split()).lower() == "key people"
+            self._in_key_people = is_key_people and not self.key_people
+            self._label = ""
+        elif tag in LINE_BREAK_TAGS and self._in_key_people:
+            self.key_people += "\n"
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in {"sup", "style"}:
+            self._skip = max(0, self._skip - 1)
+        elif tag == "th":
+            self._in_label = False
+        elif tag == "td":
+            self._in_key_people = False
+
+    def handle_data(self, data: str) -> None:
+        if self._skip:
+            return
+        if self._in_label:
+            self._label += data
+        elif self._in_key_people:
+            self.key_people += " " + " ".join(data.split())
+
+
+def _people_and_roles(line: str) -> list[tuple[str, str]]:
+    if "(" not in line:
+        name, _, role = line.partition(",")
+        return [] if "," in role or ":" in line else [(name.strip(), role)]
+    people: list[tuple[str, str]] = []
+    names: list[str] = []
+    text = ""
+    depth = 0
+    for char in line:
+        if char == "(":
+            if depth == 0:
+                parts = [part.strip(" ,") for part in NAME_SEPARATOR_RE.split(text)]
+                names = [part for part in parts if part] or names
+                text = ""
+            depth += 1
+        elif char == ")" and depth:
+            depth -= 1
+            if depth == 0:
+                people.extend((name, text) for name in names)
+                text = ""
+        else:
+            text += char
+    return people
+
+
+def infobox_ceos(page_html: str) -> list[str]:
+    parser = _KeyPeopleParser()
+    parser.feed(page_html)
+    parser.close()
+    lines = re.sub(r"\s*\n\s*\(", " (", parser.key_people).splitlines()
+    return [
+        name
+        for line in lines
+        for name, role in _people_and_roles(" ".join(line.split()))
+        if name and CEO_TITLE_RE.search(role) and not NOT_CURRENT_RE.search(role)
+    ]
+
+
+def founded_years(claims: dict) -> list[int]:
+    years = (_time_year(stmt) for stmt in _current_statements(claims, "P571"))
+    return list(dict.fromkeys(y for y in years if y))
 
 
 def website(claims: dict) -> str | None:
-    for stmt in claims.get("P856", []):
+    for stmt in _current_statements(claims, "P856"):
         url = _string(stmt)
         if url:
             return url
@@ -110,7 +250,7 @@ def employees(claims: dict) -> tuple[int | None, int | None]:
 
 
 def lei(claims: dict) -> str | None:
-    for stmt in claims.get("P1278", []):
+    for stmt in _current_statements(claims, "P1278"):
         value = _string(stmt)
         if value:
             return value
@@ -138,14 +278,36 @@ class WikidataClient(RegistryClient):
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self._entities: dict[str, dict] = {}
+        self._wikipedia_titles: dict[str, str] = {}
 
     async def entity(self, qid: str) -> dict:
         if qid in self._entities:
             return self._entities[qid]
         payload = await self._get(WIKIDATA_ENTITYDATA.format(qid=qid))
-        claims = (((payload or {}).get("entities") or {}).get(qid) or {}).get("claims", {})
+        entity = ((payload or {}).get("entities") or {}).get(qid) or {}
+        claims = entity.get("claims", {})
         self._entities[qid] = claims
+        title = ((entity.get("sitelinks") or {}).get("enwiki") or {}).get("title")
+        if title:
+            self._wikipedia_titles[qid] = title
         return claims
+
+    async def wikipedia_ceos(self, qid: str) -> list[str]:
+        title = self._wikipedia_titles.get(qid)
+        if title is None:
+            return []
+        payload = await self._get(
+            WIKIPEDIA_API,
+            params={
+                "action": "parse",
+                "page": title,
+                "prop": "text",
+                "section": 0,
+                "format": "json",
+                "formatversion": 2,
+            },
+        )
+        return infobox_ceos(((payload or {}).get("parse") or {}).get("text") or "")
 
     async def resolve(self, name: str) -> str | None:
         payload = await self._get(
@@ -237,17 +399,114 @@ class SecClient(RegistryClient):
         return facts or None
 
 
+_LEGAL_FORM_EQUIV = {
+    "corp": "corporation",
+    "inc": "incorporated",
+    "co": "company",
+    "ltd": "limited",
+    "llc": "limited liability company",
+    "lp": "limited partnership",
+    "plc": "public limited company",
+    "&": "and",
+}
+_INITIALS_RE = re.compile(r"\b([a-z]) (?=[a-z]\b)")
+_LEGAL_PUNCT_RE = re.compile(r"[.,/\\-]+")
+_APOSTROPHE_RE = re.compile("['\u2018\u2019\u02bc`]")
+_OPEN_REGISTRATIONS = frozenset({"ISSUED", "LAPSED", "PENDING_TRANSFER", "PENDING_ARCHIVAL"})
+_LEGAL_TRANSLIT_TYPES = frozenset(
+    {
+        "AUTO_ASCII_TRANSLITERATED_LEGAL_NAME",
+        "PREFERRED_ASCII_TRANSLITERATED_LEGAL_NAME",
+    }
+)
+
+
+def _full_legal_name(name: str, apostrophe: str = "") -> str:
+    text = _APOSTROPHE_RE.sub(apostrophe, name.lower()).replace("&", " & ")
+    words = " ".join(_LEGAL_PUNCT_RE.sub(" ", text).split())
+    tokens = _INITIALS_RE.sub(r"\1", words).split()
+    if len(tokens) > 1 and tokens[0] == "the":
+        tokens = tokens[1:]
+    return " ".join(_LEGAL_FORM_EQUIV.get(tok, tok) for tok in tokens)
+
+
+def _legal_name_spellings(name: str) -> set[str]:
+    return {_full_legal_name(name), _full_legal_name(name, apostrophe=" ")}
+
+
+def _lei_is_active(attrs: dict[str, Any], registrations: frozenset[str]) -> bool:
+    entity_status = (attrs.get("entity") or {}).get("status")
+    reg_status = (attrs.get("registration") or {}).get("status")
+    return entity_status == "ACTIVE" and reg_status in registrations
+
+
+def _current_legal_names(attrs: dict[str, Any]) -> list[str]:
+    entity = attrs.get("entity") or {}
+    names: list[str] = []
+    primary = (entity.get("legalName") or {}).get("name")
+    if primary:
+        names.append(primary)
+    for other in entity.get("otherNames") or []:
+        if other.get("type") == "ALTERNATIVE_LANGUAGE_LEGAL_NAME" and other.get("name"):
+            names.append(other["name"])
+    for translit in entity.get("transliteratedOtherNames") or []:
+        if translit.get("type") in _LEGAL_TRANSLIT_TYPES and translit.get("name"):
+            names.append(translit["name"])
+    return names
+
+
+def _matches_issuer_name(attrs: dict[str, Any], legal_name: str) -> bool:
+    wanted = _legal_name_spellings(legal_name)
+    return any(wanted & _legal_name_spellings(name) for name in _current_legal_names(attrs))
+
+
 class GleifClient(RegistryClient):
+    # GLEIF public API rate limit is 60 requests/minute.
+    min_interval_s = 1.05
+
     async def lei_by_name(self, legal_name: str) -> str | None:
+        query_name = " ".join(legal_name.replace(",", " ").split())
         payload = await self._get(
             GLEIF_API,
-            params={"filter[entity.legalName]": legal_name, "page[size]": 5},
+            params={
+                "filter[entity.names]": f"{query_name},{_full_legal_name(legal_name)}",
+                "filter[entity.status]": "ACTIVE",
+                "filter[registration.status]": "ISSUED",
+                "page[size]": 100,
+            },
             headers={"Accept": "application/vnd.api+json"},
         )
-        wanted = legal_name.strip().lower()
-        for rec in (payload or {}).get("data") or []:
+        if not payload:
+            return None
+        pagination = (payload.get("meta") or {}).get("pagination") or {}
+        if int(pagination.get("lastPage") or 1) > 1:
+            return None
+        matches: list[str] = []
+        for rec in payload.get("data") or []:
             attrs = rec.get("attributes") or {}
-            record_name = ((attrs.get("entity") or {}).get("legalName") or {}).get("name", "")
-            if record_name.strip().lower() == wanted:
-                return attrs.get("lei") or rec.get("id")
-        return None
+            issued = _lei_is_active(attrs, frozenset({"ISSUED"}))
+            if issued and _matches_issuer_name(attrs, legal_name):
+                code = attrs.get("lei") or rec.get("id")
+                if code:
+                    matches.append(code)
+        return matches[0] if len(matches) == 1 else None
+
+    async def lei_is_current(self, lei_code: str, legal_name: str) -> bool | None:
+        payload, err = await self._request_json(
+            "GET",
+            f"{GLEIF_API}/{lei_code}",
+            headers={"Accept": "application/vnd.api+json"},
+        )
+        if err is not None:
+            if err.get("error_type") == "http_error" and str(
+                err.get("error_message") or ""
+            ).startswith("404:"):
+                return False
+            return None
+        if payload is None:
+            return None
+        attrs = (payload.get("data") or {}).get("attributes") or {}
+        if not attrs:
+            return False
+        is_open = _lei_is_active(attrs, _OPEN_REGISTRATIONS)
+        return is_open and _matches_issuer_name(attrs, legal_name)

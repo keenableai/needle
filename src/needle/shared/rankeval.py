@@ -4,6 +4,7 @@ from typing import Any
 
 from needle.shared.judge import (
     DEFAULT_MAX_CONTENT_CHARS,
+    RATING_LABELS,
     Judgement,
     QueryProfile,
     classify_query,
@@ -25,6 +26,12 @@ from needle.shared.search import (
     search_all,
 )
 from needle.shared.search.errors import account_side, representative_error
+
+ARCHIVE_JUDGEMENT = Judgement(
+    rating=0,
+    label=RATING_LABELS[0],
+    reasoning="The result is this benchmark's own results archive.",
+)
 
 
 @dataclass(frozen=True)
@@ -88,6 +95,7 @@ def _score_query(
             "url": r.url,
             "title": r.title,
             "snippet": r.snippet,
+            "published_date": r.published_date,
             "rating": j.rating if j is not None else None,
             "label": j.label if j is not None else None,
             "reasoning": j.reasoning if j is not None else None,
@@ -159,7 +167,6 @@ async def run_ndcg(
     k: int = NDCG_K,
     judge_concurrency: int = 8,
     max_content_chars: int = DEFAULT_MAX_CONTENT_CHARS,
-    concurrent_search: bool = False,
 ) -> dict[str, Any]:
     names = list(engines)
     judge_sem = asyncio.Semaphore(judge_concurrency)
@@ -167,6 +174,8 @@ async def run_ndcg(
     async def judge_pair(
         query: EvalQuery, doc: SearchResult, profile: QueryProfile | None
     ) -> Judgement | None:
+        if doc.archive:
+            return ARCHIVE_JUDGEMENT
         async with judge_sem:
             judgement, _err = await judge_one(
                 judge,
@@ -209,12 +218,7 @@ async def run_ndcg(
         )
 
     searches_by_query, profiles = await asyncio.gather(
-        search_all(
-            engines,
-            [q.text for q in queries],
-            num_results=num_results,
-            concurrent_search=concurrent_search,
-        ),
+        search_all(engines, [q.text for q in queries], num_results=num_results),
         asyncio.gather(*[classify(q) for q in queries]),
     )
     query_outs = await asyncio.gather(

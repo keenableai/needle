@@ -20,6 +20,7 @@ from needle.shared.cli import (
 )
 from needle.shared.io import serialize_row, write_json, write_jsonl
 from needle.shared.llm import resolve_llm_model
+from needle.shared.redact import drop_listed
 from needle.shared.search import DEFAULT_SNIPPET_CHARS
 
 DEFAULT_COURTS = "scotus,ca1,ca2,ca3,ca4,ca5,ca6,ca7,ca8,ca9,ca10,ca11,cadc,cafc"
@@ -39,6 +40,7 @@ def _gold_legal(row: dict) -> GoldLegal:
         docket=str(ids.get("docket") or ""),
         cites=tuple(str(c) for c in ids.get("cites") or []),
         cfr=str(ids.get("cfr") or ""),
+        cfr_copies=tuple(str(c) for c in ids.get("cfr_copies") or []),
         party_tokens=tuple(str(t) for t in gold.get("party_tokens") or []),
         court=str(gold.get("court") or ""),
     )
@@ -95,6 +97,7 @@ class Legal:
                 await aclose_all(courtlistener, ecfr, llm)
 
         rows, stats = asyncio.run(_go())
+        rows = drop_listed(rows)
         write_jsonl([serialize_row(r) for r in rows], out)
         print(
             f"legal: {stats.caselaw_rows + stats.code_rows} queries "
@@ -103,6 +106,7 @@ class Legal:
             f"code={stats.code_rows} of {stats.section_candidates} sections, "
             f"drops: fetch={stats.section_fetch_fail}, no_query={stats.code_no_query}, "
             f"rejected={stats.code_rejected}, llm_err={stats.llm_errors}, "
+            f"aliased={stats.code_aliased}, alias_lookup_failed={stats.code_lookup_failed}, "
             f"short_titles={stats.short_titles})",
             file=sys.stderr,
         )

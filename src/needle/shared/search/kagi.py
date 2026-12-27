@@ -37,7 +37,7 @@ class KagiClient(HttpSearchClient):
             "POST",
             f"{self.base_url}/search",
             json=body,
-            headers={"Authorization": f"Bot {self.api_key}"},
+            headers={"Authorization": f"Bearer {self.api_key}"},
         )
         if err is not None:
             return None, err

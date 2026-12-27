@@ -3,13 +3,16 @@ import json
 import math
 import ssl
 import time
+from collections.abc import Callable
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any, Protocol
+from urllib.parse import urlsplit
 
 import httpx
 
+from needle.shared.hf import DEFAULT_DATASET
 from needle.shared.retry import (
     MAX_ERROR_CHARS,
     RETRY_ATTEMPTS,
@@ -18,6 +21,13 @@ from needle.shared.retry import (
 )
 
 USER_AGENT = "needle/0.1 (contact@keenable.ai)"
+ARCHIVE_ROOTS = (
+    ("huggingface.co", f"/datasets/{DEFAULT_DATASET}"),
+    ("hf.co", f"/datasets/{DEFAULT_DATASET}"),
+    ("keenableai.github.io", "/needle"),
+    ("github.com", "/keenableai/needle"),
+    ("raw.githubusercontent.com", "/keenableai/needle"),
+)
 
 
 KEEPALIVE_EXPIRY_S = 300.0
@@ -63,6 +73,7 @@ class SearchResult:
     title: str | None = None
     snippet: str | None = None
     published_date: str | None = None
+    archive: bool = False
 
 
 DEFAULT_SNIPPET_CHARS = 2000
@@ -75,6 +86,16 @@ def clamped_chars(requested: int, lo: int, hi: int) -> int | None:
 def capped_snippet(result: SearchResult, snippet_chars: int) -> str:
     snippet = result.snippet or ""
     return snippet[:snippet_chars] if snippet_chars > 0 else snippet
+
+
+def is_archive_url(url: str) -> bool:
+    try:
+        parts = urlsplit(url if "//" in url else f"//{url}")
+        host = (parts.hostname or "").removeprefix("www.")
+    except ValueError:
+        return False
+    path = f"{parts.path.lower()}/"
+    return any(host == h and path.startswith(f"{root}/") for h, root in ARCHIVE_ROOTS)
 
 
 def titled_snippet(result: SearchResult, snippet_chars: int) -> str:
@@ -140,6 +161,8 @@ async def _one_search(client: "SearchClient", text: str, num_results: int) -> Se
         results, error = await client.search(text, num_results=num_results)
     finally:
         _REQUEST_TIMES.reset(token)
+    if results:
+        results = [replace(r, archive=True) if is_archive_url(r.url) else r for r in results]
     return SearchRun(results=results, error=error, queried_at=sink[0] if sink else None)
 
 
@@ -148,23 +171,16 @@ async def search_all(
     texts: list[str],
     *,
     num_results: int,
-    concurrent_search: bool = False,
 ) -> list[list[SearchRun]]:
-    if not concurrent_search:
-        return [
-            [await _one_search(client, text, num_results) for client in engines.values()]
+    async with asyncio.TaskGroup() as group:
+        tasks = [
+            [
+                group.create_task(_one_search(client, text, num_results))
+                for client in engines.values()
+            ]
             for text in texts
         ]
-    return list(
-        await asyncio.gather(
-            *[
-                asyncio.gather(
-                    *[_one_search(client, text, num_results) for client in engines.values()]
-                )
-                for text in texts
-            ]
-        )
-    )
+    return [[task.result() for task in row] for row in tasks]
 
 
 class SourceError(Exception):
@@ -270,7 +286,13 @@ class HttpSearchClient:
         return resp, elapsed_ms, None
 
     async def _request_json(
-        self, method: str, url: str, *, error_field: str | None = None, **kwargs: Any
+        self,
+        method: str,
+        url: str,
+        *,
+        error_field: str | None = None,
+        validate: Callable[[Any], str | None] | None = None,
+        **kwargs: Any,
     ) -> tuple[Any, dict[str, str] | None]:
         resp, elapsed_ms, err = await self._send(method, url, **kwargs)
         if resp is None:
@@ -292,6 +314,8 @@ class HttpSearchClient:
                 "error_type": "api_error",
                 "error_message": str(payload[error_field])[:MAX_ERROR_CHARS],
             }
+        if validate is not None and (problem := validate(payload)) is not None:
+            return None, {"error_type": "bad_json", "error_message": problem[:MAX_ERROR_CHARS]}
         if elapsed_ms is not None:
             self.latencies_ms.append(elapsed_ms)
         return payload, None

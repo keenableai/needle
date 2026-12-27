@@ -37,14 +37,17 @@ RAW_COUNTRY_ALIASES = {
 PUNCT_TABLE = str.maketrans(dict.fromkeys(string.punctuation, " "))
 ARTICLES_RE = re.compile(r"\b(a|an|the)\b")
 YEAR_RE = re.compile(r"\b(1[5-9]\d{2}|20\d{2})\b")
+SCALE_WORDS = r"trillion|billion|million|thousand|tn|bn|mn|mm|[tbmk]"
 AMOUNT_RE = re.compile(
+    r"(?:(?P<paren_currency>[$€£¥])[ \t]*(?=\())?"
     r"(?P<paren>\()?[ \t]*(?P<sign_before>(?<![\d.,])-)?[ \t]*(?P<currency>[$€£¥])?"
     r"[ \t]*(?P<sign_after>(?<![\d.,])-)?[ \t]*"
     r"(?P<number>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"
-    r"[ \t]*(?P<suffix>trillion|billion|million|thousand|tn|bn|mn|mm|[tbmk])?\b"
-    r"[ \t]*(?(paren)\))",
+    rf"[ \t]*(?P<suffix>{SCALE_WORDS})?\b"
+    rf"[ \t]*(?(paren)\)(?:[ \t]*(?P<paren_suffix>{SCALE_WORDS})\b)?)",
     re.IGNORECASE,
 )
+SPACE_RUN_RE = re.compile(r"[ \t]+")
 AMOUNT_SCALES = {
     "trillion": 1e12,
     "tn": 1e12,
@@ -60,9 +63,13 @@ AMOUNT_SCALES = {
     "k": 1e3,
 }
 TABLE_FIGURE_RE = re.compile(
-    r"(?<![\w.])(\()?\s*\$?\s*(-)?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s*(\))?"
+    r"(?=\S)(?:(?<![\w.])|(?<=[A-Za-z])(?=[$€£¥]))([$€£¥]\s*+(?=\())?(\()?\s*+([$€£¥])?\s*+(-)?(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?\s*(\))?"
     rf"(?:\s*({'|'.join(sorted(AMOUNT_SCALES, key=len, reverse=True))})\b|(?![\w.]))"
     r"(?!\s*(?:%|percent\b|per cent\b|x\b|times\b))",
+    re.IGNORECASE,
+)
+TABLE_COUNT_NOUN_RE = re.compile(
+    r",\d|[ \t]*(?:units?|shares?|employees?|customers?|users?|stores?|subscribers?|vehicles?|sq\.?\s*ft|acres?)\b",
     re.IGNORECASE,
 )
 MONEY_CONTEXT_RE = re.compile(
@@ -70,8 +77,19 @@ MONEY_CONTEXT_RE = re.compile(
     r"|\b(?:revenues?|sales|income|loss(?:es)?|earnings|profits?|eps)\b",
     re.IGNORECASE,
 )
+PROSE_LOSS_RE = re.compile(
+    r"\b(?:net\s+loss|operating\s+loss|gaap\s+loss"
+    r"|(?:(?:basic|diluted)\s+)?loss\s+per\s+(?:(?:basic|diluted|common)\s+)*share"
+    r"|was\s+a\s+loss)\b"
+    r"(?:\s*\([^)\d$€£¥]{0,16}\))?"
+    r"(?:\s*[:—–-]|(?P<prose_conn>\s+(?:of|was|were|is|at)\b))?"
+    r"(?:\s+(?:usd|us|eur|gbp)\b)?$",
+    re.IGNORECASE,
+)
+PROSE_LOSS_LOOKBACK = 120
 MONEY_CONTEXT_CHARS = 200
 MONEY_REL_TOL = 0.001
+ROUNDED_MIN_SIG_DIGITS = 3
 HEADCOUNT_REL_TOL = 0.15
 
 
@@ -124,25 +142,57 @@ def text_years(raw_text: str) -> set[int]:
 
 
 def _year_like(match: re.Match) -> bool:
-    if any(match.group(g) for g in ("currency", "suffix", "sign_before", "sign_after")):
+    if any(
+        match.group(g)
+        for g in (
+            "paren_currency",
+            "currency",
+            "suffix",
+            "paren_suffix",
+            "sign_before",
+            "sign_after",
+        )
+    ):
         return False
     return YEAR_RE.fullmatch(match.group("number")) is not None
 
 
-def text_amounts(raw_text: str, *, skip_year_like: bool = False) -> list[float]:
-    out = []
-    for match in AMOUNT_RE.finditer(raw_text):
+def _rounding_half_unit(number: str, suffix: str) -> float:
+    digits = number.replace(",", "")
+    if not suffix or len(digits.replace(".", "").lstrip("0")) < ROUNDED_MIN_SIG_DIGITS:
+        return 0.0
+    decimals = len(digits.partition(".")[2])
+    return 0.5 * 10**-decimals * AMOUNT_SCALES[suffix.lower()]
+
+
+def _loss_prefix(text: str, pos: int) -> re.Match[str] | None:
+    prefix = text[max(0, pos - PROSE_LOSS_LOOKBACK) : pos].rstrip()
+    return PROSE_LOSS_RE.search(prefix)
+
+
+def _amounts(raw_text: str, *, skip_year_like: bool) -> Iterator[tuple[float, float]]:
+    normalized = SPACE_RUN_RE.sub(" ", raw_text)
+    for match in AMOUNT_RE.finditer(normalized):
         if skip_year_like and _year_like(match):
             continue
-        suffix = match.group("suffix") or ""
+        suffix = match.group("suffix") or match.group("paren_suffix") or ""
         amount = float(match.group("number").replace(",", ""))
         amount *= AMOUNT_SCALES.get(suffix.lower(), 1.0)
         signed = match.group("sign_before") or match.group("sign_after")
-        accounting = match.group("paren") and (match.group("currency") or suffix)
-        if signed or accounting:
+        currency = match.group("paren_currency") or match.group("currency")
+        accounting = match.group("paren") and (currency or suffix)
+        prose_loss = (
+            bool(currency or suffix)
+            and amount > 0
+            and _loss_prefix(normalized, match.start()) is not None
+        )
+        if signed or accounting or prose_loss:
             amount = -amount
-        out.append(amount)
-    return out
+        yield amount, _rounding_half_unit(match.group("number"), suffix)
+
+
+def text_amounts(raw_text: str, *, skip_year_like: bool = False) -> list[float]:
+    return [amount for amount, _ in _amounts(raw_text, skip_year_like=skip_year_like)]
 
 
 def parse_amount(value: Any) -> float | None:
@@ -258,23 +308,27 @@ def _match_exact_id(value: Any, aliases: tuple[str, ...], raw_text: str, url: st
 
 
 def _match_amount(value: Any, aliases: tuple[str, ...], raw_text: str, *, rel_tol: float) -> bool:
-    amounts = text_amounts(raw_text, skip_year_like=True)
+    amounts = list(_amounts(raw_text, skip_year_like=True))
     for form in _gold_forms(value, aliases):
         gold = parse_amount(form)
         if gold is None:
             continue
-        for amount in amounts:
+        for amount, half_unit in amounts:
             if gold == 0:
                 if abs(amount) < 1:
                     return True
-            elif abs(amount - gold) / abs(gold) <= rel_tol:
+            elif abs(amount - gold) <= max(rel_tol * abs(gold), half_unit):
                 return True
     return False
 
 
 def _table_amounts(raw_text: str) -> Iterator[float]:
+    raw_text = SPACE_RUN_RE.sub(" ", raw_text)
     for match in TABLE_FIGURE_RE.finditer(raw_text):
-        paren_open, minus, digits, decimals, paren_close, unit = match.groups()
+        paren_currency, paren_open, currency, minus, digits, decimals, paren_close, unit = (
+            match.groups()
+        )
+        currency = (paren_currency or "").strip() or currency
         figure = float(digits.replace(",", "") + (decimals or ""))
         if figure < 1:
             continue
@@ -282,13 +336,25 @@ def _table_amounts(raw_text: str) -> Iterator[float]:
         money_context = MONEY_CONTEXT_RE.search(
             raw_text, max(0, match.start() - MONEY_CONTEXT_CHARS), match.end()
         )
+        explicit_neg = bool(minus or (paren_open and paren_close))
+        loss_match = _loss_prefix(raw_text, match.start()) if (unit or currency) else None
+        prose_loss = loss_match is not None
+        prose_connected = loss_match is not None and loss_match.group("prose_conn") is not None
         if unit:
             scales: tuple[float, ...] = (AMOUNT_SCALES[unit.lower()],)
+        elif prose_connected:
+            scales = (1.0,)
         elif money_context and figure < 1e6 and not year_like:
             scales = (1.0, 1e3, 1e6)
+        elif (
+            money_context
+            and 1e6 <= figure < 1e9
+            and not TABLE_COUNT_NOUN_RE.match(raw_text, match.end())
+        ):
+            scales = (1.0, 1e3)
         else:
             scales = (1.0,)
-        sign = -1.0 if minus or (paren_open and paren_close) else 1.0
+        sign = -1.0 if explicit_neg or prose_loss else 1.0
         yield from (sign * figure * scale for scale in scales)
 
 
@@ -297,6 +363,14 @@ def _match_table_figure(value: Any, raw_text: str, *, rel_tol: float) -> bool:
     if not gold:
         return False
     return any(abs(amount - gold) / abs(gold) <= rel_tol for amount in _table_amounts(raw_text))
+
+
+Cue = str | tuple[str, ...]
+
+
+def _cue_in(cue: Cue, text_norm: str) -> bool:
+    phrases = (cue,) if isinstance(cue, str) else cue
+    return all(phrase_in(cached_squad_norm(p), text_norm) for p in phrases)
 
 
 FIELD_TYPES = frozenset(
@@ -311,11 +385,11 @@ def gold_in_text(
     *,
     text: str,
     url: str = "",
-    cues: tuple[str, ...] = (),
+    cues: tuple[Cue, ...] = (),
 ) -> bool:
     raw = text or ""
     norm = squad_norm(raw)
-    if cues and not any(phrase_in(cached_squad_norm(c), norm) for c in cues):
+    if cues and not any(_cue_in(c, norm) for c in cues):
         return False
     if field_type == "person":
         return _match_person(value, aliases, norm)

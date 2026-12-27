@@ -54,7 +54,7 @@ def build_match_rows(
 def ultimate_per_query(query_outs: list[list[dict]], *, cap: int) -> list[dict]:
     out = []
     for entries in query_outs:
-        pq = dict(entries[0], hit_rank=None, n_results=0, results=[])
+        pq: dict[str, Any] = dict(entries[0], hit_rank=None, n_results=0, results=[])
         scored = [e for e in entries if e["search_error"] is None]
         if scored:
             pq["search_error"] = None
@@ -141,14 +141,10 @@ async def run_known_item_eval(
     snippet_chars: int,
     ultimate_fn: Callable[..., list[dict]] = ultimate_per_query,
     extra: dict[str, Any] | None = None,
-    concurrent_search: bool = False,
 ) -> dict[str, Any]:
     engine_names = list(engines)
     searches_by_query = await search_all(
-        engines,
-        [q.text for q in queries],
-        num_results=num_results,
-        concurrent_search=concurrent_search,
+        engines, [q.text for q in queries], num_results=num_results
     )
     query_outs = await asyncio.gather(
         *[

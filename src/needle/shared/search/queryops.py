@@ -1,7 +1,33 @@
+import re
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
+import idna
+
 EPOCH = date(1970, 1, 1)
+MAX_DOMAIN_CHARS = 253
+_HOST_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$")
+
+
+def normalize_domain_host(value: str, *, strip_www: bool = False) -> str:
+    host = value.strip().lower()
+    if "://" in host:
+        host = host.split("://", 1)[1]
+    host = host.split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
+    if "@" in host:
+        host = host.rsplit("@", 1)[1]
+    host = host.split(":", 1)[0]
+    if host.startswith("*."):
+        host = host[2:]
+    host = host.strip(".")
+    if strip_www and host.startswith("www."):
+        host = host[4:].strip(".")
+    try:
+        host = idna.encode(host, uts46=True).decode("ascii")
+    except UnicodeError:
+        return ""
+    return host if len(host) <= MAX_DOMAIN_CHARS and _HOST_RE.match(host) else ""
 
 
 def _normalize_host(value: str) -> str:
@@ -40,26 +66,34 @@ def clipped_with_suffix(text: str, suffix: str, max_chars: int) -> str:
     return " ".join(p for p in (clipped_text(text, budget), suffix) if p)
 
 
+def parse_iso_date(value: str) -> date | None:
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None
+
+
 def parse_ops(query: str) -> QueryOps:
+    return parse_op_words(query.split(), _normalize_host)
+
+
+def parse_op_words(words: Iterable[str], normalize_host: Callable[[str], str]) -> QueryOps:
     text_parts: list[str] = []
     sites: list[str] = []
     after: date | None = None
     before: date | None = None
-    for word in query.split():
+    for word in words:
         field, sep, value = word.partition(":")
         key = field.lower()
         if sep and value:
             if key == "site":
-                host = _normalize_host(value)
+                host = normalize_host(value)
                 if host:
                     if host not in sites:
                         sites.append(host)
                     continue
             elif key in ("after", "before"):
-                try:
-                    parsed = date.fromisoformat(value)
-                except ValueError:
-                    parsed = None
+                parsed = parse_iso_date(value)
                 if parsed is not None:
                     if key == "after":
                         after = parsed

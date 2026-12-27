@@ -1,8 +1,10 @@
 import re
 from datetime import date, timedelta
 
+from rapidfuzz import fuzz
+
 from needle.legal.models import COURT_PHRASES, Case, CodeSection
-from needle.shared.prompts import clean_llm_line, render_prompt
+from needle.shared.prompts import clean_llm_line, quoted_span, render_prompt
 
 CODE_QUERY_TEMPLATE = "code_query.jinja"
 SECTION_EXCERPT_CHARS = 6000
@@ -11,6 +13,7 @@ MIN_QUERY_WORDS = 3
 CASELAW_SITE = "courtlistener.com"
 CODE_SITE = "law.cornell.edu"
 DATE_WINDOW_DAYS = 45
+COPY_MIN_SIMILARITY = 60
 
 CASELAW_SYNTAX_CYCLE = ("plain", "quoted", "plain", "site", "plain", "date")
 CODE_SYNTAX_CYCLE = ("plain", "quoted", "plain", "site")
@@ -30,7 +33,6 @@ GENERIC_PARTY_TOKENS = frozenset(
 VS_RE = re.compile(r"\s+vs?\.?\s+", re.IGNORECASE)
 ANNOTATION_RE = re.compile(r"\s+revisions?\s*:.*$", re.IGNORECASE)
 PUNCT_RE = re.compile(r"[^a-zA-Z0-9\s\-']")
-QUOTED_SPAN_RE = re.compile(r'"([^"]+)"')
 CFR_LEAK_RE = re.compile(
     r"\bc\.?f\.?r\b|\bu\.?s\.?c\b|§|\bsection\s+\d|\btitle\s+\d", re.IGNORECASE
 )
@@ -116,14 +118,28 @@ def code_query_ok(query: str, *, section: CodeSection) -> bool:
     for form in _section_number_forms(section):
         if re.search(rf"(?<![\w.]){re.escape(form)}(?![\w.])", query):
             return False
-    spans = QUOTED_SPAN_RE.findall(query)
-    if len(spans) != 1:
-        return False
-    span_words = spans[0].split()
-    if not 2 <= len(span_words) <= 8:
+    span = quoted_span(query)
+    if span is None or not 2 <= len(span.split()) <= 8:
         return False
     norm_text = " ".join(section.text.lower().split())
-    return " ".join(spans[0].lower().split()) in norm_text
+    return " ".join(span.lower().split()) in norm_text
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
+def rule_copies(section_key: str, hits: list[tuple[str, str, str]]) -> list[str]:
+    gold = [(heading, _words(excerpt)) for key, heading, excerpt in hits if key == section_key]
+    copies = set()
+    for key, heading, excerpt in hits:
+        words = _words(excerpt)
+        if key != section_key and any(
+            heading == gold_heading and fuzz.ratio(gold_words, words) >= COPY_MIN_SIMILARITY
+            for gold_heading, gold_words in gold
+        ):
+            copies.add(key)
+    return sorted(copies)
 
 
 def section_excerpt(section: CodeSection) -> str:
