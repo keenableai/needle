@@ -1,4 +1,5 @@
 import re
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
@@ -73,16 +74,20 @@ def parse_iso_date(value: str) -> date | None:
 
 
 def parse_ops(query: str) -> QueryOps:
+    return parse_op_words(query.split(), _normalize_host)
+
+
+def parse_op_words(words: Iterable[str], normalize_host: Callable[[str], str]) -> QueryOps:
     text_parts: list[str] = []
     sites: list[str] = []
     after: date | None = None
     before: date | None = None
-    for word in query.split():
+    for word in words:
         field, sep, value = word.partition(":")
         key = field.lower()
         if sep and value:
             if key == "site":
-                host = _normalize_host(value)
+                host = normalize_host(value)
                 if host:
                     if host not in sites:
                         sites.append(host)
