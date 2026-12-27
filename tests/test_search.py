@@ -47,6 +47,7 @@ from needle.shared.search import (
 )
 from needle.shared.search import base as search_base
 from needle.shared.search import sofya as search_sofya
+from needle.shared.search.errors import account_side
 from needle.shared.search.factory import ENGINES
 from needle.shared.search.queryops import parse_ops, recency
 
@@ -1931,9 +1932,9 @@ async def test_clawifi_maps_recent_after_to_time_range(monkeypatch):
     ("payload", "error_type", "message"),
     [
         (
-            {"success": False, "errors": [{"code": "upstream"}], "results": []},
-            "api_error",
-            "upstream",
+            {"success": False, "errors": [{"reason": "upstream quota used"}], "results": []},
+            "search_failed",
+            "upstream quota used",
         ),
         ({"success": True, "errors": [], "results": None}, "bad_json", "results is not a list"),
         ({}, "bad_json", "results is not a list"),
@@ -1950,6 +1951,7 @@ async def test_clawifi_failed_search_leaves_no_latency_sample(
     assert err is not None
     assert err["error_type"] == error_type
     assert message in err["error_message"]
+    assert not account_side(err)
     assert c.latencies_ms == []
 
 

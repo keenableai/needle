@@ -187,6 +187,12 @@ class SourceError(Exception):
     pass
 
 
+def results_problem(payload: object) -> str | None:
+    if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
+        return "results is not a list"
+    return None
+
+
 class HttpSearchClient:
     engine: str = ""
     base_url: str = ""
@@ -316,7 +322,7 @@ class HttpSearchClient:
                 "error_message": str(payload[error_field])[:MAX_ERROR_CHARS],
             }
         if failure is not None and (reason := failure(payload)) is not None:
-            return None, {"error_type": "api_error", "error_message": reason[:MAX_ERROR_CHARS]}
+            return None, {"error_type": "search_failed", "error_message": reason[:MAX_ERROR_CHARS]}
         if validate is not None and (problem := validate(payload)) is not None:
             return None, {"error_type": "bad_json", "error_message": problem[:MAX_ERROR_CHARS]}
         if elapsed_ms is not None:

@@ -1,6 +1,6 @@
 from typing import Any
 
-from needle.shared.search.base import HttpSearchClient, SearchResult
+from needle.shared.search.base import HttpSearchClient, SearchResult, results_problem
 from needle.shared.search.queryops import clipped_text, parse_ops, recency
 
 MAX_QUERY_CHARS = 500
@@ -17,12 +17,6 @@ TIME_RANGES = {
 def _search_failure(payload: Any) -> str | None:
     if isinstance(payload, dict) and payload.get("success") is False:
         return str(payload.get("errors"))
-    return None
-
-
-def _results_problem(payload: Any) -> str | None:
-    if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
-        return "results is not a list"
     return None
 
 
@@ -46,7 +40,7 @@ class ClawifiClient(HttpSearchClient):
             "POST",
             f"{self.base_url}/search/free",
             failure=_search_failure,
-            validate=_results_problem,
+            validate=results_problem,
             json=body,
             headers={"Authorization": f"Bearer {self.api_key}"},
         )
