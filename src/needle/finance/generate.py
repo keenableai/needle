@@ -139,6 +139,7 @@ async def _finance_rows(
     qid = await wikidata.resolve(_seed_title(title))
     fields: list[tuple[str, Any, list[str], str, str]] = []
     ceo_name = ""
+    lei_dropped = False
     if qid:
         source_url = f"https://www.wikidata.org/wiki/{qid}"
         claims = await wikidata.entity(qid)
@@ -152,7 +153,8 @@ async def _finance_rows(
         if ceo_qid and ceo_qid in labels:
             ceo_name = labels[ceo_qid][0].lower()
         seed_title = _seed_title(title)
-        lei_val = lei(claims)
+        wikidata_lei = lei(claims)
+        lei_val = wikidata_lei
         lei_registry = "wikidata"
         lei_source = source_url
         if (
@@ -166,12 +168,14 @@ async def _finance_rows(
             if lei_val:
                 lei_registry = "gleif"
                 lei_source = f"{GLEIF_API}/{lei_val}"
+        lei_dropped = wikidata_lei is not None and not lei_val
         if lei_val:
             fields.append(("lei", lei_val, [], lei_registry, lei_source))
     if len(ticker) >= 2:
         sec_url = f"https://www.sec.gov/cgi-bin/browse-edgar?CIK={cik}"
         fields.append(("ticker", ticker, [], "sec", sec_url))
-    if len(fields) < FINANCE_MIN_FIELDS:
+    known_facts = len(fields) + lei_dropped
+    if known_facts < FINANCE_MIN_FIELDS:
         return []
     name = display_name(title)
     entity_keys = {"entity": title, "ticker": ticker, "cik": cik, "qid": qid}

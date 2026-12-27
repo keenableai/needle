@@ -299,6 +299,8 @@ _LEGAL_FORM_EQUIV = {
 }
 _DOTTED_ABBREV_RE = re.compile(r"\b(?:[a-z]\.){2,}(?![a-z])")
 _LEGAL_PUNCT_RE = re.compile(r"[.,/\\-]+")
+_APOSTROPHE_RE = re.compile("['\u2018\u2019\u02bc`]")
+_OPEN_REGISTRATIONS = frozenset({"ISSUED", "LAPSED", "PENDING_TRANSFER", "PENDING_ARCHIVAL"})
 _LEGAL_TRANSLIT_TYPES = frozenset(
     {
         "AUTO_ASCII_TRANSLITERATED_LEGAL_NAME",
@@ -307,8 +309,8 @@ _LEGAL_TRANSLIT_TYPES = frozenset(
 )
 
 
-def _norm_legal_name(name: str) -> str:
-    text = name.strip().lower().replace("&", " & ")
+def _full_legal_name(name: str) -> str:
+    text = _APOSTROPHE_RE.sub("", name.strip().lower()).replace("&", " & ")
     text = _DOTTED_ABBREV_RE.sub(lambda m: m.group(0).replace(".", ""), text)
     cleaned = _LEGAL_PUNCT_RE.sub(" ", text)
     tokens = cleaned.split()
@@ -317,10 +319,14 @@ def _norm_legal_name(name: str) -> str:
     return " ".join(_LEGAL_FORM_EQUIV.get(tok, tok) for tok in tokens)
 
 
-def _lei_is_active(attrs: dict[str, Any]) -> bool:
+def _norm_legal_name(name: str) -> str:
+    return _full_legal_name(name).replace(" ", "")
+
+
+def _lei_is_active(attrs: dict[str, Any], registrations: frozenset[str]) -> bool:
     entity_status = (attrs.get("entity") or {}).get("status")
     reg_status = (attrs.get("registration") or {}).get("status")
-    return entity_status == "ACTIVE" and reg_status == "ISSUED"
+    return entity_status == "ACTIVE" and reg_status in registrations
 
 
 def _current_legal_names(attrs: dict[str, Any]) -> list[str]:
@@ -368,7 +374,7 @@ class GleifClient(RegistryClient):
         payload = await self._get(
             GLEIF_API,
             params={
-                "filter[entity.legalName]": query_name,
+                "filter[entity.legalName]": f"{query_name},{_full_legal_name(legal_name)}",
                 "filter[entity.status]": "ACTIVE",
                 "filter[registration.status]": "ISSUED",
                 "page[size]": 100,
@@ -380,14 +386,11 @@ class GleifClient(RegistryClient):
         pagination = (payload.get("meta") or {}).get("pagination") or {}
         if int(pagination.get("lastPage") or 1) > 1:
             return None
-        wanted = legal_name.strip().lower()
         matches: list[str] = []
         for rec in payload.get("data") or []:
             attrs = rec.get("attributes") or {}
-            if not _lei_is_active(attrs):
-                continue
-            record_name = ((attrs.get("entity") or {}).get("legalName") or {}).get("name", "")
-            if record_name.strip().lower() == wanted:
+            issued = _lei_is_active(attrs, frozenset({"ISSUED"}))
+            if issued and _matches_issuer_name(attrs, legal_name):
                 code = attrs.get("lei") or rec.get("id")
                 if code:
                     matches.append(code)
@@ -411,7 +414,7 @@ class GleifClient(RegistryClient):
         if not attrs:
             return False
         return (
-            _lei_is_active(attrs)
+            _lei_is_active(attrs, _OPEN_REGISTRATIONS)
             and not _renamed_from(attrs, legal_name)
             and _matches_issuer_name(attrs, legal_name)
         )

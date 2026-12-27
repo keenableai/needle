@@ -484,7 +484,9 @@ async def test_gleif_lei_by_name_strips_commas_in_filter_and_matches_punctuated_
     monkeypatch.setattr(c, "_request_json", fake)
     assert await c.lei_by_name("BlackRock, Inc.") == "5493006R3N5X12345678"
     assert len(calls) == 1
-    assert calls[0][2]["params"]["filter[entity.legalName]"] == "BlackRock Inc."
+    assert (
+        calls[0][2]["params"]["filter[entity.legalName]"] == "BlackRock Inc.,blackrock incorporated"
+    )
     assert calls[0][2]["params"]["page[size]"] == 100
 
 
@@ -602,3 +604,59 @@ async def test_gleif_lei_is_current_accepts_alt_language_and_translit_but_not_tr
     assert await c.lei_is_current("529900R5WX9N2OI2N910", "Sony Group Corp") is True
     assert await c.lei_is_current("00000000000000000003", "Example Holdings Corp") is True
     assert await c.lei_is_current("21380076YXF6KFRJMP45", "Toyota Motor Corp") is False
+
+
+def _gleif_record(name, *, lei_code="", status="ACTIVE", registration="ISSUED"):
+    return {
+        "attributes": {
+            "lei": lei_code,
+            "entity": {"legalName": {"name": name}, "status": status},
+            "registration": {"status": registration},
+        }
+    }
+
+
+async def test_gleif_lei_is_current_accepts_late_renewal_but_not_closed_records(monkeypatch):
+    c = GleifClient()
+    name = "NORTHROP GRUMMAN CORPORATION"
+    records = [
+        _gleif_record(name, registration="LAPSED"),
+        _gleif_record(name, registration="PENDING_TRANSFER"),
+        _gleif_record(name, registration="PENDING_ARCHIVAL"),
+        _gleif_record(name, registration="RETIRED"),
+        _gleif_record(name, registration="DUPLICATE"),
+        _gleif_record(name, status="INACTIVE", registration="LAPSED"),
+    ]
+    fake, _ = _canned([{"data": record} for record in records])
+    monkeypatch.setattr(c, "_request_json", fake)
+    results = [
+        await c.lei_is_current("RIMU48P07456QXSO0R61", "NORTHROP GRUMMAN CORP") for _ in records
+    ]
+    assert results == [True, True, True, False, False, False]
+
+
+async def test_gleif_lei_is_current_ignores_apostrophes(monkeypatch):
+    c = GleifClient()
+    cases = [
+        ("O'Reilly Automotive, Inc.", "O REILLY AUTOMOTIVE INC"),
+        ("O\u2019Reilly Automotive, Inc.", "OREILLY AUTOMOTIVE INC"),
+        ("MCDONALD'S CORPORATION", "MCDONALDS CORP"),
+    ]
+    fake, _ = _canned([{"data": _gleif_record(gleif_name)} for gleif_name, _ in cases])
+    monkeypatch.setattr(c, "_request_json", fake)
+    for _, sec_title in cases:
+        assert await c.lei_is_current("549300K2RLMQL149Q332", sec_title) is True
+
+
+async def test_gleif_lei_by_name_finds_the_full_legal_form_of_an_abbreviated_title(monkeypatch):
+    c = GleifClient()
+    payload = {
+        "data": [
+            _gleif_record("ORACLE CORPORATION", lei_code="1Z4GXXU7ZHVWFCD8TV52"),
+            _gleif_record("Oracle Corporation UK Limited", lei_code="254900H5XMH7XWWGM795"),
+        ]
+    }
+    fake, calls = _canned([payload])
+    monkeypatch.setattr(c, "_request_json", fake)
+    assert await c.lei_by_name("ORACLE CORP") == "1Z4GXXU7ZHVWFCD8TV52"
+    assert calls[0][2]["params"]["filter[entity.legalName]"] == "ORACLE CORP,oracle corporation"

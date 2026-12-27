@@ -19,6 +19,7 @@ QUARTERLY_CONCEPTS = {
     "operating_income": ["OperatingIncomeLoss"],
     "eps_diluted": ["EarningsPerShareDiluted"],
 }
+INCOME_CONCEPTS = frozenset(itertools.chain.from_iterable(QUARTERLY_CONCEPTS.values()))
 CONCEPT_UNITS = {"eps_diluted": "USD/shares"}
 QUARTER_FPS = frozenset({"Q1", "Q2", "Q3"})
 
@@ -56,8 +57,8 @@ def html_text(html: str) -> str:
 
 def accession_periods(facts: dict) -> dict[str, tuple[str, str]]:
     periods: dict[str, tuple[str, str]] = {}
-    for concept_data in facts.values():
-        units = (concept_data or {}).get("units") or {}
+    for concept in INCOME_CONCEPTS & facts.keys():
+        units = (facts[concept] or {}).get("units") or {}
         for rows in units.values():
             if not isinstance(rows, list):
                 continue

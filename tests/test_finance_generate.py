@@ -285,6 +285,20 @@ async def test_gleif_keeps_validated_wikidata_lei_and_replaces_or_drops_stale():
     assert "lei" not in {r["gold"]["field"] for r in rows_lapsed}
 
 
+async def test_rejected_lei_keeps_the_other_questions_of_a_four_fact_company():
+    claims = {key: NVDA_CLAIMS[key] for key in ("P571", "P1278")}
+    rows, _ = await run_generate(
+        [NVDA_SEED],
+        wikidata=FakeWikidata(qids={"NVIDIA Corp": "Q1"}, claims={"Q1": claims}),
+        sec=None,
+        gleif=FakeGleif(by_name=None, current=False),
+        suites=("finance",),
+        hour_ts=HOUR,
+        min_employee_year=2025,
+    )
+    assert {r["gold"]["field"] for r in rows} == {"founded_year", "hq_country", "ticker"}
+
+
 async def test_seed_deduped_by_title():
     wd = FakeWikidata(qids={"Alphabet Inc.": "Q1"}, claims={"Q1": NVDA_CLAIMS})
     seed = [

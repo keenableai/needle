@@ -215,6 +215,20 @@ def test_quarterly_facts_ignores_subsequent_disclosure_and_comparative_only_stub
     assert [(f.fy, f.fp, f.value, f.end) for f in out] == [(2024, "Q1", 50_000_000.0, "2024-03-31")]
 
 
+def test_quarterly_facts_keeps_quarter_when_an_unrelated_fact_ends_days_later():
+    filing = {"filed": "2026-05-01", "accn": "0001193125-26-201058"}
+    facts = {
+        "NetIncomeLoss": {
+            "units": {"USD": [{**_fact(100, "2025-12-29", "2026-03-29", 2026, "Q1"), **filing}]}
+        },
+        "ImpairmentOfIntangibleAssetsExcludingGoodwill": {
+            "units": {"USD": [{**_fact(5, "2026-01-01", "2026-03-31", 2026, "Q1"), **filing}]}
+        },
+    }
+    out = quarterly_facts(facts, "net_income")
+    assert [(f.value, f.end) for f in out] == [(100.0, "2026-03-29")]
+
+
 def test_quarterly_facts_detects_cross_concept_inversion_on_emitted_end():
     facts = {
         "NetIncomeLoss": {
