@@ -4,17 +4,39 @@ from typing import Any
 from needle.shared.search.base import HttpSearchClient, SearchResult
 from needle.shared.search.queryops import parse_iso_date
 
-PHRASE_OR_DATE = re.compile(
-    r'"(?:\\.|[^"\\])*(?:"|$)|(?<!\S)(?:after|before):([^\s"]+)', re.IGNORECASE
-)
+DATE_OPERATOR = re.compile(r'(?<!\S)(?:after|before):([^\s"]+)(?=\s|$)', re.IGNORECASE)
 
 
 def _without_dates(query: str) -> str:
-    def replace(match: re.Match[str]) -> str:
-        value = match.group(1)
-        return "" if value is not None and parse_iso_date(value) is not None else match.group()
+    spans: list[tuple[int, int]] = []
+    opening: int | None = None
+    escaped = False
+    for i, char in enumerate(query):
+        if escaped:
+            escaped = False
+        elif char == "\\":
+            escaped = True
+        elif char == '"':
+            if opening is None:
+                opening = i
+            else:
+                spans.append((opening, i + 1))
+                opening = None
 
-    return PHRASE_OR_DATE.sub(replace, query).strip()
+    parts: list[str] = []
+    end = 0
+    span_index = 0
+    for match in DATE_OPERATOR.finditer(query):
+        while span_index < len(spans) and spans[span_index][1] <= match.start():
+            span_index += 1
+        if span_index < len(spans) and spans[span_index][0] < match.end():
+            continue
+        if parse_iso_date(match.group(1)) is None:
+            continue
+        parts.append(query[end : match.start()])
+        end = match.end()
+    parts.append(query[end:])
+    return "".join(parts).strip()
 
 
 def _text(value: object) -> str | None:
