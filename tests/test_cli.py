@@ -1,9 +1,11 @@
 import json
 from datetime import UTC, datetime
 
+import fire
 import pytest
 
 from needle.agentic_rare import cli as agentic_rare_cli
+from needle.finance import cli as finance_cli
 from needle.news import cli as news_cli
 from needle.shared import cli as shared_cli
 from needle.shared.llm import OpenRouterClient, _content_to_text
@@ -190,3 +192,34 @@ def test_agentic_rare_run_evaluates(tmp_path, monkeypatch):
     out = tmp_path / "r.json"
     agentic_rare_cli.AgenticRare().run(queries=str(f), engines="keenable", out=str(out))
     assert json.loads(out.read_text())["num_queries"] == 1
+
+
+def test_finance_generate_parses_use_gleif_flag(tmp_path, monkeypatch):
+    seen_gleif: list[bool] = []
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            pass
+
+        async def tickers(self, limit=0):
+            return [{"ticker": "NVDA", "title": "NVIDIA Corp", "cik": 1045810}]
+
+        async def aclose(self):
+            pass
+
+    async def fake_run_generate(*args, gleif=None, **kwargs):
+        seen_gleif.append(gleif is not None)
+        return [], finance_cli.GenStats()
+
+    monkeypatch.setattr(finance_cli, "SecClient", FakeClient)
+    monkeypatch.setattr(finance_cli, "WikidataClient", FakeClient)
+    monkeypatch.setattr(finance_cli, "GleifClient", FakeClient)
+    monkeypatch.setattr(finance_cli, "run_generate", fake_run_generate)
+
+    out = tmp_path / "out.jsonl"
+    for flag in ("--use-gleif=false", "--use-gleif=0", "--use-gleif=True", "--use-gleif=1"):
+        fire.Fire(
+            finance_cli.Finance(),
+            ["generate", "--suites=finance", f"--out={out}", flag],
+        )
+    assert seen_gleif == [False, False, True, True]

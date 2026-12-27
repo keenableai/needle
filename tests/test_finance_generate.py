@@ -67,8 +67,15 @@ class FakeSec:
 
 
 class FakeGleif:
+    def __init__(self, by_name="GLEIF_LEI_00000000000X", current=True):
+        self.by_name = by_name
+        self.current = current
+
     async def lei_by_name(self, name):
-        return "GLEIF_LEI_00000000000X"
+        return self.by_name
+
+    async def lei_is_current(self, lei_code, legal_name):
+        return self.current
 
 
 NVDA_SEED = {"ticker": "NVDA", "title": "NVIDIA Corp", "cik": 1045810}
@@ -312,6 +319,36 @@ async def test_resolve_uses_title_without_state_markers():
     assert rows[0]["query_text"].startswith("applied materials ")
 
 
+async def test_state_code_joined_to_the_title_is_dropped_from_lookup_and_query():
+    titles = {
+        "QUALCOMM INC/DE": ("QUALCOMM INC", "qualcomm"),
+        "PROGRESSIVE CORP/OH/": ("PROGRESSIVE CORP", "progressive"),
+        "US BANCORP \\DE\\": ("US BANCORP", "us bancorp"),
+        "VERTEX PHARMACEUTICALS INC / MA": (
+            "VERTEX PHARMACEUTICALS INC",
+            "vertex pharmaceuticals",
+        ),
+    }
+    for title, (lookup_name, query_name) in titles.items():
+        rows, stats = await run_generate(
+            [{"ticker": "TICK", "title": title, "cik": 1}],
+            wikidata=FakeWikidata(qids={lookup_name: "Q1"}, claims={"Q1": NVDA_CLAIMS}),
+            sec=None,
+            gleif=None,
+            suites=("finance",),
+            hour_ts=HOUR,
+            min_employee_year=2025,
+        )
+        assert stats.resolved == 1
+        assert f"{query_name} ceo" in {r["query_text"] for r in rows}
+
+
+def test_display_name_keeps_slashes_that_are_not_state_codes():
+    assert display_name("Pandora A/S") == "pandora a/s"
+    assert display_name("CULLEN/FROST BANKERS, INC.") == "cullen/frost bankers"
+    assert display_name("Siemens Energy AG/ADR") == "siemens energy ag/adr"
+
+
 async def test_gleif_backfills_missing_lei():
     claims = {k: v for k, v in NVDA_CLAIMS.items() if k != "P1278"}
     wd = FakeWikidata(qids={"NVIDIA Corp": "Q1"}, claims={"Q1": claims})
@@ -327,6 +364,69 @@ async def test_gleif_backfills_missing_lei():
     lei_rows = [r for r in rows if r["gold"]["field"] == "lei"]
     assert lei_rows[0]["gold"]["value"] == "GLEIF_LEI_00000000000X"
     assert lei_rows[0]["query_origin"]["provenance"]["registry"] == "gleif"
+
+
+async def test_gleif_keeps_validated_wikidata_lei_and_replaces_or_drops_stale():
+    wd = FakeWikidata(qids={"NVIDIA Corp": "Q1"}, claims={"Q1": NVDA_CLAIMS})
+    # Validated Wikidata LEI is preserved even when GLEIF has a name-match candidate.
+    rows_valid, _ = await run_generate(
+        [NVDA_SEED],
+        wikidata=wd,
+        sec=None,
+        gleif=FakeGleif(by_name="OTHER_HOMONYM_LEI_00", current=True),
+        suites=("finance",),
+        hour_ts=HOUR,
+        min_employee_year=2025,
+    )
+    lei_valid = [r for r in rows_valid if r["gold"]["field"] == "lei"]
+    assert lei_valid[0]["gold"]["value"] == "549300MLUDYVRQOOXS22"
+    assert lei_valid[0]["query_origin"]["provenance"]["registry"] == "wikidata"
+
+    # Confirmed stale Wikidata LEI is replaced by unambiguous GLEIF name match.
+    rows_replaced, _ = await run_generate(
+        [NVDA_SEED],
+        wikidata=wd,
+        sec=None,
+        gleif=FakeGleif(by_name="FRESH_GLEIF_LEI_0000", current=False),
+        suites=("finance",),
+        hour_ts=HOUR,
+        min_employee_year=2025,
+    )
+    lei_replaced = [r for r in rows_replaced if r["gold"]["field"] == "lei"]
+    assert lei_replaced[0]["gold"]["value"] == "FRESH_GLEIF_LEI_0000"
+    assert lei_replaced[0]["query_origin"]["provenance"]["registry"] == "gleif"
+
+    # Confirmed stale Wikidata LEI with no unambiguous GLEIF match is dropped.
+    rows_lapsed, _ = await run_generate(
+        [NVDA_SEED],
+        wikidata=wd,
+        sec=None,
+        gleif=FakeGleif(by_name=None, current=False),
+        suites=("finance",),
+        hour_ts=HOUR,
+        min_employee_year=2025,
+    )
+    assert "lei" not in {r["gold"]["field"] for r in rows_lapsed}
+
+
+async def test_failed_lei_check_prefers_the_name_lookup_and_falls_back_to_wikidata():
+    cases = {
+        "FRESH_GLEIF_LEI_0000": ("FRESH_GLEIF_LEI_0000", "gleif"),
+        None: ("549300MLUDYVRQOOXS22", "wikidata"),
+    }
+    for by_name, expected in cases.items():
+        rows, _ = await run_generate(
+            [NVDA_SEED],
+            wikidata=FakeWikidata(qids={"NVIDIA Corp": "Q1"}, claims={"Q1": NVDA_CLAIMS}),
+            sec=None,
+            gleif=FakeGleif(by_name=by_name, current=None),
+            suites=("finance",),
+            hour_ts=HOUR,
+            min_employee_year=2025,
+        )
+        lei_row = next(r for r in rows if r["gold"]["field"] == "lei")
+        registry = lei_row["query_origin"]["provenance"]["registry"]
+        assert (lei_row["gold"]["value"], registry) == expected
 
 
 async def test_seed_deduped_by_title():

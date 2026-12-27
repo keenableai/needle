@@ -14,6 +14,7 @@ from needle.finance.models import (
     FILINGS_SYNTAX_CYCLE,
     FINANCE_FIELDS,
     QUARTERLY_FIELDS,
+    STATE_CODE_RE,
     Filing,
     QuarterFact,
     build_gold_row,
@@ -30,6 +31,7 @@ from needle.finance.projection import (
     full_text_query,
 )
 from needle.finance.registries import (
+    GLEIF_API,
     SEC_FACTS_URL,
     GleifClient,
     SecClient,
@@ -40,7 +42,7 @@ from needle.finance.registries import (
     lei,
     website,
 )
-from needle.finance.sources import EdgarClient, quarterly_facts
+from needle.finance.sources import EdgarClient, accession_periods, quarterly_facts
 from needle.shared.concurrency import bounded_gather
 from needle.shared.llm import GENERATION_MAX_TOKENS, REASONING_EFFORT, LLMClient
 from needle.shared.redact import drop_listed
@@ -57,7 +59,8 @@ MEGA_CAP_TICKERS = frozenset({"AAPL", "MSFT", "NVDA", "GOOG", "GOOGL", "AMZN"})
 
 
 def _seed_title(title: str) -> str:
-    return " ".join(t for t in title.split() if not t.startswith("/"))
+    name = STATE_CODE_RE.sub("", title.strip())
+    return " ".join(t for t in name.split() if not t.startswith("/"))
 
 
 def tiered_companies(all_rows: list[dict], per_tier: int, seed: int) -> list[dict]:
@@ -194,13 +197,22 @@ async def _finance_rows(
             fields.append((field, value, aliases, "wikidata", source_url))
         if ceo_qid and ceo_qid in labels:
             ceo_name = labels[ceo_qid][0].lower()
+        seed_title = _seed_title(title)
         lei_val = lei(claims)
         lei_registry = "wikidata"
-        if gleif is not None and not lei_val:
-            lei_val = await gleif.lei_by_name(_seed_title(title))
-            lei_registry = "gleif"
+        lei_source = source_url
+        if gleif is not None:
+            is_current = await gleif.lei_is_current(lei_val, seed_title) if lei_val else False
+            if not is_current:
+                lei_by_name = await gleif.lei_by_name(seed_title)
+                if lei_by_name:
+                    lei_val = lei_by_name
+                    lei_registry = "gleif"
+                    lei_source = f"{GLEIF_API}/{lei_by_name}"
+                elif is_current is False:
+                    lei_val = None
         if lei_val:
-            fields.append(("lei", lei_val, [], lei_registry, source_url))
+            fields.append(("lei", lei_val, [], lei_registry, lei_source))
     if len(ticker) >= 2:
         sec_url = f"https://www.sec.gov/cgi-bin/browse-edgar?CIK={cik}"
         fields.append(("ticker", ticker, [], "sec", sec_url))
@@ -259,9 +271,10 @@ async def _filings_rows(
             return []
         if not facts:
             return []
+        periods = accession_periods(facts)
         candidates: list[tuple[dict, QuarterFact]] = []
         for field in fields:
-            for fact in quarterly_facts(facts, field)[:quarters_back]:
+            for fact in quarterly_facts(facts, field, accn_periods=periods)[:quarters_back]:
                 candidates.append((row, fact))
         if not candidates:
             return []
