@@ -1,9 +1,37 @@
+import re
+from typing import Any
+
 from needle.shared.search.base import HttpSearchClient, SearchResult
-from needle.shared.search.queryops import parse_ops
+from needle.shared.search.queryops import parse_iso_date
+
+PHRASE_OR_DATE = re.compile(
+    r'"(?:\\.|[^"\\])*(?:"|$)|(?<!\S)(?:after|before):([^\s"]+)', re.IGNORECASE
+)
+
+
+def _without_dates(query: str) -> str:
+    def replace(match: re.Match[str]) -> str:
+        value = match.group(1)
+        return "" if value is not None and parse_iso_date(value) is not None else match.group()
+
+    return PHRASE_OR_DATE.sub(replace, query).strip()
 
 
 def _text(value: object) -> str | None:
-    return value if isinstance(value, str) and value else None
+    return value if isinstance(value, str) and value.strip() else None
+
+
+def _url(row: object) -> str | None:
+    return _text(row.get("url")) if isinstance(row, dict) else None
+
+
+def _validate(payload: Any) -> str | None:
+    rows = payload.get("results") if isinstance(payload, dict) else None
+    if not isinstance(rows, list):
+        return "Expected a results array"
+    if rows and not any(_url(row) for row in rows):
+        return "Results array contains no usable URL"
+    return None
 
 
 class PuriliClient(HttpSearchClient):
@@ -15,22 +43,20 @@ class PuriliClient(HttpSearchClient):
     ) -> tuple[list[SearchResult] | None, dict[str, str] | None]:
         if num_results <= 0:
             return [], None
-        text = parse_ops(query).text_with_sites()
+        text = _without_dates(query)
         if not text:
             return None, {"error_type": "invalid_query", "error_message": "Expected search text"}
         payload, err = await self._request_json(
-            "GET",
+            "POST",
             f"{self.base_url}/api/search",
-            params={"q": text, "page": 1, "exact": 1},
+            json={"q": text, "page": 1, "exact": True},
+            validate=_validate,
         )
         if err is not None:
             return None, err
-        rows = payload.get("results") if isinstance(payload, dict) else None
-        if not isinstance(rows, list):
-            return None, {"error_type": "bad_response", "error_message": "Expected a results array"}
         results = []
-        for row in rows:
-            if not isinstance(row, dict) or (url := _text(row.get("url"))) is None:
+        for row in payload["results"]:
+            if (url := _url(row)) is None:
                 continue
             results.append(
                 SearchResult(
