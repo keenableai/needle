@@ -1,6 +1,5 @@
 from typing import Any
 
-from needle.shared.retry import MAX_ERROR_CHARS
 from needle.shared.search.base import HttpSearchClient, SearchResult
 from needle.shared.search.queryops import clipped_text, parse_ops, recency
 
@@ -13,6 +12,14 @@ TIME_RANGES = {
     "last_month": "month",
     "last_year": "year",
 }
+
+
+def _payload_problem(payload: Any) -> str | None:
+    if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
+        return "results is not a list"
+    if payload.get("success") is False:
+        return f"search failed: {payload.get('errors')}"
+    return None
 
 
 class ClawifiClient(HttpSearchClient):
@@ -34,17 +41,12 @@ class ClawifiClient(HttpSearchClient):
         payload, err = await self._request_json(
             "POST",
             f"{self.base_url}/search/free",
+            validate=_payload_problem,
             json=body,
             headers={"Authorization": f"Bearer {self.api_key}"},
         )
         if err is not None:
             return None, err
-        if isinstance(payload, dict) and payload.get("success") is False:
-            return None, {
-                "error_type": "api_error",
-                "error_message": str(payload.get("errors"))[:MAX_ERROR_CHARS],
-            }
-        raw = payload.get("results") if isinstance(payload, dict) else None
         results = [
             SearchResult(
                 url=r["url"],
@@ -52,7 +54,7 @@ class ClawifiClient(HttpSearchClient):
                 snippet=r.get("snippet") or None,
                 published_date=r.get("published_at") or None,
             )
-            for r in (raw if isinstance(raw, list) else [])
+            for r in payload["results"]
             if isinstance(r, dict) and r.get("url")
         ]
         return results[:num_results], None

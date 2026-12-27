@@ -1927,21 +1927,35 @@ async def test_clawifi_maps_recent_after_to_time_range(monkeypatch):
     assert "time_range" not in calls["json"]
 
 
-async def test_clawifi_reports_failed_search(monkeypatch):
+@pytest.mark.parametrize(
+    ("payload", "message"),
+    [
+        ({"success": False, "errors": [{"code": "upstream"}], "results": []}, "upstream"),
+        ({"success": True, "errors": [], "results": None}, "results is not a list"),
+        ({}, "results is not a list"),
+        ([], "results is not a list"),
+    ],
+)
+async def test_clawifi_failed_search_leaves_no_latency_sample(monkeypatch, payload, message):
     c = ClawifiClient(api_key="k")
-    fake, _ = _canned({"success": False, "errors": [{"code": "upstream"}], "results": []})
-    monkeypatch.setattr(c, "_request_json", fake)
+    monkeypatch.setattr(c, "_http", lambda: _SeqHttp([_Resp(200, payload)]))
     results, err = await c.search("hi")
     assert results is None
-    assert err["error_type"] == "api_error"
-    assert "upstream" in err["error_message"]
+    assert err is not None
+    assert err["error_type"] == "bad_json"
+    assert message in err["error_message"]
+    assert c.latencies_ms == []
 
 
-async def test_clawifi_tolerates_null_results(monkeypatch):
+@pytest.mark.parametrize(
+    ("rows", "expected"), [([], []), ([{"url": "https://a"}], [SearchResult(url="https://a")])]
+)
+async def test_clawifi_partial_errors_still_count_as_a_search(monkeypatch, rows, expected):
     c = ClawifiClient(api_key="k")
-    fake, _ = _canned({"results": None})
-    monkeypatch.setattr(c, "_request_json", fake)
-    assert await c.search("hi") == ([], None)
+    payload = {"success": True, "errors": [{"code": "upstream"}], "results": rows}
+    monkeypatch.setattr(c, "_http", lambda: _SeqHttp([_Resp(200, payload)]))
+    assert await c.search("hi") == (expected, None)
+    assert len(c.latencies_ms) == 1
 
 
 async def test_tinyfish_maps_fields_and_builds_params(monkeypatch):

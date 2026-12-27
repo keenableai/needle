@@ -52,6 +52,11 @@ def test_account_side_failures(error):
     assert account_side(error)
 
 
+def test_overloaded_service_is_not_account_side():
+    assert not account_side(_http('429: {"error":{"code":"server_busy"}}'))
+    assert account_side(_http('429: {"error":{"code":"concurrency_limited"}}'))
+
+
 def test_malformed_auth_token_is_account_side():
     error = _http(
         '400: {"data":null,"errors":[{"code":"general.malformed_token","message":"Token is'
