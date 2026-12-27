@@ -1,7 +1,7 @@
 import re
 
 ACCOUNT_STATUSES = frozenset({401, 402, 403, 429, 432, 433})
-SERVICE_OVERLOAD_CODE = '"server_busy"'
+SERVICE_OVERLOAD = re.compile(r'"code":\s*"server_busy"')
 ACCOUNT_MESSAGE = re.compile(
     r"credit[ _]balance|not enough credits|insufficient[ _]credits|usage limit"
     r"|\bquota\b|insufficient_quota|billing|api[ _-]?key|malformed[ _]token",
@@ -16,7 +16,7 @@ def account_side(error: dict[str, str]) -> bool:
         return False
     status = HTTP_STATUS.match(message) if kind == "http_error" else None
     code = int(status.group(1)) if status else None
-    if code == 429 and SERVICE_OVERLOAD_CODE in message:
+    if code == 429 and SERVICE_OVERLOAD.search(message):
         return False
     return code in ACCOUNT_STATUSES or (
         code in (None, 400) and bool(ACCOUNT_MESSAGE.search(message))

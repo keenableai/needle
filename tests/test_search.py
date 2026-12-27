@@ -1928,21 +1928,27 @@ async def test_clawifi_maps_recent_after_to_time_range(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    ("payload", "message"),
+    ("payload", "error_type", "message"),
     [
-        ({"success": False, "errors": [{"code": "upstream"}], "results": []}, "upstream"),
-        ({"success": True, "errors": [], "results": None}, "results is not a list"),
-        ({}, "results is not a list"),
-        ([], "results is not a list"),
+        (
+            {"success": False, "errors": [{"code": "upstream"}], "results": []},
+            "api_error",
+            "upstream",
+        ),
+        ({"success": True, "errors": [], "results": None}, "bad_json", "results is not a list"),
+        ({}, "bad_json", "results is not a list"),
+        ([], "bad_json", "results is not a list"),
     ],
 )
-async def test_clawifi_failed_search_leaves_no_latency_sample(monkeypatch, payload, message):
+async def test_clawifi_failed_search_leaves_no_latency_sample(
+    monkeypatch, payload, error_type, message
+):
     c = ClawifiClient(api_key="k")
     monkeypatch.setattr(c, "_http", lambda: _SeqHttp([_Resp(200, payload)]))
     results, err = await c.search("hi")
     assert results is None
     assert err is not None
-    assert err["error_type"] == "bad_json"
+    assert err["error_type"] == error_type
     assert message in err["error_message"]
     assert c.latencies_ms == []
 

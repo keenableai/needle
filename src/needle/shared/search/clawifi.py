@@ -14,11 +14,15 @@ TIME_RANGES = {
 }
 
 
-def _payload_problem(payload: Any) -> str | None:
+def _search_failure(payload: Any) -> str | None:
+    if isinstance(payload, dict) and payload.get("success") is False:
+        return str(payload.get("errors"))
+    return None
+
+
+def _results_problem(payload: Any) -> str | None:
     if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
         return "results is not a list"
-    if payload.get("success") is False:
-        return f"search failed: {payload.get('errors')}"
     return None
 
 
@@ -41,7 +45,8 @@ class ClawifiClient(HttpSearchClient):
         payload, err = await self._request_json(
             "POST",
             f"{self.base_url}/search/free",
-            validate=_payload_problem,
+            failure=_search_failure,
+            validate=_results_problem,
             json=body,
             headers={"Authorization": f"Bearer {self.api_key}"},
         )

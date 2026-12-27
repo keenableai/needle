@@ -74,6 +74,8 @@ search scores zero when the engine's side caused it (timeout, server error,
 content filter, a rejected query). The mean skips it only when our own
 account or plan caused it: HTTP 401, 402, 403, 429, 432 or 433, or a 400 or
 API error that names our credits, quota, usage limit, billing or API key.
+A 429 with the error code `server_busy` means an overloaded service, so it
+scores zero.
 Clients pace requests to the vendor's rate limit (`min_interval_s`) and retry
 a 429 up to 6 times with exponential backoff, holding their concurrency slot
 while they wait. The mean also
