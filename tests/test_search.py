@@ -2972,6 +2972,20 @@ async def test_purili_preserves_query_and_uses_post(query, expected):
         await client.aclose()
 
 
+async def test_purili_preserves_tokens_around_removed_date():
+    client = PuriliClient()
+
+    def respond(request):
+        assert json.loads(request.content)["q"].split() == ["monitor", "site:example.com"]
+        return httpx.Response(200, json={"results": []})
+
+    client._client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+    try:
+        assert await client.search("monitor before:2026-01-01 site:example.com") == ([], None)
+    finally:
+        await client.aclose()
+
+
 async def test_purili_validation_and_latency():
     client = PuriliClient()
     responses = iter(
