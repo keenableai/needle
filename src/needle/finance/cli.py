@@ -22,9 +22,24 @@ from needle.shared.cli import (
 )
 from needle.shared.io import serialize_row, write_json, write_jsonl
 from needle.shared.llm import resolve_judge_model, resolve_llm_model
+from needle.shared.redact import drop_listed
 from needle.shared.search import DEFAULT_SNIPPET_CHARS
 
 KNOWN_SUITES = ("finance", "filings", "filingdoc")
+
+
+def _parse_bool(value: bool | int | str, *, flag: str) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int) and value in (0, 1):
+        return bool(value)
+    if isinstance(value, str):
+        norm = value.strip().lower()
+        if norm in {"true", "1", "yes", "on"}:
+            return True
+        if norm in {"false", "0", "no", "off"}:
+            return False
+    raise SystemExit(f"error: {flag} expects a boolean, got {value!r}")
 
 
 def _gold_ok(gold: dict) -> bool:
@@ -62,7 +77,7 @@ class Finance:
         suites: str | tuple[str, ...] = "finance,filings,filingdoc",
         out: str = "-",
         max_companies: int = 100,
-        use_gleif: bool = False,
+        use_gleif: bool | int | str = True,
         min_employee_year: int = 0,
         fields: str | tuple[str, ...] = "net_income,operating_income,eps_diluted",
         per_company: int = 2,
@@ -84,12 +99,13 @@ class Finance:
             min_employee_year = now.year - 1
         seed = resolve_seed(seed, hour_ts)
 
+        use_gleif_enabled = _parse_bool(use_gleif, flag="--use-gleif")
         concurrency = max(1, registry_concurrency)
         sec = SecClient(max_concurrency=concurrency)
         wikidata = WikidataClient(max_concurrency=concurrency) if "finance" in suite_names else None
         gleif = (
             GleifClient(max_concurrency=concurrency)
-            if use_gleif and "finance" in suite_names
+            if use_gleif_enabled and "finance" in suite_names
             else None
         )
         edgar = EdgarClient(max_concurrency=concurrency) if "filingdoc" in suite_names else None
@@ -130,6 +146,7 @@ class Finance:
             rows, stats = asyncio.run(_go())
         except ValueError as exc:
             raise SystemExit(f"error: {exc}") from exc
+        rows = drop_listed(rows)
         write_jsonl([serialize_row(r, fields=("query_origin",)) for r in rows], out)
 
         by_bucket = Counter(row["query_origin"]["bucket"] for row in rows)
@@ -137,6 +154,7 @@ class Finance:
         print(
             f"finance: {stats.rows} queries from {stats.companies} companies "
             f"({buckets}; {stats.resolved} resolved in wikidata; "
+            f"ceo_dropped={stats.ceo_dropped}, ceo_unchecked={stats.ceo_unchecked}; "
             f"filings={stats.filings_rows} (facts_missing={stats.facts_missing}); "
             f"filingdoc={stats.filingdoc_rows} of {stats.doc_candidates} candidates "
             f"(fetch={stats.doc_fetch_fail}, thin={stats.doc_thin}, "

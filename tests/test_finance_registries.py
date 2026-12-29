@@ -1,5 +1,7 @@
 from datetime import date
 
+import pytest
+
 from needle.finance.registries import (
     GleifClient,
     SecClient,
@@ -8,6 +10,7 @@ from needle.finance.registries import (
     current_ceo,
     employees,
     founded_years,
+    infobox_ceos,
     lei,
     website,
 )
@@ -216,6 +219,91 @@ async def test_wikidata_entity_caches(monkeypatch):
     assert len(calls) == 1
 
 
+def _infobox(cell, label="Key people"):
+    return (
+        '<table class="infobox vcard"><tbody>'
+        '<tr><th scope="row" class="infobox-label">Founder</th>'
+        '<td class="infobox-data">Old Founder (CEO)</td></tr>'
+        '<tr><th scope="row" class="infobox-label"><div style="display: inline-block;">'
+        f'{label}</div></th><td class="infobox-data agent">{cell}</td></tr>'
+        '<tr><th scope="row" class="infobox-label">Products</th>'
+        '<td class="infobox-data">Cards (chief executive plan)</td></tr></tbody></table>'
+    )
+
+
+def test_infobox_ceos_reads_name_and_role():
+    mufg = (
+        '<style data-mw-deduplicate="TemplateStyles:r1">.plainlist ol{margin:0}</style>'
+        '<div class="plainlist"><ul><li><a href="/wiki/K">Hironori Kamezawa</a> (chairman)</li>'
+        "<li>Jun'ichi Hanzawa (president and Group&#160;CEO)"
+        '<sup class="reference"><a href="#n">&#91;2&#93;</a></sup></li></ul></div>'
+    )
+    assert infobox_ceos(_infobox(mufg)) == ["Jun'ichi Hanzawa"]
+    hsbc = (
+        'Brendan Nelson<br />(<a href="/wiki/C">Group Chairman</a>)<br />'
+        "Georges Elhedery<br />(Group Chief Executive)"
+    )
+    assert infobox_ceos(_infobox(hsbc, label="Key&#160;people")) == ["Georges Elhedery"]
+    assert infobox_ceos(_infobox("Ted Sarandos (co-CEO)<br>Greg Peters (co-CEO)")) == [
+        "Ted Sarandos",
+        "Greg Peters",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("cell", "ceos"),
+    [
+        ("Ann Old (former CEO)<br>Bo Two (deputy CEO)", []),
+        ("Akio Toyoda (chairman)", []),
+        ("Lei Jun (雷军) (CEO)", ["Lei Jun"]),
+        ("Johannes Huber (Chief Executive Officer (CEO))", ["Johannes Huber"]),
+        ("<ul><li>Ann Old, chairman</li><li>Bob New (CEO)</li></ul>", ["Bob New"]),
+        ("Gary Shiffman, chairman<br>Charles D. Young, CEO", ["Charles D. Young"]),
+        ("Ann Old, chairman, Bob New, CEO", []),
+        ("Eric Singer (CEO, 2023–)<br>Jared Smith (CEO, 2020–2021)", ["Eric Singer"]),
+        (
+            "Stephen J. Hemsley (chairman & CEO)<br>Tim Noel (CEO of UnitedHealthcare)",
+            ["Stephen J. Hemsley"],
+        ),
+        ("Bo Two (chief executive officer of a unit)", []),
+        ("Ahmet Bolat (deputy chairman & CEO)", ["Ahmet Bolat"]),
+        ("Clay Magouyrk and Mike Sicilia (co-CEOs)", ["Clay Magouyrk", "Mike Sicilia"]),
+        ("Hessam Nadji (President) &amp; (CEO)", ["Hessam Nadji"]),
+        ("Chairman: Ann Old, CEO: Bob New", []),
+        ("Bob Heil (CEO Emeritus, Founder)<br>Ash Levitt (CEO, President)", ["Ash Levitt"]),
+        ("Bo Two (chairman emeritus and CEO)", ["Bo Two"]),
+        ("Jane Roe (CEO, emeritus chair)", ["Jane Roe"]),
+        ("Kwak, Noh-jung (CEO)", ["Kwak, Noh-jung"]),
+    ],
+)
+def test_infobox_ceos_binds_the_role_to_the_person(cell, ceos):
+    assert infobox_ceos(_infobox(cell)) == ceos
+
+
+def test_infobox_ceos_reads_only_the_first_key_people_row():
+    other_company = _infobox("Bob New (CEO)")
+    assert infobox_ceos(_infobox("Akio Toyoda (chairman)") + other_company) == []
+    assert infobox_ceos("<p>Key people (CEO)</p>") == []
+
+
+async def test_wikipedia_ceos_uses_the_enwiki_sitelink(monkeypatch):
+    c = WikidataClient()
+    fake, calls = _canned(
+        [
+            {"entities": {"Q1": {"claims": {}, "sitelinks": {"enwiki": {"title": "MUFG"}}}}},
+            {"entities": {"Q2": {"claims": {}}}},
+            {"parse": {"text": _infobox("Junichi Hanzawa (CEO)")}},
+        ]
+    )
+    monkeypatch.setattr(c, "_request_json", fake)
+    await c.entity("Q1")
+    await c.entity("Q2")
+    assert await c.wikipedia_ceos("Q2") == []
+    assert await c.wikipedia_ceos("Q1") == ["Junichi Hanzawa"]
+    assert len(calls) == 3
+    assert "redirects" not in calls[-1][2]["params"]
+
+
 async def test_wikidata_resolve_gates_on_company_signals(monkeypatch):
     c = WikidataClient()
 
@@ -279,22 +367,32 @@ async def test_wikidata_labels_and_aliases(monkeypatch):
     assert out == {"Q2": ("Tim Cook", ["Timothy Donald Cook"])}
 
 
-async def test_gleif_exact_name_match_only(monkeypatch):
+async def test_gleif_exact_name_match_only_and_active_issued(monkeypatch):
     c = GleifClient()
     payload = {
         "data": [
             {
+                "id": "X0",
+                "attributes": {
+                    "lei": "LEI_LAPSED",
+                    "entity": {"legalName": {"name": "Apple Inc."}, "status": "ACTIVE"},
+                    "registration": {"status": "LAPSED"},
+                },
+            },
+            {
                 "id": "X1",
                 "attributes": {
                     "lei": "LEI_OTHER",
-                    "entity": {"legalName": {"name": "Apple Bank"}},
+                    "entity": {"legalName": {"name": "Apple Bank"}, "status": "ACTIVE"},
+                    "registration": {"status": "ISSUED"},
                 },
             },
             {
                 "id": "X2",
                 "attributes": {
                     "lei": "LEI_APPLE",
-                    "entity": {"legalName": {"name": "Apple Inc."}},
+                    "entity": {"legalName": {"name": "Apple Inc."}, "status": "ACTIVE"},
+                    "registration": {"status": "ISSUED"},
                 },
             },
         ]
@@ -303,3 +401,374 @@ async def test_gleif_exact_name_match_only(monkeypatch):
     monkeypatch.setattr(c, "_request_json", fake)
     assert await c.lei_by_name("apple inc.") == "LEI_APPLE"
     assert await c.lei_by_name("Apple") is None
+
+
+async def test_gleif_lei_by_name_rejects_ambiguous_or_truncated_matches(monkeypatch):
+    c = GleifClient()
+    assert c.min_interval_s >= 1.0
+    ambiguous = {
+        "meta": {"pagination": {"lastPage": 1}},
+        "data": [
+            {
+                "id": "LEI_NJ",
+                "attributes": {
+                    "lei": "LEI_NJ",
+                    "entity": {"legalName": {"name": "First Bank"}, "status": "ACTIVE"},
+                    "registration": {"status": "ISSUED"},
+                },
+            },
+            {
+                "id": "LEI_NC",
+                "attributes": {
+                    "lei": "LEI_NC",
+                    "entity": {"legalName": {"name": "First Bank"}, "status": "ACTIVE"},
+                    "registration": {"status": "ISSUED"},
+                },
+            },
+        ],
+    }
+    truncated = {
+        "meta": {"pagination": {"lastPage": 2}},
+        "data": [
+            {
+                "id": "LEI_ONLY_ON_PAGE1",
+                "attributes": {
+                    "lei": "LEI_ONLY_ON_PAGE1",
+                    "entity": {"legalName": {"name": "First Bank"}, "status": "ACTIVE"},
+                    "registration": {"status": "ISSUED"},
+                },
+            },
+            {
+                "id": "LEI_HOLDINGS",
+                "attributes": {
+                    "lei": "LEI_HOLDINGS",
+                    "entity": {"legalName": {"name": "First Bank Holdings"}, "status": "ACTIVE"},
+                    "registration": {"status": "ISSUED"},
+                },
+            },
+        ],
+    }
+    fake, _ = _canned([ambiguous, truncated])
+    monkeypatch.setattr(c, "_request_json", fake)
+    assert await c.lei_by_name("First Bank") is None
+    assert await c.lei_by_name("First Bank") is None
+
+
+async def test_gleif_lei_is_current_rejects_lapsed_and_renamed(monkeypatch):
+    c = GleifClient()
+    lapsed = {
+        "data": {
+            "attributes": {
+                "entity": {
+                    "legalName": {"name": "Marvell Technology Group Ltd."},
+                    "status": "ACTIVE",
+                },
+                "registration": {"status": "LAPSED"},
+            }
+        }
+    }
+    renamed = {
+        "data": {
+            "attributes": {
+                "entity": {
+                    "legalName": {"name": "BlackRock Finance, Inc."},
+                    "status": "ACTIVE",
+                    "otherNames": [{"name": "BLACKROCK, INC.", "type": "PREVIOUS_LEGAL_NAME"}],
+                },
+                "registration": {"status": "ISSUED"},
+            }
+        }
+    }
+    renamed_abbrev = {
+        "data": {
+            "attributes": {
+                "entity": {
+                    "legalName": {"name": "ORACLE SYSTEMS CORPORATION"},
+                    "status": "ACTIVE",
+                    "otherNames": [{"name": "Oracle Corporation", "type": "PREVIOUS_LEGAL_NAME"}],
+                },
+                "registration": {"status": "ISSUED"},
+            }
+        }
+    }
+    current = {
+        "data": {
+            "attributes": {
+                "entity": {"legalName": {"name": "NVIDIA CORPORATION"}, "status": "ACTIVE"},
+                "registration": {"status": "ISSUED"},
+            }
+        }
+    }
+    current_amp = {
+        "data": {
+            "attributes": {
+                "entity": {"legalName": {"name": "ELI LILLY AND COMPANY"}, "status": "ACTIVE"},
+                "registration": {"status": "ISSUED"},
+            }
+        }
+    }
+    unrelated = {
+        "data": {
+            "attributes": {
+                "entity": {"legalName": {"name": "Nordic Credit Rating AS"}, "status": "ACTIVE"},
+                "registration": {"status": "ISSUED"},
+            }
+        }
+    }
+    fake, _ = _canned([lapsed, renamed, renamed_abbrev, current, current_amp, unrelated])
+    monkeypatch.setattr(c, "_request_json", fake)
+    assert await c.lei_is_current("8DF36O58U3QIHUCGZB18", "MARVELL TECHNOLOGY, INC.") is False
+    assert await c.lei_is_current("549300LRIF3NWCU26A80", "BlackRock, Inc.") is False
+    assert await c.lei_is_current("549300FL0LHI0TEZ8V48", "ORACLE CORP") is False
+    assert await c.lei_is_current("549300S4KLFTLO7GSQ80", "NVIDIA Corp") is True
+    assert await c.lei_is_current("FRDRIPF3EKNDJ2CQJL29", "ELI LILLY & Co") is True
+    assert await c.lei_is_current("549300MLUDYVRQOOXS22", "Apple Inc.") is False
+
+
+async def test_gleif_lei_is_current_distinguishes_404_from_transport_error(monkeypatch):
+    c = GleifClient()
+    responses = iter(
+        [
+            (None, {"error_type": "http_error", "error_message": "404: Not Found"}),
+            (None, {"error_type": "timeout", "error_message": "timed out"}),
+        ]
+    )
+
+    async def fake_request_json(method, url, **kwargs):
+        return next(responses)
+
+    monkeypatch.setattr(c, "_request_json", fake_request_json)
+    assert await c.lei_is_current("00000000000000000000", "Fake Corp") is False
+    assert await c.lei_is_current("549300S4KLFTLO7GSQ80", "NVIDIA Corp") is None
+
+
+async def test_gleif_lei_by_name_strips_commas_in_filter_and_matches_punctuated_name(monkeypatch):
+    c = GleifClient()
+    payload = {
+        "meta": {"pagination": {"lastPage": 1}},
+        "data": [
+            {
+                "id": "549300LRIF3NWCU26A80",
+                "attributes": {
+                    "lei": "549300LRIF3NWCU26A80",
+                    "entity": {
+                        "legalName": {"name": "BlackRock Finance, Inc."},
+                        "status": "ACTIVE",
+                    },
+                    "registration": {"status": "ISSUED"},
+                },
+            },
+            {
+                "id": "5493006R3N5X12345678",
+                "attributes": {
+                    "lei": "5493006R3N5X12345678",
+                    "entity": {"legalName": {"name": "BlackRock, Inc."}, "status": "ACTIVE"},
+                    "registration": {"status": "ISSUED"},
+                },
+            },
+        ],
+    }
+    fake, calls = _canned([payload])
+    monkeypatch.setattr(c, "_request_json", fake)
+    assert await c.lei_by_name("BlackRock, Inc.") == "5493006R3N5X12345678"
+    assert len(calls) == 1
+    assert calls[0][2]["params"]["filter[entity.names]"] == "BlackRock Inc.,blackrock incorporated"
+    assert calls[0][2]["params"]["page[size]"] == 100
+
+
+async def test_gleif_lei_is_current_distinguishes_parent_and_subsidiary(monkeypatch):
+    c = GleifClient()
+    parent = {
+        "data": {
+            "attributes": {
+                "entity": {
+                    "legalName": {"name": "THE GOLDMAN SACHS GROUP, INC."},
+                    "status": "ACTIVE",
+                },
+                "registration": {"status": "ISSUED"},
+            }
+        }
+    }
+    subsidiary = {
+        "data": {
+            "attributes": {
+                "entity": {
+                    "legalName": {"name": "GOLDMAN SACHS & CO. LLC"},
+                    "status": "ACTIVE",
+                },
+                "registration": {"status": "ISSUED"},
+            }
+        }
+    }
+    holdings_parent = {
+        "data": {
+            "attributes": {
+                "entity": {
+                    "legalName": {"name": "Acme Holdings Inc."},
+                    "status": "ACTIVE",
+                },
+                "registration": {"status": "ISSUED"},
+            }
+        }
+    }
+    dotted_llc = {
+        "data": {
+            "attributes": {
+                "entity": {
+                    "legalName": {"name": "Acme Limited Liability Company"},
+                    "status": "ACTIVE",
+                },
+                "registration": {"status": "ISSUED"},
+            }
+        }
+    }
+    fake, _ = _canned([parent, subsidiary, holdings_parent, dotted_llc])
+    monkeypatch.setattr(c, "_request_json", fake)
+    assert await c.lei_is_current("784F5XWPLTWKTBV3E584", "GOLDMAN SACHS GROUP INC") is True
+    assert await c.lei_is_current("FOR8UP27PHTHYVLBNG30", "GOLDMAN SACHS GROUP INC") is False
+    assert await c.lei_is_current("00000000000000000001", "Acme Inc.") is False
+    assert await c.lei_is_current("00000000000000000002", "Acme L.L.C.") is True
+
+
+async def test_gleif_lei_is_current_accepts_alt_language_and_translit_but_not_trading_name(
+    monkeypatch,
+):
+    c = GleifClient()
+    sony_alt_lang = {
+        "data": {
+            "attributes": {
+                "entity": {
+                    "legalName": {"name": "ソニーグループ株式会社"},
+                    "status": "ACTIVE",
+                    "otherNames": [
+                        {
+                            "name": "Sony Group Corporation",
+                            "type": "ALTERNATIVE_LANGUAGE_LEGAL_NAME",
+                        }
+                    ],
+                },
+                "registration": {"status": "ISSUED"},
+            }
+        }
+    }
+    translit_rec = {
+        "data": {
+            "attributes": {
+                "entity": {
+                    "legalName": {"name": "АКЦИОНЕРНОЕ ОБЩЕСТВО"},
+                    "status": "ACTIVE",
+                    "transliteratedOtherNames": [
+                        {
+                            "name": "Example Holdings Corporation",
+                            "type": "PREFERRED_ASCII_TRANSLITERATED_LEGAL_NAME",
+                        }
+                    ],
+                },
+                "registration": {"status": "ISSUED"},
+            }
+        }
+    }
+    trading_only = {
+        "data": {
+            "attributes": {
+                "entity": {
+                    "legalName": {"name": "Toyota Motor Europe NV/SA"},
+                    "status": "ACTIVE",
+                    "otherNames": [
+                        {
+                            "name": "Toyota Motor Corporation",
+                            "type": "TRADING_OR_OPERATING_NAME",
+                        }
+                    ],
+                },
+                "registration": {"status": "ISSUED"},
+            }
+        }
+    }
+    fake, _ = _canned([sony_alt_lang, translit_rec, trading_only])
+    monkeypatch.setattr(c, "_request_json", fake)
+    assert await c.lei_is_current("529900R5WX9N2OI2N910", "Sony Group Corp") is True
+    assert await c.lei_is_current("00000000000000000003", "Example Holdings Corp") is True
+    assert await c.lei_is_current("21380076YXF6KFRJMP45", "Toyota Motor Corp") is False
+
+
+def _gleif_record(name, *, lei_code="", status="ACTIVE", registration="ISSUED"):
+    return {
+        "attributes": {
+            "lei": lei_code,
+            "entity": {"legalName": {"name": name}, "status": status},
+            "registration": {"status": registration},
+        }
+    }
+
+
+async def test_gleif_lei_is_current_accepts_late_renewal_but_not_closed_records(monkeypatch):
+    c = GleifClient()
+    name = "NORTHROP GRUMMAN CORPORATION"
+    records = [
+        _gleif_record(name, registration="LAPSED"),
+        _gleif_record(name, registration="PENDING_TRANSFER"),
+        _gleif_record(name, registration="PENDING_ARCHIVAL"),
+        _gleif_record(name, registration="RETIRED"),
+        _gleif_record(name, registration="DUPLICATE"),
+        _gleif_record(name, status="INACTIVE", registration="LAPSED"),
+    ]
+    fake, _ = _canned([{"data": record} for record in records])
+    monkeypatch.setattr(c, "_request_json", fake)
+    results = [
+        await c.lei_is_current("RIMU48P07456QXSO0R61", "NORTHROP GRUMMAN CORP") for _ in records
+    ]
+    assert results == [True, True, True, False, False, False]
+
+
+async def test_gleif_lei_is_current_ignores_apostrophes(monkeypatch):
+    c = GleifClient()
+    cases = [
+        ("O'Reilly Automotive, Inc.", "O REILLY AUTOMOTIVE INC"),
+        ("O\u2019Reilly Automotive, Inc.", "OREILLY AUTOMOTIVE INC"),
+        ("MCDONALD'S CORPORATION", "MCDONALDS CORP"),
+    ]
+    fake, _ = _canned([{"data": _gleif_record(gleif_name)} for gleif_name, _ in cases])
+    monkeypatch.setattr(c, "_request_json", fake)
+    for _, sec_title in cases:
+        assert await c.lei_is_current("549300K2RLMQL149Q332", sec_title) is True
+
+
+async def test_gleif_lei_by_name_finds_the_full_legal_form_of_an_abbreviated_title(monkeypatch):
+    c = GleifClient()
+    payload = {
+        "data": [
+            _gleif_record("ORACLE CORPORATION", lei_code="1Z4GXXU7ZHVWFCD8TV52"),
+            _gleif_record("Oracle Corporation UK Limited", lei_code="254900H5XMH7XWWGM795"),
+        ]
+    }
+    fake, calls = _canned([payload])
+    monkeypatch.setattr(c, "_request_json", fake)
+    assert await c.lei_by_name("ORACLE CORP") == "1Z4GXXU7ZHVWFCD8TV52"
+    assert calls[0][2]["params"]["filter[entity.names]"] == "ORACLE CORP,oracle corporation"
+
+
+async def test_gleif_lei_is_current_keeps_word_boundaries_but_joins_initials(monkeypatch):
+    c = GleifClient()
+    cases = [
+        ("FirstBank", "First Bank", False),
+        ("Heineken Holding N.V.", "HEINEKEN HOLDING N V", True),
+        ("C.H. Robinson Worldwide, Inc.", "C. H. ROBINSON WORLDWIDE, INC.", True),
+        ("U.S. BANCORP", "US BANCORP", True),
+    ]
+    fake, _ = _canned([{"data": _gleif_record(gleif_name)} for gleif_name, _, _ in cases])
+    monkeypatch.setattr(c, "_request_json", fake)
+    for _, sec_title, expected in cases:
+        assert await c.lei_is_current("549300OBO7DOF2KOP535", sec_title) is expected
+
+
+async def test_gleif_lei_by_name_matches_an_alternative_language_legal_name(monkeypatch):
+    c = GleifClient()
+    sony = _gleif_record("ソニーグループ株式会社", lei_code="529900R5WX9N2OI2N910")
+    sony["attributes"]["entity"]["otherNames"] = [
+        {"name": "Sony Group Corporation", "type": "ALTERNATIVE_LANGUAGE_LEGAL_NAME"}
+    ]
+    fake, calls = _canned([{"data": [sony]}])
+    monkeypatch.setattr(c, "_request_json", fake)
+    assert await c.lei_by_name("Sony Group Corp") == "529900R5WX9N2OI2N910"
+    assert calls[0][2]["params"]["filter[entity.names]"] == "Sony Group Corp,sony group corporation"

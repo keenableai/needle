@@ -167,7 +167,6 @@ async def run_ndcg(
     k: int = NDCG_K,
     judge_concurrency: int = 8,
     max_content_chars: int = DEFAULT_MAX_CONTENT_CHARS,
-    concurrent_search: bool = False,
 ) -> dict[str, Any]:
     names = list(engines)
     judge_sem = asyncio.Semaphore(judge_concurrency)
@@ -219,12 +218,7 @@ async def run_ndcg(
         )
 
     searches_by_query, profiles = await asyncio.gather(
-        search_all(
-            engines,
-            [q.text for q in queries],
-            num_results=num_results,
-            concurrent_search=concurrent_search,
-        ),
+        search_all(engines, [q.text for q in queries], num_results=num_results),
         asyncio.gather(*[classify(q) for q in queries]),
     )
     query_outs = await asyncio.gather(

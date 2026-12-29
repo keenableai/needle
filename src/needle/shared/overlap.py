@@ -23,12 +23,14 @@ def _engine_sets(
 
 FAMILIES = {
     "keenable-realtime": "keenable",
+    "keenable-lite": "keenable",
     "exa-instant": "exa",
     "exa-lite": "exa",
     "parallel-turbo": "parallel",
     "parallel-fast": "parallel",
     "perplexity-fast": "perplexity",
     "brave-llmcontext": "brave",
+    "octen-premier": "octen",
 }
 
 

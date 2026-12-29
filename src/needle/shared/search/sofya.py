@@ -1,12 +1,9 @@
-import re
 from collections.abc import Iterable, Sequence
 from datetime import UTC, date, datetime
 from typing import Any
 
-import idna
-
 from needle.shared.search.base import HttpSearchClient, SearchResult
-from needle.shared.search.queryops import QueryOps, parse_ops
+from needle.shared.search.queryops import QueryOps, normalize_domain_host, parse_ops
 
 BASE_URL = "https://sofya.co"
 SEARCH_DEPTH = "snippets"
@@ -14,11 +11,8 @@ MAX_QUERY_CHARS = 2048
 MIN_RESULTS = 1
 MAX_RESULTS = 20
 MAX_DOMAINS = 10
-MAX_DOMAIN_CHARS = 253
 MIN_DATE = date(2000, 1, 1)
 RATE_LIMIT_RPS = 30
-
-_HOST_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$")
 
 
 def _text(value: object) -> str | None:
@@ -26,24 +20,7 @@ def _text(value: object) -> str | None:
 
 
 def normalize_domain(value: str) -> str:
-    host = value.strip().lower()
-    if "://" in host:
-        host = host.split("://", 1)[1]
-    host = host.split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
-    if "@" in host:
-        host = host.rsplit("@", 1)[1]
-    host = host.split(":", 1)[0]
-    if host.startswith("*."):
-        host = host[2:]
-    host = host.strip(".")
-    if host.startswith("www."):
-        host = host[4:]
-    host = host.strip(".")
-    try:
-        host = idna.encode(host, uts46=True).decode("ascii")
-    except UnicodeError:
-        return ""
-    return host if len(host) <= MAX_DOMAIN_CHARS and _HOST_RE.match(host) else ""
+    return normalize_domain_host(value, strip_www=True)
 
 
 def split_negated_sites(text: str) -> tuple[str, list[str]]:

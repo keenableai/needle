@@ -1,3 +1,5 @@
+import pytest
+
 from needle.shared.overlap import (
     compact_daily,
     independence_totals,
@@ -118,6 +120,24 @@ def test_uniqueness_ignores_same_family_engines():
     assert by_engine["exa"]["total_urls"] == 2
     assert by_engine["exa-instant"]["unique_urls"] == 1
     assert by_engine["exa-lite"]["unique_urls"] == 1
+    assert by_engine["google"]["unique_urls"] == 0
+
+
+@pytest.mark.parametrize(
+    "engine,variant",
+    [("keenable-realtime", "keenable-lite"), ("octen", "octen-premier")],
+)
+def test_uniqueness_treats_engine_variants_as_one_family(engine, variant):
+    report = _report(
+        {
+            engine: [_pq(["https://a.com", "https://b.com"])],
+            variant: [_pq(["https://a.com"])],
+            "google": [_pq(["https://b.com"])],
+        }
+    )
+    by_engine = {r["engine"]: r for r in uniqueness_rows(report, ts="t")}
+    assert by_engine[engine]["unique_urls"] == 1
+    assert by_engine[variant]["unique_urls"] == 1
     assert by_engine["google"]["unique_urls"] == 0
 
 

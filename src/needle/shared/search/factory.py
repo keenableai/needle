@@ -16,7 +16,7 @@ from needle.shared.search.jina import JinaClient
 from needle.shared.search.kagi import KagiClient
 from needle.shared.search.keenable import KeenableClient
 from needle.shared.search.linkup import LinkupClient
-from needle.shared.search.octen import OctenClient
+from needle.shared.search.octen import OctenClient, OctenPremierClient
 from needle.shared.search.parallel import ParallelClient
 from needle.shared.search.perplexity import PerplexityClient
 from needle.shared.search.searchapi import SearchApiClient
@@ -92,6 +92,10 @@ def _build_octen(api_key: str | None, snippet_chars: int) -> SearchClient:
     return OctenClient(api_key=api_key or "")
 
 
+def _build_octen_premier(api_key: str | None, snippet_chars: int) -> SearchClient:
+    return OctenPremierClient(api_key=api_key or "")
+
+
 def _build_ceramic(api_key: str | None, snippet_chars: int) -> SearchClient:
     return CeramicClient(api_key=api_key or "", description_chars=snippet_chars)
 
@@ -117,7 +121,7 @@ def _build_you(api_key: str | None, snippet_chars: int) -> SearchClient:
 
 
 def _build_firecrawl(api_key: str | None, snippet_chars: int) -> SearchClient:
-    return FirecrawlClient(api_key=api_key or "")
+    return FirecrawlClient(api_key=api_key or "", snippet_chars=snippet_chars)
 
 
 def _build_kagi(api_key: str | None, snippet_chars: int) -> SearchClient:
@@ -167,6 +171,9 @@ ENGINES: dict[str, EngineSpec] = {
     "keenable-realtime": EngineSpec(
         key_env="KEENABLE_API_KEY", key_required=False, build=_build_keenable("realtime")
     ),
+    "keenable-lite": EngineSpec(
+        key_env="KEENABLE_API_KEY", key_required=True, build=_build_keenable("lite")
+    ),
     "exa": EngineSpec(key_env="EXA_API_KEY", key_required=True, build=_build_exa("auto")),
     "exa-instant": EngineSpec(
         key_env="EXA_API_KEY", key_required=True, build=_build_exa("instant")
@@ -199,6 +206,9 @@ ENGINES: dict[str, EngineSpec] = {
     "linkup": EngineSpec(key_env="LINKUP_API_KEY", key_required=True, build=_build_linkup),
     "tinyfish": EngineSpec(key_env="TINYFISH_API_KEY", key_required=True, build=_build_tinyfish),
     "octen": EngineSpec(key_env="OCTEN_API_KEY", key_required=True, build=_build_octen),
+    "octen-premier": EngineSpec(
+        key_env="OCTEN_API_KEY", key_required=True, build=_build_octen_premier
+    ),
     "ceramic": EngineSpec(key_env="CERAMIC_API_KEY", key_required=True, build=_build_ceramic),
     "yep": EngineSpec(key_env="YEP_API_KEY", key_required=True, build=_build_yep),
     "you": EngineSpec(key_env="YOU_API_KEY", key_required=True, build=_build_you),

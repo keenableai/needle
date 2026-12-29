@@ -26,6 +26,7 @@ from needle.shared.search import (
     KeenableClient,
     LinkupClient,
     OctenClient,
+    OctenPremierClient,
     ParallelClient,
     PerplexityClient,
     SearchApiClient,
@@ -557,7 +558,7 @@ async def test_firecrawl_maps_fields_and_builds_body(monkeypatch):
             ]
         },
     }
-    c = FirecrawlClient(api_key="k")
+    c = FirecrawlClient(api_key="k", snippet_chars=2000)
     fake, calls = _canned(payload)
     monkeypatch.setattr(c, "_request_json", fake)
 
@@ -569,23 +570,327 @@ async def test_firecrawl_maps_fields_and_builds_body(monkeypatch):
     assert calls["method"] == "POST"
     assert calls["url"] == "https://api.firecrawl.dev/v2/search"
     assert calls["json"] == {
-        "query": "acme filing site:sec.gov",
+        "query": "acme filing",
         "limit": 5,
         "sources": ["web"],
-        "tbs": "cdr:1,cd_min:6/1/2026,cd_max:6/30/2026",
+        "includeDomains": ["sec.gov"],
+        "date": {"from": "2026-06-01", "to": "2026-06-30"},
+        "highlights": {"maxCharacters": 2000},
     }
     assert calls["headers"] == {"Authorization": "Bearer k"}
 
 
-async def test_firecrawl_clamps_limit_and_skips_tbs_without_dates(monkeypatch):
+async def test_firecrawl_clamps_limit_highlights_and_query(monkeypatch):
+    c = FirecrawlClient(api_key="k", snippet_chars=50)
+    fake, calls = _canned({"success": True, "data": {"web": []}})
+    monkeypatch.setattr(c, "_request_json", fake)
+
+    results, err = await c.search("word " * 150, num_results=200)
+    assert err is None
+    assert results == []
+    assert len(calls["json"]["query"]) <= 500
+    assert calls["json"]["limit"] == 100
+    assert calls["json"]["sources"] == ["web"]
+    assert calls["json"]["highlights"] == {"maxCharacters": 100}
+    assert "date" not in calls["json"]
+    assert "includeDomains" not in calls["json"]
+
+
+async def test_firecrawl_omits_highlights_when_uncapped_and_handles_edge_queries(monkeypatch):
     c = FirecrawlClient(api_key="k")
     fake, calls = _canned({"success": True, "data": {"web": []}})
     monkeypatch.setattr(c, "_request_json", fake)
 
-    results, err = await c.search("hi", num_results=200)
+    results, err = await c.search("site:sec.gov")
+    assert err is None and results == []
+    assert calls["json"] == {
+        "query": "site:sec.gov",
+        "limit": 10,
+        "sources": ["web"],
+        "includeDomains": ["sec.gov"],
+    }
+
+    called = False
+
+    async def fail_send(*args, **kwargs):
+        nonlocal called
+        called = True
+        return None, None
+
+    monkeypatch.setattr(c, "_request_json", fail_send)
+    results, err = await c.search("acme after:2026-07-01 before:2026-06-01")
+    assert err is None and results == [] and not called
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"success": False, "error": "rate limit"},
+        {"success": False},
+        {"success": True, "data": {"web": "bad"}},
+        {"success": True, "data": {"web": None}},
+        {"success": True, "data": {"web": [{"url": ["https://example.com"]}]}},
+    ],
+)
+async def test_firecrawl_rejects_unsuccessful_or_malformed_payload(monkeypatch, bad):
+    c = FirecrawlClient(api_key="k")
+
+    async def fake_send(method, url, **kwargs):
+        return httpx.Response(200, json=bad), 12.0, None
+
+    monkeypatch.setattr(c, "_send", fake_send)
+    results, err = await c.search("hello")
+    assert results is None and err is not None
+    assert c.latencies_ms == []
+
+
+async def test_firecrawl_merges_additional_results_and_enrichments(monkeypatch):
+    payload = {
+        "success": True,
+        "data": {
+            "web": [
+                {"url": "https://w1", "title": "W1", "description": "dw1"},
+                {"url": "https://w2", "title": "W2", "description": "dw2"},
+                {"url": "https://w3", "title": "W3", "description": "dw3"},
+            ],
+            "additionalResults": [
+                {
+                    "type": "company",
+                    "role": "enrichment",
+                    "attachedToUrl": "https://w1",
+                    "summary": "company fact",
+                },
+                {
+                    "type": "stock",
+                    "role": "enrichment",
+                    "attachedToUrl": "https://w1",
+                    "summary": "stock fact",
+                },
+                {"type": "paper", "url": "https://w3", "title": "Dup W3", "summary": "dup3"},
+                {
+                    "type": "paper",
+                    "url": "https://w1?utm_source=feed",
+                    "title": "UTM Dup W1",
+                    "summary": "dup1",
+                },
+                {"type": "paper", "url": "https://p1", "title": "P1", "summary": "sp1"},
+            ],
+        },
+    }
+    c = FirecrawlClient(api_key="k")
+    fake, _ = _canned(payload)
+    monkeypatch.setattr(c, "_request_json", fake)
+
+    results, err = await c.search("paper query", num_results=4)
     assert err is None
-    assert results == []
-    assert calls["json"] == {"query": "hi", "limit": 100, "sources": ["web"]}
+    assert [r.url for r in results] == ["https://w1", "https://w2", "https://w3", "https://p1"]
+    assert results[0].snippet == "company fact\nstock fact\ndw1"
+    assert results[2].title == "W3" and results[2].snippet == "dw3"
+    assert results[3].title == "P1" and results[3].snippet == "sp1"
+
+    results, err = await c.search("paper query", num_results=3)
+    assert err is None
+    assert [r.url for r in results] == ["https://w1", "https://w2", "https://w3"]
+
+
+@pytest.mark.parametrize(
+    ("additional", "expected_extra"),
+    [
+        (None, []),
+        ("bad", []),
+        ([None, "junk", {"url": ["https://p1"]}, {"title": "no url"}], []),
+        ([{"url": "https://p1", "title": 3, "summary": {"bad": 1}}], ["https://p1"]),
+        ([{"role": "enrichment", "attachedToUrl": ["https://w1"], "summary": "x"}], []),
+    ],
+)
+async def test_firecrawl_keeps_web_results_when_additional_results_are_malformed(
+    monkeypatch, additional, expected_extra
+):
+    payload = {
+        "success": True,
+        "data": {
+            "web": [{"url": "https://w1", "title": "W1", "description": "dw1"}],
+            "additionalResults": additional,
+        },
+    }
+    c = FirecrawlClient(api_key="k")
+
+    async def fake_send(method, url, **kwargs):
+        return httpx.Response(200, json=payload), 12.0, None
+
+    monkeypatch.setattr(c, "_send", fake_send)
+    results, err = await c.search("hello")
+    assert err is None
+    assert [r.url for r in results] == ["https://w1", *expected_extra]
+    assert results[0].snippet == "dw1"
+    assert all(r.title is None and r.snippet is None for r in results[1:])
+
+
+async def test_firecrawl_limits_additional_results_to_requested_sites(monkeypatch):
+    payload = {
+        "success": True,
+        "data": {
+            "web": [{"url": "https://sec.gov/w", "title": "W", "description": "d"}],
+            "additionalResults": [
+                {"url": "https://other.com/p"},
+                {"url": "https://notsec.gov/p"},
+                {"url": "https://sec.gov.evil.com/p"},
+                {"url": "https://data.sec.gov/p"},
+                {"url": "https://www.sec.gov/p"},
+            ],
+        },
+    }
+    c = FirecrawlClient(api_key="k")
+    fake, _ = _canned(payload)
+    monkeypatch.setattr(c, "_request_json", fake)
+
+    results, err = await c.search("acme filing site:sec.gov")
+    assert err is None
+    assert [r.url for r in results] == [
+        "https://sec.gov/w",
+        "https://data.sec.gov/p",
+        "https://www.sec.gov/p",
+    ]
+
+
+async def test_firecrawl_enrichment_survives_the_snippet_cap(monkeypatch):
+    payload = {
+        "success": True,
+        "data": {
+            "web": [{"url": "https://w1", "title": "W1", "description": "x" * 2000}],
+            "additionalResults": [
+                {"role": "enrichment", "attachedToUrl": "https://w1", "summary": "FACT"}
+            ],
+        },
+    }
+    c = FirecrawlClient(api_key="k", snippet_chars=2000)
+    fake, _ = _canned(payload)
+    monkeypatch.setattr(c, "_request_json", fake)
+
+    results, err = await c.search("hello")
+    assert err is None
+    assert "FACT" in search_base.capped_snippet(results[0], 2000)
+
+
+@pytest.mark.parametrize(
+    ("query", "sent_text", "sent_domains"),
+    [
+        ('jaguar -"used car"', 'jaguar -"used car"', None),
+        ('intitle:"annual report" acme', 'intitle:"annual report" acme', None),
+        ('foo ("bar baz") qux', 'foo ("bar baz") qux', None),
+        ('-intitle:"used car" site:a.com', '-intitle:"used car"', ["a.com"]),
+        ('27" monitor site:bestbuy.com 32" curved', '27" monitor 32" curved', ["bestbuy.com"]),
+        ('"open phrase site:a.com', '"open phrase', ["a.com"]),
+        ("site:gov climate report", "site:gov climate report", None),
+        ("climate site:*.gov", "climate site:*.gov", None),
+        ("filings site:sec.gov, 10-K", "filings site:sec.gov, 10-K", None),
+        ("filings site:localhost site:sec.gov", "filings site:localhost", ["sec.gov"]),
+    ],
+)
+async def test_firecrawl_sends_quotes_and_unmapped_sites_unchanged(
+    monkeypatch, query, sent_text, sent_domains
+):
+    c = FirecrawlClient(api_key="k")
+    fake, calls = _canned({"success": True, "data": {"web": []}})
+    monkeypatch.setattr(c, "_request_json", fake)
+
+    results, err = await c.search(query)
+    assert err is None and results == []
+    assert calls["json"]["query"] == sent_text
+    assert calls["json"].get("includeDomains") == sent_domains
+
+
+async def test_firecrawl_normalizes_domains_validates_empty_queries_and_preserves_ctor(monkeypatch):
+    c = FirecrawlClient(
+        api_key="k",
+        snippet_chars=2000,
+        base_url="http://localhost:3002/",
+        max_concurrency=2,
+    )
+    assert c.base_url == "http://localhost:3002"
+    fake, calls = _canned({"success": True, "data": {"web": []}})
+    monkeypatch.setattr(c, "_request_json", fake)
+
+    results, err = await c.search("filings site:https://sec.gov:443/Archives site:bücher.example")
+    assert err is None and results == []
+    assert calls["json"]["includeDomains"] == ["sec.gov", "xn--bcher-kva.example"]
+
+    quoted_query = '"configure site:localhost locally"'
+    results, err = await c.search(quoted_query)
+    assert err is None and results == []
+    assert calls["json"]["query"] == quoted_query
+    assert "includeDomains" not in calls["json"]
+
+    mixed_query = '"compare site:localhost with site:example.org locally" site:sec.gov'
+    results, err = await c.search(mixed_query)
+    assert err is None and results == []
+    assert calls["json"]["query"] == '"compare site:localhost with site:example.org locally"'
+    assert calls["json"]["includeDomains"] == ["sec.gov"]
+
+    for bad_query in ("after:2026-06-01", "   "):
+        results, err = await c.search(bad_query)
+        assert results is None
+        assert err is not None and err["error_type"] == "invalid_query"
+
+
+async def test_firecrawl_enrichments_match_exact_url_and_web_dups_stay_intact(monkeypatch):
+    web_rows = [
+        {"url": "https://example.org/report", "title": "Default", "description": "d0"},
+        {
+            "url": "https://example.org/report?utm_source=feed",
+            "title": "UTM",
+            "description": "d1",
+        },
+        {"url": "https://example.org:8443/report", "title": "Port", "description": "d2"},
+    ]
+    base_payload = {"success": True, "data": {"web": web_rows}}
+    with_dup_supp = {
+        "success": True,
+        "data": {
+            "web": web_rows,
+            "additionalResults": [
+                {
+                    "type": "company",
+                    "role": "enrichment",
+                    "attachedToUrl": "https://example.org:8443/report",
+                    "summary": "port-only fact",
+                },
+                {
+                    "type": "paper",
+                    "url": "https://example.org/report",
+                    "title": "Dup",
+                    "summary": "dup",
+                },
+            ],
+        },
+    }
+    c = FirecrawlClient(api_key="k")
+    fake_base, _ = _canned(base_payload)
+    monkeypatch.setattr(c, "_request_json", fake_base)
+    base_results, err = await c.search("report", num_results=3)
+    assert err is None
+
+    fake_supp, _ = _canned(with_dup_supp)
+    monkeypatch.setattr(c, "_request_json", fake_supp)
+    supp_results, err = await c.search("report", num_results=3)
+    assert err is None
+
+    assert [r.url for r in supp_results] == [r.url for r in base_results]
+    assert supp_results[0].snippet == "d0"
+    assert supp_results[2].snippet == "port-only fact\nd2"
+
+
+async def test_firecrawl_factory_forwards_snippet_chars_to_highlights(monkeypatch):
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "fk")
+    clients = build_search_clients(["firecrawl"], snippet_chars=1234)
+    client = clients["firecrawl"]
+    assert isinstance(client, FirecrawlClient)
+    fake, calls = _canned({"success": True, "data": {"web": []}})
+    monkeypatch.setattr(client, "_request_json", fake)
+
+    results, err = await client.search("factory budget check")
+    assert err is None and results == []
+    assert calls["json"]["highlights"] == {"maxCharacters": 1234}
 
 
 async def test_kagi_maps_fields_and_builds_body(monkeypatch):
@@ -804,7 +1109,14 @@ async def test_context_omits_freshness_for_future_after(monkeypatch):
     assert "freshness" not in calls["json"]
 
 
-async def test_octen_maps_fields_and_builds_body(monkeypatch):
+@pytest.mark.parametrize(
+    ("client_cls", "engine", "url"),
+    [
+        (OctenClient, "octen", "https://api.octen.ai/search"),
+        (OctenPremierClient, "octen-premier", "https://api.octen.ai/search-premier"),
+    ],
+)
+async def test_octen_maps_fields_and_builds_body(monkeypatch, client_cls, engine, url):
     payload = {
         "data": {
             "query": "hi",
@@ -822,7 +1134,8 @@ async def test_octen_maps_fields_and_builds_body(monkeypatch):
         "code": 0,
         "msg": "success",
     }
-    c = OctenClient(api_key="k")
+    c = client_cls(api_key="k")
+    assert c.engine == engine
     fake, calls = _canned(payload)
     monkeypatch.setattr(c, "_request_json", fake)
 
@@ -834,7 +1147,7 @@ async def test_octen_maps_fields_and_builds_body(monkeypatch):
     assert results[1].title is None
     assert results[1].snippet is None
     assert results[1].published_date is None
-    assert calls["url"] == "https://api.octen.ai/search"
+    assert calls["url"] == url
     assert calls["json"] == {
         "query": "hi",
         "count": 5,
@@ -912,10 +1225,10 @@ async def test_deepseek_clips_query_and_keeps_operators(monkeypatch):
     monkeypatch.setattr(c, "_request_json", fake)
 
     await c.search(
-        " ".join(f"word{i}" for i in range(40)) + " site:sec.gov site:x.com after:2026-06-01"
+        " ".join(f"word{i}" for i in range(2000)) + " site:sec.gov site:x.com after:2026-06-01"
     )
     q = calls["json"]["query"]
-    assert len(q) <= 128
+    assert 9_900 < len(q) <= 10_000
     assert q.startswith("word0 word1 ")
     assert q.endswith(" site:sec.gov OR site:x.com lang:en after:2026-06-01")
 
@@ -2034,6 +2347,7 @@ def test_factory_builds_new_engines(monkeypatch):
             "perplexity",
             "perplexity-fast",
             "octen",
+            "octen-premier",
             "ceramic",
             "you",
             "firecrawl",
@@ -2068,6 +2382,8 @@ def test_factory_builds_new_engines(monkeypatch):
     assert clients["perplexity-fast"].search_type == "fast"
     assert isinstance(clients["octen"], OctenClient)
     assert clients["octen"].api_key == "ok"
+    assert isinstance(clients["octen-premier"], OctenPremierClient)
+    assert clients["octen-premier"].api_key == "ok"
     assert isinstance(clients["ceramic"], CeramicClient)
     assert isinstance(clients["claude-search"], ClaudeSearchClient)
     assert clients["claude-search"].api_key == "ak"
@@ -2103,7 +2419,17 @@ def test_factory_builds_new_engines(monkeypatch):
     assert clients["sofya"].snippet_chars == 0
 
 
+def test_factory_requires_a_key_for_keenable_lite_only(monkeypatch):
+    monkeypatch.delenv("KEENABLE_API_KEY", raising=False)
+    clients = build_search_clients(["keenable", "keenable-realtime"])
+    assert clients["keenable"].api_key is None
+    assert clients["keenable-realtime"].api_key is None
+    with pytest.raises(ValueError, match="KEENABLE_API_KEY"):
+        build_search_clients(["keenable-lite"])
+
+
 def test_factory_builds_engine_variants(monkeypatch):
+    monkeypatch.setenv("KEENABLE_API_KEY", "kk")
     monkeypatch.setenv("EXA_API_KEY", "ek")
     monkeypatch.setenv("PARALLEL_API_KEY", "pk")
     monkeypatch.setenv("BRAVE_API_KEY", "bk")
@@ -2113,6 +2439,7 @@ def test_factory_builds_engine_variants(monkeypatch):
         [
             "keenable",
             "keenable-realtime",
+            "keenable-lite",
             "exa",
             "exa-instant",
             "exa-lite",
@@ -2130,6 +2457,9 @@ def test_factory_builds_engine_variants(monkeypatch):
     assert clients["keenable"].mode == "pro"
     assert clients["keenable"].snippet_chars == 500
     assert clients["keenable-realtime"].mode == "realtime"
+    assert isinstance(clients["keenable-lite"], KeenableClient)
+    assert clients["keenable-lite"].mode == "lite"
+    assert clients["keenable-lite"].snippet_chars == 500
     assert isinstance(clients["exa-instant"], ExaClient)
     assert clients["exa"].search_type == "auto"
     assert clients["exa-instant"].search_type == "instant"
@@ -2190,24 +2520,57 @@ def _counting_engines():
     return {name: _CountingClient(name, counters) for name in ("e1", "e2")}, counters
 
 
-async def test_search_all_is_serial_and_text_major():
+async def test_search_all_overlaps_and_keeps_order():
     engines, counters = _counting_engines()
     rows = await search_all(engines, ["a", "b"], num_results=5)
-    assert counters["peak"] == 1
+    assert counters["peak"] > 1
     assert len(rows) == 2 and all(len(row) == 2 for row in rows)
     assert rows[0][0].error is None and rows[0][0].results[0].url == "https://e1/a"
     assert rows[1][1].results[0].url == "https://e2/b"
     assert await search_all({}, ["a", "b"], num_results=5) == [[], []]
 
 
-async def test_search_all_concurrent_overlaps_and_keeps_order():
-    engines, counters = _counting_engines()
-    rows = await search_all(engines, ["a", "b"], num_results=5, concurrent_search=True)
-    assert counters["peak"] > 1
-    assert len(rows) == 2 and all(len(row) == 2 for row in rows)
-    assert rows[0][0].error is None and rows[0][0].results[0].url == "https://e1/a"
-    assert rows[1][1].results[0].url == "https://e2/b"
-    assert await search_all({}, ["a"], num_results=5, concurrent_search=True) == [[]]
+async def test_search_all_does_not_hold_an_engine_back_for_a_slower_one():
+    fast_finished = asyncio.Event()
+
+    class Slow:
+        async def search(self, query, *, num_results):
+            await fast_finished.wait()
+            return [], None
+
+    class Fast:
+        seen = 0
+
+        async def search(self, query, *, num_results):
+            self.seen += 1
+            if self.seen == 3:
+                fast_finished.set()
+            return [], None
+
+    engines = {"slow": Slow(), "fast": Fast()}
+    rows = await asyncio.wait_for(search_all(engines, ["a", "b", "c"], num_results=5), timeout=5)
+    assert [len(row) for row in rows] == [2, 2, 2]
+
+
+async def test_search_all_stops_the_other_searches_when_one_raises():
+    stopped = asyncio.Event()
+
+    class Blocked:
+        async def search(self, query, *, num_results):
+            try:
+                await asyncio.Event().wait()
+            finally:
+                stopped.set()
+
+    class Broken:
+        async def search(self, query, *, num_results):
+            await asyncio.sleep(0)
+            raise ValueError("bad payload")
+
+    engines = {"blocked": Blocked(), "broken": Broken()}
+    with pytest.raises(ExceptionGroup):
+        await asyncio.wait_for(search_all(engines, ["a"], num_results=5), timeout=5)
+    assert stopped.is_set()
 
 
 def test_is_archive_url_needs_our_host_and_path_root():
@@ -2394,6 +2757,11 @@ async def test_backoff_holds_the_concurrency_slot(monkeypatch):
 
 def test_tinyfish_stays_under_its_rate_limit():
     assert TinyFishClient.min_interval_s >= 60 / 30
+
+
+def test_octen_premier_stays_under_its_rate_limit():
+    assert OctenPremierClient.min_interval_s >= 1 / 2
+    assert OctenClient.min_interval_s == 0.0
 
 
 async def test_non_retryable_status_fails_fast(monkeypatch):
@@ -2665,6 +3033,17 @@ async def test_brave_freshness_fills_open_ends(monkeypatch):
             },
         ),
         (
+            lambda: OctenPremierClient(api_key="k"),
+            {"data": {"results": []}},
+            "json",
+            {
+                "query": "acme filing",
+                "include_domains": ["sec.gov"],
+                "start_time": "2026-06-01T00:00:00Z",
+                "end_time": "2026-06-30T23:59:59Z",
+            },
+        ),
+        (
             lambda: EpochalClient(api_key="k"),
             {"results": []},
             "json",
@@ -2856,7 +3235,7 @@ async def test_queried_at_is_isolated_across_concurrent_searches():
         "slow": _StampClient("slow", _StampHttp(delay_s=0.05)),
         "fast": _StampClient("fast", _StampHttp()),
     }
-    rows = await search_all(engines, ["a", "b"], num_results=5, concurrent_search=True)
+    rows = await search_all(engines, ["a", "b"], num_results=5)
     for qi in (0, 1):
         assert rows[qi][0].queried_at == engines["slow"].http.stamps[qi]
         assert rows[qi][1].queried_at == engines["fast"].http.stamps[qi]

@@ -20,6 +20,7 @@ from needle.shared.cli import (
 )
 from needle.shared.io import serialize_row, write_json, write_jsonl
 from needle.shared.llm import resolve_llm_model
+from needle.shared.redact import drop_listed
 from needle.shared.search import DEFAULT_SNIPPET_CHARS
 
 DEFAULT_COURTS = "scotus,ca1,ca2,ca3,ca4,ca5,ca6,ca7,ca8,ca9,ca10,ca11,cadc,cafc"
@@ -96,6 +97,7 @@ class Legal:
                 await aclose_all(courtlistener, ecfr, llm)
 
         rows, stats = asyncio.run(_go())
+        rows = drop_listed(rows)
         write_jsonl([serialize_row(r) for r in rows], out)
         print(
             f"legal: {stats.caselaw_rows + stats.code_rows} queries "

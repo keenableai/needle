@@ -83,6 +83,7 @@
     --series-27: #AA00FF;
     --series-28: #B05A00;
     --series-29: #3A4A7A;
+    --series-30: #039855;
   }
   @media screen {
     [data-theme="dark"] {
@@ -128,6 +129,7 @@
       --series-27: #EA80FC;
       --series-28: #FFB86C;
       --series-29: #D8B76A;
+      --series-30: #039855;
     }
   }
   * { box-sizing: border-box; }
@@ -848,7 +850,7 @@
         on the judged verticals, the known-item gold hit on the known-answer
         verticals); the URLs column counts unique relevant URLs / all URLs
         the engine returned; same-family engines (Exa/Exa-instant,
-        Parallel Advanced/Parallel Turbo/Parallel Fast) do not count against each other</div>
+        Parallel Advanced/Parallel Turbo/Parallel Fast, Octen/Octen Premier) do not count against each other</div>
       <div id="uniqueness-table" class="bar-table"></div>
     </div>
   </div>
@@ -947,7 +949,7 @@
     <h2>Appendix C — comparison protocol</h2>
     <div class="sub">the fairness rules behind every number on this page</div>
     <div class="prose">
-      <p>We send each engine in a run the same query text. We pin the per-engine request shapes in git (Appendix F). Each engine has one request in flight at a time, two on <span class="vert" data-vert="scholar"></span>, so the latency percentiles are comparable across engines. On <span class="vert" data-vert="news"></span>, <span class="vert" data-vert="agentic_rare"></span> and <span class="vert" data-vert="scholar"></span> the runner queries all engines in parallel; on <span class="vert" data-vert="finance"></span> and <span class="vert" data-vert="legal"></span> it queries them one after another. We do not time each engine's connection warm-up, the requests that open its first connections in a run: they pay one-time connection setup and, in a parallel run, every engine starting at once. The latency figures therefore show performance on repeated requests. A later request that has to reconnect is timed, and reports count it in <code>latency.reconnects</code>. Engines see the live web minutes apart in a run, not at the same instant.</p>
+      <p>We send each engine in a run the same query text. We pin the per-engine request shapes in git (Appendix F). Each engine has one request in flight at a time, two on <span class="vert" data-vert="scholar"></span>, so the latency percentiles are comparable across engines. The runner queries all engines in parallel. Until late December 2026 it queried them one after another on <span class="vert" data-vert="finance"></span> and <span class="vert" data-vert="legal"></span>, so older latency samples there include more reconnects for engines that close idle connections, and a 7-day window that spans the change mixes both. We do not time each engine's connection warm-up, the requests that open its first connections in a run: they pay one-time connection setup, and every engine starts at once. The latency figures therefore show performance on repeated requests. A later request that has to reconnect is timed, and reports count it in <code>latency.reconnects</code>. Engines do not see the live web at the same instant: a fast engine finishes its queries sooner, so on a long run two engines can get the same query more than an hour apart.</p>
       <p>We judge an engine on its own ranking, titles, and snippets. We do not fetch pages and we do not re-rank. We cap the evidence at the same snippet length for each engine, so engines that return more content get no extra signal to the judge or the answer matchers. We judge each distinct combination of URL, title, snippet, and date once per query. We use that rating again where the identical result occurs for other engines (Appendix E gives the full judging setup).</p>
       <p>A failed search scores zero when the engine's side caused it (timeout, server error, content filter, a rejected query); an agent gets nothing back either. We remove a failed search from the mean only when our own account or plan caused it (HTTP 401, 402, 403 or 429, a plan limit, or a message about our credits, quota, billing or API key). We pace each engine to its rate limit and retry a 429 with exponential backoff. We also remove failed judgements. Reports list <code>search_errors</code>, split into <code>account_errors</code> and <code>service_errors</code>, and <code>judge_errors</code>. A result from this benchmark's own archive (the results dataset, this page, the repo) holds the query text, so it keeps its rank but scores as irrelevant: it never matches gold and its judge rating is 0.</p>
       <p>We make fresh <span class="vert" data-vert="news"></span> queries each hour and new known-answer queries each day from public sources (Appendix B), so there is no fixed benchmark set to overfit. We archive the exact queries with each run (Appendix G).</p>
@@ -990,7 +992,7 @@
   <div class="card" id="app-engines">
     <h2>Appendix F — engine configuration</h2>
     <div class="sub">request shapes pinned in git (src/needle/shared/search/); k = 5 results per query except <span class="vert" data-vert="scholar"></span> (10). Engines are live, unversioned APIs; provider-side changes surface as trend shifts.</div>
-    <p>Every run builds each client with the same snippet budget of 2,000 characters. Keenable, Exa and Ceramic accept a request-side length parameter, so they get it in the request (snippet_max_length=2000, highlights.maxCharacters=2000, maxDescriptionLength=2000). The other engines have no such parameter; we clip whatever they return to the same 2,000 characters before judging and answer matching (Appendix C). Requests time out at 30 s (60 s for Perplexity, Parallel and Jina, 90 s for Sofya, 180 s for claude-search and chatgpt-search) and retry up to 3 times with exponential backoff on transport errors, 429, and 5xx.</p>
+    <p>Every run builds each client with the same snippet budget of 2,000 characters. Engines that accept a request-side length parameter receive this budget in the request (see each engine's pinned request in the table below); for the rest, we clip whatever they return to the same 2,000 characters before judging and answer matching (Appendix C). Requests time out at 30 s (60 s for Perplexity, Parallel and Jina, 90 s for Sofya, 180 s for claude-search and chatgpt-search) and retry up to 3 times with exponential backoff on transport errors, 429, and 5xx.</p>
     <table>
       <tr><th>engine</th><th>API</th><th>pinned request</th></tr>
       <tr><td>Keenable</td><td>Keenable POST /v1/search</td><td>mode=realtime, snippet_max_length=2000; query verbatim with site: kept in the text, after:/before: → published_after:/published_before: tokens; no count parameter — we keep the first k results</td></tr>
@@ -1009,12 +1011,13 @@
       <tr><td>linkup</td><td>Linkup POST /v1/search</td><td>depth=standard, outputType=searchResults, maxResults=k; site: → includeDomains, after:/before: → fromDate/toDate (ISO dates); HTML entities in name/content unescaped, image results dropped; the API returns no published date</td></tr>
       <tr><td>tinyfish</td><td>TinyFish GET api.search.tinyfish.ai</td><td>query = query text clipped to 2,000 chars; no count parameter — we keep the first k results; site: → include_domains (comma-separated), after:/before: → after_date/before_date (ISO dates)</td></tr>
       <tr><td>you</td><td>You.com POST /v1/search</td><td>count=min(k,100); site: → include_domains, after:/before: → freshness=YYYY-MM-DDtoYYYY-MM-DD; web and news sections merge, deduplicated by URL</td></tr>
-      <tr><td>firecrawl</td><td>Firecrawl POST /v2/search</td><td>limit=min(k,100), sources=[web]; site: kept in the query text, after:/before: → tbs=cdr:1,cd_min:M/D/YYYY,cd_max:M/D/YYYY</td></tr>
+      <tr><td>firecrawl</td><td>Firecrawl POST /v2/search</td><td>query = query text clipped to 500 chars, limit=min(k,100), sources=[web], highlights.maxCharacters clamped to 100–20,000 when a snippet budget is set; site: → includeDomains, after:/before: → date={from,to} (ISO dates); a site: value that is not a full hostname stays in the query text; additionalResults rows follow the web rows, deduplicated by URL and limited to the site: hosts; enrichment summaries come before the highlight in the snippet</td></tr>
       <tr><td>kagi</td><td>Kagi POST /api/v1/search</td><td>query = query text, limit=min(k,1024); site: → lens.sites_included, after:/before: → filters.after/filters.before (ISO dates); search and news sections merge, deduplicated by URL; HTML markup stripped from titles and snippets</td></tr>
       <tr><td>octen</td><td>Octen POST /search</td><td>query = query text clipped to 500 chars, count=k, language=[en], safesearch=off, highlight.enable=true with max_tokens=512; site: → include_domains, after:/before: → start_time/end_time (full-day UTC bounds); highlight is the snippet</td></tr>
+      <tr><td>octen-premier</td><td>Octen POST /search-premier</td><td>same as octen but on the Web Search Premier endpoint (deeper retrieval and reranking); requests are paced to 2 per second, the endpoint's rate limit</td></tr>
       <tr><td>jina</td><td>Jina GET s.jina.ai</td><td>q = full query with site:/after:/before: kept as Google operators, num=min(k,20); default mode fetches each result page, so the snippet is the page markdown (content) clipped client-side to the 2,000-char budget, falling back to the SERP description when the fetch returns nothing; published date from publishedTime, else the SERP date string</td></tr>
       <tr><td>context.dev</td><td>Context.dev POST /v1/web/search</td><td>query = query text clipped to 500 chars, numResults=min(max(k,10),100) (API floor is 10), country=us, queryFanout=false; site: → includeDomains, after: (with no before:) → freshness last_24_hours/last_week/last_month/last_year covering that date, before: dropped; snippet is the SERP description, markdown scrape left off</td></tr>
-      <tr><td>deepseek</td><td>DeepSeek POST /v1/tools/search</td><td>query = query text clipped to fit 128 chars with site: (several joined by OR), lang:en and after:/before: as native operators, count=min(k,50), need_content=false; snippet is the long query-aware summary, falling back to the short snippet; published date from date</td></tr>
+      <tr><td>deepseek</td><td>DeepSeek POST /v1/tools/search</td><td>query = query text clipped to fit 10,000 chars with site: (several joined by OR), lang:en and after:/before: as native operators, count=min(k,50), need_content=false; snippet is the long query-aware summary, falling back to the short snippet; published date from date</td></tr>
       <tr><td>seltz</td><td>Seltz POST /v1/search</td><td>query = query text, max_results=k, default scope and tier (pro), fields.snippets with max_tokens_per_result = snippet length / 4, joined with blank lines; site: → include_domains, after:/before: → from_date/to_date (ISO dates); a leading “# heading” line becomes the title, markdown backslash escapes removed</td></tr>
       <tr><td>yep</td><td>Yep POST /api/v1/search</td><td>Balanced search in English, up to 50 results. Yep interprets native site: operators and enforces limits of 512 query characters and 50 distinct site domains. The client translates after: and before: into inclusive publish_time bounds. Snippets use highlights when available and fall back to the description.</td></tr>
       <tr><td>webiq</td><td>Microsoft Web IQ POST /v3/search/web</td><td>query = query text clipped to fit 1,000 chars with site: (several joined by OR) and after:/before: kept as native operators (dates act as a soft filter), maxResults=min(k,50), language=en, region=US, safeSearch=off, contentFormat=passage, maxLength = snippet length capped at 3,000 (the API ceiling without full document access); snippet is the query-relevant passage, published date from lastUpdatedAt</td></tr>
@@ -1067,7 +1070,7 @@ const RUNS_BASE = "https://huggingface.co/datasets/keenable-ai/needle-results/re
 
 let ENGINES = [];
 const ENGINE_SLOT = new Map();
-const HIDDEN_ENGINES = new Set(["ceramic", "keenable", "exa-instant"]);
+const HIDDEN_ENGINES = new Set(["ceramic", "keenable", "keenable-lite", "exa-instant"]);
 
 function registerEngines(names) {
   for (const name of names) {
@@ -1080,9 +1083,9 @@ function registerEngines(names) {
 
 registerEngines(["keenable-realtime", "google", "bing", "brave", "brave-llmcontext",
   "exa", "exa-instant", "exa-lite", "parallel", "parallel-turbo", "perplexity-fast", "perplexity", "tavily", "linkup", "you", "firecrawl",
-  "tinyfish", "kagi", "jina", "context", "deepseek", "octen", "claude-search", "chatgpt-search", "parallel-fast", "seltz", "webiq", "epochal", "yep", "sofya"]);
+  "tinyfish", "kagi", "jina", "context", "deepseek", "octen", "claude-search", "chatgpt-search", "parallel-fast", "seltz", "webiq", "epochal", "yep", "sofya", "octen-premier"]);
 
-const SERIES_COUNT = 29;
+const SERIES_COUNT = 30;
 function colorOf(engine) {
   if (engine === ULTIMATE_ENGINE) return "var(--text-muted)";
   const slot = ENGINE_SLOT.get(engine);
@@ -1144,6 +1147,7 @@ const ENGINE_LOGOS = new Map([
 ]);
 
 ENGINE_LOGOS.set("parallel-fast", ENGINE_LOGOS.get("parallel"));
+ENGINE_LOGOS.set("octen-premier", ENGINE_LOGOS.get("octen"));
 
 const isDarkTheme = () => document.documentElement.dataset.theme === "dark";
 const LOGO_DARK = new Map([[ENGINE_LOGOS.get("keenable"), ENGINE_LOGOS.get("keenable").replaceAll("%232A2A2A", "%23E6E6E6")]]);
@@ -2053,40 +2057,41 @@ function renderStandings(rows) {
   holder.appendChild(layout);
 }
 
-const PRICES_ASOF = "2026-08-21";
+const PRICES_ASOF = "2026-12-28";
 const PRICES = new Map([
   ["keenable", { usd: 1.00, plan: "Dedicated capacity — at 100+ RPS", url: "https://keenable.ai/pricing" }],
   ["keenable-realtime", { usd: 1.00, plan: "Dedicated capacity — at 100+ RPS", url: "https://keenable.ai/pricing" }],
-  ["google", { usd: 0.30, plan: "Serper Ultimate — $3,750 / 12.5M credits" }],
-  ["bing", { usd: 1.00, plan: "SearchApi.io Octo 5M — $5,000/mo" }],
-  ["brave", { usd: 5.00, plan: "flat rate" }],
-  ["brave-llmcontext", { usd: 5.00, plan: "flat rate" }],
-  ["exa", { usd: 7.00, plan: "pay-as-you-go" }],
-  ["exa-instant", { usd: 4.00, plan: "pay-as-you-go" }],
-  ["exa-lite", { usd: 4.00, plan: "pay-as-you-go" }],
-  ["parallel", { usd: 5.00, plan: "pay-as-you-go" }],
-  ["parallel-turbo", { usd: 1.00, plan: "pay-as-you-go" }],
-  ["parallel-fast", { usd: 1.00, plan: "pay-as-you-go" }],
-  ["perplexity", { usd: 5.00, plan: "flat rate" }],
-  ["perplexity-fast", { usd: 1.00, plan: "fast search — $1 / 1k requests" }],
-  ["tavily", { usd: 5.00, plan: "Growth — $500/mo / 100k credits" }],
-  ["linkup", { usd: 5.00, plan: "pay-as-you-go — standard depth, searchResults" }],
-  ["you", { usd: 5.00, plan: "Web Search API plan" }],
-  ["firecrawl", { usd: 1.20, plan: "Scale — $599/mo / 1M credits, 2 credits per search" }],
-  ["kagi", { usd: 12.00, plan: "pay-as-you-go" }],
-  ["jina", { usd: 3.40, plan: "$0.05 / 1M tokens, ≈68k tokens per search" }],
-  ["context", { usd: 0.50, plan: "Scale — $499/mo / 1M credits, 1 credit per 10 results" }],
-  ["deepseek", { usd: 0.75, plan: "pay-as-you-go — $0.75 / 1k requests" }],
-  ["seltz", { usd: 5.00, plan: "pay-as-you-go — $5 / 1k requests" }],
+  ["google", { usd: 0.30, plan: "Serper Ultimate — $3,750 / 12.5M credits", url: "https://serper.dev/" }],
+  ["bing", { usd: 1.00, plan: "SearchApi.io Octo 5M — $5,000/mo", url: "https://www.searchapi.io/pricing" }],
+  ["brave", { usd: 5.00, plan: "flat rate", url: "https://brave.com/search/api/" }],
+  ["brave-llmcontext", { usd: 5.00, plan: "flat rate", url: "https://brave.com/search/api/" }],
+  ["exa", { usd: 7.00, plan: "pay-as-you-go", url: "https://exa.ai/blog/exa-api-pricing" }],
+  ["exa-instant", { usd: 4.00, plan: "pay-as-you-go", url: "https://exa.ai/blog/exa-api-pricing" }],
+  ["exa-lite", { usd: 4.00, plan: "pay-as-you-go", url: "https://exa.ai/blog/exa-api-pricing" }],
+  ["parallel", { usd: 5.00, plan: "pay-as-you-go", url: "https://docs.parallel.ai/getting-started/pricing" }],
+  ["parallel-turbo", { usd: 1.00, plan: "pay-as-you-go", url: "https://docs.parallel.ai/getting-started/pricing" }],
+  ["parallel-fast", { usd: 1.00, plan: "pay-as-you-go", url: "https://docs.parallel.ai/getting-started/pricing" }],
+  ["perplexity", { usd: 5.00, plan: "flat rate", url: "https://docs.perplexity.ai/docs/getting-started/pricing" }],
+  ["perplexity-fast", { usd: 1.00, plan: "fast search — $1 / 1k requests", url: "https://docs.perplexity.ai/docs/getting-started/pricing" }],
+  ["tavily", { usd: 5.00, plan: "Growth — $500/mo / 100k credits", url: "https://docs.tavily.com/documentation/api-credits" }],
+  ["linkup", { usd: 5.00, plan: "pay-as-you-go — standard depth, searchResults", url: "https://www.linkup.so/pricing" }],
+  ["you", { usd: 5.00, plan: "Web Search API plan", url: "https://you.com/pricing" }],
+  ["firecrawl", { usd: 1.20, plan: "Scale — $599/mo / 1M credits, 2 credits per search", url: "https://www.firecrawl.dev/pricing" }],
+  ["kagi", { usd: 12.00, plan: "pay-as-you-go", url: "https://kagi.com/api/pricing" }],
+  ["jina", { usd: 3.40, plan: "$0.05 / 1M tokens, ≈68k tokens per search", url: "https://jina.ai/api-dashboard/pricing/" }],
+  ["context", { usd: 0.65, plan: "Scale — $650/mo / 1M credits, 1 credit per 10 results", url: "https://www.context.dev/pricing" }],
+  ["deepseek", { usd: 0.75, plan: "pay-as-you-go — $0.75 / 1k requests", url: "https://api-docs.deepseek.com/quick_start/pricing/" }],
+  ["seltz", { usd: 3.00, plan: "pay-as-you-go — $3 / 1k requests (pro tier)", url: "https://docs.seltz.ai/pricing" }],
   ["yep", { usd: 1.00, plan: "Balanced — $1 / 1k completed requests", url: "https://platform.yep.com/en/docs/errors-and-limits/#billing" }],
-  ["webiq", { usd: 7.00, plan: "pay-as-you-go — $7 / 1k requests" }],
-  ["epochal", { usd: 5.00, plan: "pay-as-you-go — $5 / 1k requests (up to 10 results)" }],
-  ["sofya", { usd: 2.50, plan: "pay-as-you-go — $2.50 / 1k requests (snippets depth)" }],
-  ["octen", { usd: 1.00, plan: "pay-as-you-go" }],
-  ["tinyfish", { usd: 0.00, plan: "free" }],
-  ["ceramic", { usd: 0.05, plan: "pay-as-you-go" }],
-  ["claude-search", { usd: 10.00, plan: "web search tool — $10 / 1k searches, plus tokens" }],
-  ["chatgpt-search", { usd: 10.00, plan: "web_search tool — $10 / 1k calls, plus tokens" }],
+  ["webiq", { usd: 7.00, plan: "pay-as-you-go — $7 / 1k requests", url: "https://learn.microsoft.com/en-us/web-iq/resources/pricing" }],
+  ["epochal", { usd: 5.00, plan: "pay-as-you-go — $5 / 1k requests (up to 10 results)", url: "https://epochal.com/pricing" }],
+  ["sofya", { usd: 2.50, plan: "pay-as-you-go — $2.50 / 1k requests (snippets depth)", url: "https://sofya.co/pricing" }],
+  ["octen", { usd: 1.00, plan: "pay-as-you-go", url: "https://docs.octen.ai/overview/pricing" }],
+  ["octen-premier", { usd: 3.75, plan: "pay-as-you-go — $3.75 / 1k calls", url: "https://octen.ai/pricing" }],
+  ["tinyfish", { usd: 0.00, plan: "free", url: "https://www.tinyfish.ai/pricing" }],
+  ["ceramic", { usd: 0.20, plan: "Pro — $99/mo / 495k queries", url: "https://www.ceramic.ai/pricing" }],
+  ["claude-search", { usd: 10.00, plan: "web search tool — $10 / 1k searches, plus tokens", url: "https://platform.claude.com/docs/en/about-claude/pricing#web-search-tool" }],
+  ["chatgpt-search", { usd: 10.00, plan: "web_search tool — $10 / 1k calls, plus tokens", url: "https://developers.openai.com/api/docs/pricing" }],
 ]);
 const fmtUsd = (v) => `$${v.toFixed(2)}`;
 
@@ -2829,7 +2834,7 @@ function resultBlock(r, headExtras, judgeChips = []) {
   const head = el("div", { class: "head" });
   for (const node of headExtras) head.appendChild(node);
   const title = el("span", { class: "title" });
-  const a = el("a", { href: r.url, rel: "noopener noreferrer", target: "_blank" });
+  const a = r.url ? el("a", { href: r.url, rel: "noopener noreferrer", target: "_blank" }) : el("span");
   a.textContent = r.title || r.url;
   title.appendChild(a);
   head.appendChild(title);

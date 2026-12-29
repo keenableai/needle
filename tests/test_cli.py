@@ -1,9 +1,11 @@
 import json
 from datetime import UTC, datetime
 
+import fire
 import pytest
 
 from needle.agentic_rare import cli as agentic_rare_cli
+from needle.finance import cli as finance_cli
 from needle.news import cli as news_cli
 from needle.shared import cli as shared_cli
 from needle.shared.llm import OpenRouterClient, _content_to_text
@@ -152,6 +154,15 @@ def test_agentic_rare_generate_writes_sample(tmp_path):
     assert len(lines) == 1
 
 
+def test_agentic_rare_generate_drops_listed_names(tmp_path, monkeypatch):
+    monkeypatch.setenv("REDACT_NAMES", "Jane Roe")
+    src = tmp_path / "filtered.jsonl"
+    src.write_text('{"query_text": "who is jane roe"}\n{"query_text": "b"}\n')
+    out = tmp_path / "o.jsonl"
+    agentic_rare_cli.AgenticRare().generate(queries=str(src), out=str(out))
+    assert out.read_text() == '{"query_text": "b"}\n'
+
+
 def test_agentic_rare_run_requires_openrouter_key(tmp_path, monkeypatch):
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     f = tmp_path / "q.jsonl"
@@ -181,3 +192,34 @@ def test_agentic_rare_run_evaluates(tmp_path, monkeypatch):
     out = tmp_path / "r.json"
     agentic_rare_cli.AgenticRare().run(queries=str(f), engines="keenable", out=str(out))
     assert json.loads(out.read_text())["num_queries"] == 1
+
+
+def test_finance_generate_parses_use_gleif_flag(tmp_path, monkeypatch):
+    seen_gleif: list[bool] = []
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            pass
+
+        async def tickers(self, limit=0):
+            return [{"ticker": "NVDA", "title": "NVIDIA Corp", "cik": 1045810}]
+
+        async def aclose(self):
+            pass
+
+    async def fake_run_generate(*args, gleif=None, **kwargs):
+        seen_gleif.append(gleif is not None)
+        return [], finance_cli.GenStats()
+
+    monkeypatch.setattr(finance_cli, "SecClient", FakeClient)
+    monkeypatch.setattr(finance_cli, "WikidataClient", FakeClient)
+    monkeypatch.setattr(finance_cli, "GleifClient", FakeClient)
+    monkeypatch.setattr(finance_cli, "run_generate", fake_run_generate)
+
+    out = tmp_path / "out.jsonl"
+    for flag in ("--use-gleif=false", "--use-gleif=0", "--use-gleif=True", "--use-gleif=1"):
+        fire.Fire(
+            finance_cli.Finance(),
+            ["generate", "--suites=finance", f"--out={out}", flag],
+        )
+    assert seen_gleif == [False, False, True, True]

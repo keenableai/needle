@@ -1,9 +1,12 @@
 import itertools
+import re
+import sys
+import unicodedata
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from needle.finance.canon import registrable_domain
+from needle.finance.canon import registrable_domain, squad_norm
 from needle.finance.models import (
     FILINGDOC_FIELD,
     FILINGDOC_SPEC,
@@ -11,6 +14,7 @@ from needle.finance.models import (
     FILINGS_SYNTAX_CYCLE,
     FINANCE_FIELDS,
     QUARTERLY_FIELDS,
+    STATE_CODE_RE,
     Filing,
     QuarterFact,
     build_gold_row,
@@ -27,6 +31,7 @@ from needle.finance.projection import (
     full_text_query,
 )
 from needle.finance.registries import (
+    GLEIF_API,
     SEC_FACTS_URL,
     GleifClient,
     SecClient,
@@ -37,9 +42,10 @@ from needle.finance.registries import (
     lei,
     website,
 )
-from needle.finance.sources import EdgarClient, quarterly_facts
+from needle.finance.sources import EdgarClient, accession_periods, quarterly_facts
 from needle.shared.concurrency import bounded_gather
 from needle.shared.llm import GENERATION_MAX_TOKENS, REASONING_EFFORT, LLMClient
+from needle.shared.redact import drop_listed
 from needle.shared.sampling import dedupe_by, shuffle_indices
 
 FINANCE_MIN_FIELDS = 4
@@ -48,11 +54,13 @@ FILINGS_CONCURRENCY = 8
 DOC_OVERSAMPLE = 3
 DOC_FORMS = frozenset({"10-K", "10-Q", "8-K"})
 TIER_BOUNDS = (("mega", 0, 100), ("large", 100, 500), ("mid", 500, 2500))
+NAME_SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv"})
 MEGA_CAP_TICKERS = frozenset({"AAPL", "MSFT", "NVDA", "GOOG", "GOOGL", "AMZN"})
 
 
 def _seed_title(title: str) -> str:
-    return " ".join(t for t in title.split() if not t.startswith("/"))
+    name = STATE_CODE_RE.sub("", title.strip())
+    return " ".join(t for t in name.split() if not t.startswith("/"))
 
 
 def tiered_companies(all_rows: list[dict], per_tier: int, seed: int) -> list[dict]:
@@ -75,6 +83,8 @@ class GenStats:
     companies: int = 0
     resolved: int = 0
     rows: int = 0
+    ceo_dropped: int = 0
+    ceo_unchecked: int = 0
     filings_rows: int = 0
     filingdoc_rows: int = 0
     facts_missing: int = 0
@@ -88,6 +98,26 @@ class GenStats:
     doc_lookup_failed: int = 0
     llm_errors: int = 0
     errors: int = 0
+
+
+def _name_tokens(name: str) -> list[str]:
+    decomposed = unicodedata.normalize("NFKD", re.sub("['’]", "", name))
+    unaccented = "".join(c for c in decomposed if not unicodedata.combining(c))
+    tokens = squad_norm(unaccented).split()
+    if len(tokens) > 2 and tokens[-1] in NAME_SUFFIXES:
+        tokens.pop()
+    return tokens
+
+
+def _same_person(known: str, listed: str) -> bool:
+    known_tokens = _name_tokens(known)
+    other_tokens = _name_tokens(listed)
+    if not known_tokens or known_tokens[-1] not in other_tokens:
+        return False
+    if known_tokens == other_tokens:
+        return True
+    other_tokens.remove(known_tokens[-1])
+    return any(t.startswith(known_tokens[0][0]) for t in other_tokens)
 
 
 def _grounded_fields(
@@ -133,6 +163,7 @@ async def _finance_rows(
     *,
     min_employee_year: int,
     hour_ts: datetime,
+    stats: GenStats,
 ) -> list[dict]:
     title, ticker, cik = seed_row["title"], seed_row["ticker"], seed_row["cik"]
     qid = await wikidata.resolve(_seed_title(title))
@@ -144,19 +175,44 @@ async def _finance_rows(
         ceo_qid, ceo_since = current_ceo(claims)
         country = await wikidata.country_qid(claims)
         labels = await wikidata.labels_and_aliases([q for q in [qid, ceo_qid, country] if q])
+        if ceo_qid and ceo_qid in labels:
+            label, ceo_aliases = labels[ceo_qid]
+            listed = await wikidata.wikipedia_ceos(qid)
+            if not listed:
+                stats.ceo_unchecked += 1
+            elif not any(
+                _same_person(known, name) for known in [label, *ceo_aliases] for name in listed
+            ):
+                stats.ceo_dropped += 1
+                message = (
+                    f"finance: dropped the ceo of {title}: "
+                    f"wikidata={label!r}, wikipedia={' / '.join(listed)!r}"
+                )
+                if drop_listed([{"message": message}]):
+                    print(message, file=sys.stderr)
+                ceo_qid = None
         for field, value, aliases in _grounded_fields(
             claims, labels, qid, ceo_qid, ceo_since, country, min_employee_year=min_employee_year
         ):
             fields.append((field, value, aliases, "wikidata", source_url))
         if ceo_qid and ceo_qid in labels:
             ceo_name = labels[ceo_qid][0].lower()
+        seed_title = _seed_title(title)
         lei_val = lei(claims)
         lei_registry = "wikidata"
-        if gleif is not None and not lei_val:
-            lei_val = await gleif.lei_by_name(_seed_title(title))
-            lei_registry = "gleif"
+        lei_source = source_url
+        if gleif is not None:
+            is_current = await gleif.lei_is_current(lei_val, seed_title) if lei_val else False
+            if not is_current:
+                lei_by_name = await gleif.lei_by_name(seed_title)
+                if lei_by_name:
+                    lei_val = lei_by_name
+                    lei_registry = "gleif"
+                    lei_source = f"{GLEIF_API}/{lei_by_name}"
+                elif is_current is False:
+                    lei_val = None
         if lei_val:
-            fields.append(("lei", lei_val, [], lei_registry, source_url))
+            fields.append(("lei", lei_val, [], lei_registry, lei_source))
     if len(ticker) >= 2:
         sec_url = f"https://www.sec.gov/cgi-bin/browse-edgar?CIK={cik}"
         fields.append(("ticker", ticker, [], "sec", sec_url))
@@ -215,9 +271,10 @@ async def _filings_rows(
             return []
         if not facts:
             return []
+        periods = accession_periods(facts)
         candidates: list[tuple[dict, QuarterFact]] = []
         for field in fields:
-            for fact in quarterly_facts(facts, field)[:quarters_back]:
+            for fact in quarterly_facts(facts, field, accn_periods=periods)[:quarters_back]:
                 candidates.append((row, fact))
         if not candidates:
             return []
@@ -422,7 +479,12 @@ async def run_generate(
         async def company_rows(row: dict) -> list[dict]:
             try:
                 out = await _finance_rows(
-                    row, wikidata, gleif, min_employee_year=min_employee_year, hour_ts=hour_ts
+                    row,
+                    wikidata,
+                    gleif,
+                    min_employee_year=min_employee_year,
+                    hour_ts=hour_ts,
+                    stats=stats,
                 )
             except Exception:
                 stats.errors += 1

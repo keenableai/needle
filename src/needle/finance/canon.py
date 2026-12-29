@@ -68,6 +68,10 @@ TABLE_FIGURE_RE = re.compile(
     r"(?!\s*(?:%|percent\b|per cent\b|x\b|times\b))",
     re.IGNORECASE,
 )
+TABLE_COUNT_NOUN_RE = re.compile(
+    r",\d|[ \t]*(?:units?|shares?|employees?|customers?|users?|stores?|subscribers?|vehicles?|sq\.?\s*ft|acres?)\b",
+    re.IGNORECASE,
+)
 MONEY_CONTEXT_RE = re.compile(
     r"\$|\busd\b|\bdollars?\b|\b(?:millions|thousands)\b"
     r"|\b(?:revenues?|sales|income|loss(?:es)?|earnings|profits?|eps)\b",
@@ -342,6 +346,12 @@ def _table_amounts(raw_text: str) -> Iterator[float]:
             scales = (1.0,)
         elif money_context and figure < 1e6 and not year_like:
             scales = (1.0, 1e3, 1e6)
+        elif (
+            money_context
+            and 1e6 <= figure < 1e9
+            and not TABLE_COUNT_NOUN_RE.match(raw_text, match.end())
+        ):
+            scales = (1.0, 1e3)
         else:
             scales = (1.0,)
         sign = -1.0 if explicit_neg or prose_loss else 1.0
