@@ -1070,7 +1070,7 @@ const RUNS_BASE = "https://huggingface.co/datasets/keenable-ai/needle-results/re
 
 let ENGINES = [];
 const ENGINE_SLOT = new Map();
-const HIDDEN_ENGINES = new Set(["ceramic", "keenable", "exa-instant"]);
+const HIDDEN_ENGINES = new Set(["ceramic", "keenable", "keenable-lite", "exa-instant"]);
 
 function registerEngines(names) {
   for (const name of names) {

@@ -171,6 +171,9 @@ ENGINES: dict[str, EngineSpec] = {
     "keenable-realtime": EngineSpec(
         key_env="KEENABLE_API_KEY", key_required=False, build=_build_keenable("realtime")
     ),
+    "keenable-lite": EngineSpec(
+        key_env="KEENABLE_API_KEY", key_required=True, build=_build_keenable("lite")
+    ),
     "exa": EngineSpec(key_env="EXA_API_KEY", key_required=True, build=_build_exa("auto")),
     "exa-instant": EngineSpec(
         key_env="EXA_API_KEY", key_required=True, build=_build_exa("instant")
