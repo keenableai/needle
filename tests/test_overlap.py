@@ -121,6 +121,20 @@ def test_uniqueness_ignores_same_family_engines():
     assert by_engine["google"]["unique_urls"] == 0
 
 
+def test_uniqueness_treats_keenable_modes_as_one_family():
+    report = _report(
+        {
+            "keenable-realtime": [_pq(["https://a.com", "https://b.com"])],
+            "keenable-lite": [_pq(["https://a.com"])],
+            "google": [_pq(["https://b.com"])],
+        }
+    )
+    by_engine = {r["engine"]: r for r in uniqueness_rows(report, ts="t")}
+    assert by_engine["keenable-realtime"]["unique_urls"] == 1
+    assert by_engine["keenable-lite"]["unique_urls"] == 1
+    assert by_engine["google"]["unique_urls"] == 0
+
+
 def test_uniqueness_treats_octen_and_octen_premier_as_one_family():
     report = _report(
         {

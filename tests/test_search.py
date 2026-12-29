@@ -2416,6 +2416,7 @@ def test_factory_builds_new_engines(monkeypatch):
 
 
 def test_factory_builds_engine_variants(monkeypatch):
+    monkeypatch.setenv("KEENABLE_API_KEY", "kk")
     monkeypatch.setenv("EXA_API_KEY", "ek")
     monkeypatch.setenv("PARALLEL_API_KEY", "pk")
     monkeypatch.setenv("BRAVE_API_KEY", "bk")
@@ -2425,6 +2426,7 @@ def test_factory_builds_engine_variants(monkeypatch):
         [
             "keenable",
             "keenable-realtime",
+            "keenable-lite",
             "exa",
             "exa-instant",
             "exa-lite",
@@ -2442,6 +2444,9 @@ def test_factory_builds_engine_variants(monkeypatch):
     assert clients["keenable"].mode == "pro"
     assert clients["keenable"].snippet_chars == 500
     assert clients["keenable-realtime"].mode == "realtime"
+    assert isinstance(clients["keenable-lite"], KeenableClient)
+    assert clients["keenable-lite"].mode == "lite"
+    assert clients["keenable-lite"].snippet_chars == 500
     assert isinstance(clients["exa-instant"], ExaClient)
     assert clients["exa"].search_type == "auto"
     assert clients["exa-instant"].search_type == "instant"
