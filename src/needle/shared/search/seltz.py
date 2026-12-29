@@ -5,7 +5,7 @@ from needle.shared.search.base import HttpSearchClient, SearchResult, clamped_ch
 from needle.shared.search.queryops import parse_ops
 
 MD_ESCAPE_RE = re.compile(r"\\([\\`*_{}\[\]()#+\-.!|<>~])")
-MIN_SNIPPET_CHARS = 100
+MIN_SNIPPET_CHARS = 512
 MAX_SNIPPET_CHARS = 1_000_000
 CHARS_PER_TOKEN = 4
 

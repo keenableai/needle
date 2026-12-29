@@ -966,7 +966,7 @@ async def test_seltz_maps_fields_and_builds_body(monkeypatch):
     assert calls["json"] == {
         "query": "hi",
         "max_results": 5,
-        "fields": {"snippets": {"max_tokens_per_result": 125}},
+        "fields": {"snippets": {"max_tokens_per_result": 128}},
         "include_domains": ["sec.gov"],
         "from_date": "2026-06-01",
         "to_date": "2026-06-30",
@@ -983,7 +983,7 @@ async def test_seltz_tolerates_null_documents(monkeypatch):
 
     c.snippet_chars = 50
     await c.search("hi")
-    assert calls["json"]["fields"] == {"snippets": {"max_tokens_per_result": 25}}
+    assert calls["json"]["fields"] == {"snippets": {"max_tokens_per_result": 128}}
 
 
 async def test_yep_maps_projected_fields_and_query_filters(monkeypatch):
