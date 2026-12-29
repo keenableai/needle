@@ -12,12 +12,17 @@ RETRY_MAX_S = 60.0
 RETRYABLE_STATUSES = frozenset({429, 500, 502, 503, 504})
 
 
+def error_detail(text: str, redact: Callable[[str], str] | None) -> str:
+    return (redact(text) if redact is not None else text)[:MAX_ERROR_CHARS]
+
+
 async def send_with_retry(
     send: Callable[[], Awaitable[httpx.Response]],
     *,
     attempts: int,
     base_s: float,
     retry_timeouts: bool = True,
+    redact_error: Callable[[str], str] | None = None,
 ) -> tuple[httpx.Response | None, tuple[str, str] | None]:
     err: tuple[str, str] | None = None
     delay = base_s
@@ -31,14 +36,14 @@ async def send_with_retry(
         try:
             resp = await send()
         except httpx.HTTPError as exc:
-            detail = str(exc)[:MAX_ERROR_CHARS]
+            detail = error_detail(str(exc), redact_error)
             message = f"{type(exc).__name__}: {detail}" if detail else type(exc).__name__
             err = ("transport", message)
             if not retry_timeouts and isinstance(exc, httpx.TimeoutException):
                 return None, err
             continue
         if resp.status_code in RETRYABLE_STATUSES:
-            err = ("http_error", f"{resp.status_code}: {resp.text[:MAX_ERROR_CHARS]}")
+            err = ("http_error", f"{resp.status_code}: {error_detail(resp.text, redact_error)}")
             if resp.status_code == 429:
                 limit = max(attempts, RATE_LIMIT_ATTEMPTS)
             retry_after = resp.headers.get("retry-after")

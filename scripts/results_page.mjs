@@ -33,6 +33,8 @@ const PROSE_NAMES = new Map([
   ["you", "You.com"], ["firecrawl", "Firecrawl"], ["tinyfish", "TinyFish"], ["kagi", "Kagi"],
   ["jina", "Jina"], ["deepseek", "DeepSeek"], ["seltz", "Seltz"], ["webiq", "Web IQ"], ["epochal", "Epochal"], ["yep", "Yep"], ["sofya", "Sofya"], ["octen", "Octen"], ["octen-premier", "Octen Premier"], ["claude-search", "Claude web search"],
   ["chatgpt-search", "ChatGPT search"],
+  ["serpapi", "SerpApi Search Index"], ["serpapi-google", "SerpApi Google Light"],
+  ["serpapi-scholar", "SerpApi Google Scholar"], ["serpapi-news", "SerpApi Google News"],
 ]);
 const NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 const ORDINAL_WORDS = ["zeroth", "first", "second", "third", "fourth", "fifth", "sixth", "seventh",
