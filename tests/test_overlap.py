@@ -1,3 +1,5 @@
+import pytest
+
 from needle.shared.overlap import (
     compact_daily,
     independence_totals,
@@ -121,31 +123,22 @@ def test_uniqueness_ignores_same_family_engines():
     assert by_engine["google"]["unique_urls"] == 0
 
 
-def test_uniqueness_treats_keenable_modes_as_one_family():
+@pytest.mark.parametrize(
+    "engine,variant",
+    [("keenable-realtime", "keenable-lite"), ("octen", "octen-premier")],
+)
+def test_uniqueness_treats_engine_variants_as_one_family(engine, variant):
     report = _report(
         {
-            "keenable-realtime": [_pq(["https://a.com", "https://b.com"])],
-            "keenable-lite": [_pq(["https://a.com"])],
+            engine: [_pq(["https://a.com", "https://b.com"])],
+            variant: [_pq(["https://a.com"])],
             "google": [_pq(["https://b.com"])],
         }
     )
     by_engine = {r["engine"]: r for r in uniqueness_rows(report, ts="t")}
-    assert by_engine["keenable-realtime"]["unique_urls"] == 1
-    assert by_engine["keenable-lite"]["unique_urls"] == 1
+    assert by_engine[engine]["unique_urls"] == 1
+    assert by_engine[variant]["unique_urls"] == 1
     assert by_engine["google"]["unique_urls"] == 0
-
-
-def test_uniqueness_treats_octen_and_octen_premier_as_one_family():
-    report = _report(
-        {
-            "octen": [_pq(["https://a.com", "https://b.com"])],
-            "octen-premier": [_pq(["https://a.com"])],
-            "google": [_pq(["https://b.com"])],
-        }
-    )
-    by_engine = {r["engine"]: r for r in uniqueness_rows(report, ts="t")}
-    assert by_engine["octen"]["unique_urls"] == 1
-    assert by_engine["octen-premier"]["unique_urls"] == 1
 
 
 def test_uniqueness_skips_queries_with_only_family_engines():

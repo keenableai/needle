@@ -2415,6 +2415,15 @@ def test_factory_builds_new_engines(monkeypatch):
     assert clients["sofya"].snippet_chars == 0
 
 
+def test_factory_requires_a_key_for_keenable_lite_only(monkeypatch):
+    monkeypatch.delenv("KEENABLE_API_KEY", raising=False)
+    clients = build_search_clients(["keenable", "keenable-realtime"])
+    assert clients["keenable"].api_key is None
+    assert clients["keenable-realtime"].api_key is None
+    with pytest.raises(ValueError, match="KEENABLE_API_KEY"):
+        build_search_clients(["keenable-lite"])
+
+
 def test_factory_builds_engine_variants(monkeypatch):
     monkeypatch.setenv("KEENABLE_API_KEY", "kk")
     monkeypatch.setenv("EXA_API_KEY", "ek")
