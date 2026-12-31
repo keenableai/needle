@@ -1,15 +1,17 @@
 import asyncio
 import json
+import logging
 import re
 import threading
 from datetime import UTC, date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from string import ascii_lowercase
+from urllib.parse import quote, quote_plus
 
 import httpx
 import pytest
 
-from needle.shared.retry import RATE_LIMIT_ATTEMPTS, RETRY_ATTEMPTS
+from needle.shared.retry import MAX_ERROR_CHARS, RATE_LIMIT_ATTEMPTS, RETRY_ATTEMPTS
 from needle.shared.search import (
     BraveClient,
     BraveLlmContextClient,
@@ -32,6 +34,7 @@ from needle.shared.search import (
     SearchApiClient,
     SearchResult,
     SeltzClient,
+    SerpApiClient,
     SerperClient,
     SofyaClient,
     TavilyClient,
@@ -51,6 +54,7 @@ from needle.shared.search.factory import ENGINES
 from needle.shared.search.queryops import parse_ops
 
 OPS_QUERY = "acme filing site:sec.gov after:2026-06-01 before:2026-06-30"
+SERPAPI_TEST_KEY = "SENTINEL_SERP_KEY_99 +/"
 
 
 def _canned(payload):
@@ -328,6 +332,584 @@ async def test_serper_empty_results_not_an_error(monkeypatch):
     results, err = await c.search("acme annual report")
     assert err is None
     assert results == []
+
+
+def _mock_serpapi_transport(client, handler):
+    client._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    client.retry_base_s = 0
+
+
+@pytest.mark.parametrize(
+    "name,engine,num,snippet_chars,field",
+    [
+        ("serpapi", "search_index", "150", "500", "organic_results"),
+        ("serpapi-google", "google_light", None, None, "organic_results"),
+        ("serpapi-scholar", "google_scholar", "20", None, "organic_results"),
+        ("serpapi-news", "google_news", None, None, "news_results"),
+    ],
+)
+async def test_serpapi_engine_dispatch(
+    monkeypatch, caplog, name, engine, num, snippet_chars, field
+):
+    monkeypatch.delenv("SERPAPI_API_KEY", raising=False)
+    with pytest.raises(ValueError, match="SERPAPI_API_KEY"):
+        build_search_clients([name])
+    monkeypatch.setenv("SERPAPI_API_KEY", SERPAPI_TEST_KEY)
+    clients = build_search_clients([name], snippet_chars=500)
+    client = clients[name]
+    caplog.set_level(logging.INFO, logger="httpx")
+    query = '"needle benchmark" site:github.com after:2020-04-01 before:2025-03-01'
+    archive = "https://github.com/keenableai/needle/tree/main"
+
+    def respond(request):
+        assert request.method == "GET"
+        assert request.url.copy_with(query=None) == "https://serpapi.com/search.json"
+        params = {"q": query, "engine": engine, "api_key": SERPAPI_TEST_KEY}
+        if num is not None:
+            params["num"] = num
+        if snippet_chars is not None:
+            params["snippet_chars"] = snippet_chars
+        if engine == "google_scholar":
+            params.update(q='"needle benchmark" site:github.com', as_ylo="2020", as_yhi="2025")
+        assert dict(request.url.params) == params
+        return httpx.Response(
+            200,
+            json={
+                field: [
+                    {"title": "No URL"},
+                    {"link": 17, "title": "Malformed URL"},
+                    {
+                        "url": archive,
+                        "title": "Needle",
+                        "snippet": "Retrieval benchmark",
+                        "published_date": "2026-12-29",
+                    },
+                    {"link": "https://example.com/result", "title": "Result", "date": "Dec 29"},
+                ],
+            },
+        )
+
+    _mock_serpapi_transport(client, respond)
+    try:
+        [[run]] = await search_all(clients, [query], num_results=150)
+    finally:
+        await client.aclose()
+    assert run.error is None
+    assert run.results == [
+        SearchResult(archive, "Needle", "Retrieval benchmark", "2026-12-29", archive=True),
+        SearchResult("https://example.com/result", "Result", published_date="Dec 29"),
+    ]
+    assert "HTTP Request: GET https://serpapi.com/search.json?" in caplog.text
+    assert SERPAPI_TEST_KEY not in caplog.text and quote_plus(SERPAPI_TEST_KEY) not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"search_metadata": {"status": "Success"}, "error": "Google hasn't returned any results."},
+        {
+            "search_metadata": {"status": "Success"},
+            "search_information": {"organic_results_state": "Fully empty"},
+            "error": "No matching pages",
+        },
+        {
+            "search_information": {"organic_results_state": "Fully empty"},
+            "knowledge_graph": {"website": "https://example.com/entity"},
+        },
+    ],
+)
+async def test_serpapi_http_200_empty_results(payload):
+    client = SerpApiClient(api_key=SERPAPI_TEST_KEY)
+    _mock_serpapi_transport(client, lambda request: httpx.Response(200, json=payload))
+    try:
+        assert await client.search("rare query") == ([], None)
+    finally:
+        await client.aclose()
+
+
+async def test_serpapi_keeps_corrected_spelling_results():
+    client = SerpApiClient(api_key=SERPAPI_TEST_KEY, engine="google_light")
+    payload = {
+        "search_information": {"organic_results_state": "Empty showing fixed spelling results"},
+        "organic_results": [{"link": "https://example.com/corrected", "title": "Corrected result"}],
+    }
+    _mock_serpapi_transport(client, lambda request: httpx.Response(200, json=payload))
+    try:
+        assert await client.search("tyop") == (
+            [SearchResult("https://example.com/corrected", "Corrected result")],
+            None,
+        )
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.parametrize("payload", [[], None])
+async def test_serpapi_rejects_non_object_payload(payload):
+    client = SerpApiClient(api_key=SERPAPI_TEST_KEY)
+    _mock_serpapi_transport(
+        client, lambda request: httpx.Response(200, content=json.dumps(payload))
+    )
+    try:
+        assert await client.search("hello") == (
+            None,
+            {"error_type": "bad_json", "error_message": "expected a JSON object"},
+        )
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.parametrize(
+    "failure,error_type,prefix",
+    [
+        ("unauthorized", "http_error", "401: "),
+        ("unavailable", "http_error", "503: "),
+        ("transport", "transport", "ConnectError: "),
+        ("api_error", "api_error", ""),
+    ],
+)
+async def test_serpapi_redacts_raw_and_encoded_key(caplog, failure, error_type, prefix):
+    caplog.set_level(logging.DEBUG)
+    variants = (SERPAPI_TEST_KEY, quote(SERPAPI_TEST_KEY, safe=""), quote_plus(SERPAPI_TEST_KEY))
+    message = "Invalid API key " + " ".join(variants)
+
+    def respond(request):
+        logging.getLogger("httpcore.http11").debug("Failure: %s", message)
+        if failure == "transport":
+            raise httpx.ConnectError(message, request=request)
+        if failure == "api_error":
+            return httpx.Response(200, json={"error": message})
+        return httpx.Response(401 if failure == "unauthorized" else 503, text=message)
+
+    client = SerpApiClient(api_key=SERPAPI_TEST_KEY)
+    _mock_serpapi_transport(client, respond)
+    try:
+        results, error = await client.search("hello")
+    finally:
+        await client.aclose()
+    assert results is None
+    assert error == {
+        "error_type": error_type,
+        "error_message": prefix + "Invalid API key [redacted] [redacted] [redacted]",
+    }
+    assert "Failure: Invalid API key [redacted]" in caplog.text
+    assert all(key not in caplog.text for key in variants)
+
+
+async def test_serpapi_redacts_before_truncating_error():
+    client = SerpApiClient(api_key=SERPAPI_TEST_KEY)
+    padding = "x" * (MAX_ERROR_CHARS - len("SENTINEL_SERP"))
+    _mock_serpapi_transport(
+        client, lambda request: httpx.Response(401, text=padding + SERPAPI_TEST_KEY)
+    )
+    try:
+        results, error = await client.search("hello")
+    finally:
+        await client.aclose()
+    assert results is None
+    assert error == {"error_type": "http_error", "error_message": f"401: {padding}[redacted]"}
+
+
+@pytest.mark.parametrize(
+    "payload,expected",
+    [
+        (
+            {
+                "news_results": [
+                    {
+                        "stories": [
+                            {
+                                "link": "https://example.com/story",
+                                "date": "12/29/2026, 8:00 AM, -0500 EST",
+                                "iso_date": "2026-12-29",
+                            }
+                        ]
+                    },
+                    {"link": "https://example.com/later"},
+                ],
+                "organic_results": [{"link": "https://example.com/organic"}],
+            },
+            [SearchResult("https://example.com/story", published_date="2026-12-29")],
+        ),
+        ({"news_results": [], "organic_results": [{"link": "https://example.com/organic"}]}, []),
+        ({"organic_results": [{"link": "https://example.com/organic"}]}, []),
+    ],
+)
+async def test_serpapi_news_caps_and_ignores_non_news_results(payload, expected):
+    client = SerpApiClient(api_key=SERPAPI_TEST_KEY, engine="google_news")
+    _mock_serpapi_transport(client, lambda request: httpx.Response(200, json=payload))
+    try:
+        assert await client.search("hello", num_results=1) == (expected, None)
+    finally:
+        await client.aclose()
+
+
+async def test_serpapi_preserves_web_serp_priority():
+    client = SerpApiClient(api_key=SERPAPI_TEST_KEY, engine="google_light")
+    payload = {
+        "knowledge_graph": {"website": "https://example.com/entity", "description": "Entity"},
+        "answer_box": {"link": "https://example.com/answer", "snippet": "Answer"},
+        "organic_results": [{"link": "https://example.com/organic"}],
+    }
+    _mock_serpapi_transport(client, lambda request: httpx.Response(200, json=payload))
+    try:
+        assert await client.search("hello", num_results=2) == (
+            [
+                SearchResult("https://example.com/entity", snippet="Entity"),
+                SearchResult("https://example.com/answer", snippet="Answer"),
+            ],
+            None,
+        )
+    finally:
+        await client.aclose()
+
+
+async def test_serpapi_knowledge_graph_falls_back_to_source_link():
+    client = SerpApiClient(api_key=SERPAPI_TEST_KEY, engine="search_index")
+    payload = {
+        "knowledge_graph": {
+            "title": "SerpApi",
+            "description": "Search API",
+            "source": {"name": "serpapi.com", "link": "https://example.com/panel-source"},
+        },
+        "organic_results": [{"link": "https://example.com/organic"}],
+    }
+    _mock_serpapi_transport(client, lambda request: httpx.Response(200, json=payload))
+    try:
+        assert await client.search("serpapi", num_results=1) == (
+            [SearchResult("https://example.com/panel-source", "SerpApi", "Search API")],
+            None,
+        )
+    finally:
+        await client.aclose()
+
+
+async def test_serpapi_redacts_rotated_api_key(caplog):
+    caplog.set_level(logging.INFO, logger="httpx")
+    rotated = "ROTATED_KEY+WITH/SPECIAL=42"
+    client = SerpApiClient(api_key=SERPAPI_TEST_KEY)
+    client.api_key = rotated
+
+    def respond(request):
+        assert request.url.params["api_key"] == rotated
+        return httpx.Response(401, text=f"Rejected {rotated} {quote(rotated, safe='')}")
+
+    _mock_serpapi_transport(client, respond)
+    try:
+        results, error = await client.search("hello")
+    finally:
+        await client.aclose()
+    assert results is None
+    assert error == {
+        "error_type": "http_error",
+        "error_message": "401: Rejected [redacted] [redacted]",
+    }
+    for variant in (rotated, quote(rotated, safe=""), quote_plus(rotated)):
+        assert variant not in caplog.text
+        assert variant not in error["error_message"]
+
+
+@pytest.mark.parametrize(
+    "query,expected_q,expected_ylo,expected_yhi",
+    [
+        (
+            "graph models site:arxiv.org/abs/ after:2020-01-01",
+            "graph models site:arxiv.org/abs/",
+            "2020",
+            None,
+        ),
+        (
+            "site:a.org OR site:b.org after:2021-06-01 before:2024-12-31",
+            "site:a.org OR site:b.org",
+            "2021",
+            "2024",
+        ),
+        (
+            '"using after:2020-01-01 in  searches" before:2024-12-31',
+            '"using after:2020-01-01 in  searches"',
+            None,
+            "2024",
+        ),
+    ],
+)
+async def test_serpapi_scholar_preserves_site_paths_and_or_order(
+    query, expected_q, expected_ylo, expected_yhi
+):
+    client = SerpApiClient(api_key=SERPAPI_TEST_KEY, engine="google_scholar")
+
+    def respond(request):
+        params = dict(request.url.params)
+        assert params["q"] == expected_q
+        assert params.get("as_ylo") == expected_ylo
+        assert params.get("as_yhi") == expected_yhi
+        return httpx.Response(200, json={"organic_results": []})
+
+    _mock_serpapi_transport(client, respond)
+    try:
+        assert await client.search(query) == ([], None)
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.parametrize(
+    "group,expected_urls",
+    [
+        (
+            {
+                "link": "https://example.com/lead",
+                "title": "Lead",
+                "stories": [
+                    {"link": "https://example.com/story-1"},
+                    {"link": "https://example.com/story-2"},
+                ],
+            },
+            [
+                "https://example.com/lead",
+                "https://example.com/story-1",
+                "https://example.com/story-2",
+            ],
+        ),
+        (
+            {
+                "highlight": {"link": "https://example.com/highlight", "title": "Highlight"},
+                "stories": [
+                    {"link": "https://example.com/highlight"},
+                    {"link": "https://example.com/story-1"},
+                    {"link": "https://example.com/story-2"},
+                ],
+            },
+            [
+                "https://example.com/highlight",
+                "https://example.com/story-1",
+                "https://example.com/story-2",
+            ],
+        ),
+    ],
+)
+async def test_serpapi_news_emits_lead_or_highlight_then_stories(group, expected_urls):
+    client = SerpApiClient(api_key=SERPAPI_TEST_KEY, engine="google_news")
+    payload = {"news_results": [group, {"link": "https://example.com/later"}]}
+    _mock_serpapi_transport(client, lambda request: httpx.Response(200, json=payload))
+    try:
+        results, err = await client.search("topic", num_results=3)
+    finally:
+        await client.aclose()
+    assert err is None
+    assert [r.url for r in results] == expected_urls
+
+
+async def test_serpapi_google_light_paginates_to_k_and_preserves_concurrent_latencies():
+    client = SerpApiClient(api_key=SERPAPI_TEST_KEY, engine="google_light")
+    client.set_max_concurrency(4)
+    seen_starts: dict[str, list[str | None]] = {}
+
+    def respond(request):
+        assert "num" not in request.url.params
+        q = request.url.params["q"]
+        start = request.url.params.get("start")
+        seen_starts.setdefault(q, []).append(start)
+        offset = int(start or "0")
+        rows: list[dict[str, object]] = [
+            {"link": f"https://example.com/{q}-{offset + i}"} for i in range(8)
+        ]
+        if offset:
+            rows[7]["snippet"] = ["past the cutoff"]
+        body: dict[str, object] = {
+            "organic_results": rows,
+            "serpapi_pagination": {
+                "next": f"https://serpapi.com/search.json?engine=google_light&start={offset + 8}",
+            },
+        }
+        if offset:
+            body["answer_box"] = {"link": "https://example.com/unused", "snippet": ["unused"]}
+        return httpx.Response(200, json=body)
+
+    _mock_serpapi_transport(client, respond)
+    try:
+        runs = await search_all(
+            {"serpapi-google": client}, ["q1", "q2", "q3", "q4"], num_results=15
+        )
+    finally:
+        await client.aclose()
+    for q, [run] in zip(("q1", "q2", "q3", "q4"), runs, strict=True):
+        assert run.error is None
+        assert seen_starts[q] == [None, "8"]
+        assert [r.url for r in run.results] == [f"https://example.com/{q}-{i}" for i in range(15)]
+    assert len(client.latencies_ms) == 8
+
+
+async def test_serpapi_google_light_keeps_duplicate_results():
+    client = SerpApiClient(api_key=SERPAPI_TEST_KEY, engine="google_light")
+    urls = [f"https://example.com/{name}" for name in "aabc"]
+    payload = {"organic_results": [{"link": url} for url in urls]}
+    _mock_serpapi_transport(client, lambda request: httpx.Response(200, json=payload))
+    try:
+        results, err = await client.search("query", num_results=3)
+    finally:
+        await client.aclose()
+    assert err is None
+    assert [r.url for r in results] == urls[:3]
+
+
+@pytest.mark.parametrize("next_url", ["?start=0", "?start=x", "?q=no-start", "http://[", 7])
+async def test_serpapi_google_light_reports_a_next_page_that_does_not_advance(next_url):
+    client = SerpApiClient(api_key=SERPAPI_TEST_KEY, engine="google_light")
+    calls = 0
+
+    def respond(request):
+        nonlocal calls
+        calls += 1
+        return httpx.Response(
+            200,
+            json={
+                "organic_results": [{"link": "https://example.com/a"}],
+                "serpapi_pagination": {"next": next_url},
+            },
+        )
+
+    _mock_serpapi_transport(client, respond)
+    try:
+        assert await client.search("query", num_results=1) == (
+            [SearchResult("https://example.com/a")],
+            None,
+        )
+        assert await client.search("query", num_results=2) == (
+            None,
+            {
+                "error_type": "bad_json",
+                "error_message": "expected serpapi_pagination.next to advance start",
+            },
+        )
+    finally:
+        await client.aclose()
+    assert calls == 2
+
+
+@pytest.mark.parametrize("rows", [[], [{"title": "No link"}]])
+@pytest.mark.parametrize("next_url,fails", [("?start=x", True), ("?start=2", False), (None, False)])
+async def test_serpapi_google_light_checks_next_on_a_page_without_results(rows, next_url, fails):
+    client = SerpApiClient(api_key=SERPAPI_TEST_KEY, engine="google_light")
+    first = {
+        "organic_results": [{"link": "https://example.com/a"}],
+        "serpapi_pagination": {"next": "?start=1"},
+    }
+    second = {
+        "organic_results": rows,
+        "serpapi_pagination": {} if next_url is None else {"next": next_url},
+    }
+    starts = []
+
+    def respond(request):
+        starts.append(request.url.params.get("start"))
+        return httpx.Response(200, json=second if starts[-1] else first)
+
+    _mock_serpapi_transport(client, respond)
+    try:
+        results, err = await client.search("query", num_results=5)
+    finally:
+        await client.aclose()
+    assert starts == [None, "1"]
+    if fails:
+        assert results is None
+        assert err["error_type"] == "bad_json"
+    else:
+        assert (results, err) == ([SearchResult("https://example.com/a")], None)
+
+
+@pytest.mark.parametrize("engine", ["google_light", "search_index"])
+async def test_serpapi_ignores_malformed_rows_past_the_cutoff(engine):
+    client = SerpApiClient(api_key=SERPAPI_TEST_KEY, engine=engine)
+    rows = [{"link": f"https://example.com/{i}"} for i in range(3)]
+    rows[2]["snippet"] = ["text"]
+    _mock_serpapi_transport(
+        client, lambda request: httpx.Response(200, json={"organic_results": rows})
+    )
+    try:
+        kept, kept_err = await client.search("query", num_results=2)
+        dropped, dropped_err = await client.search("query", num_results=3)
+    finally:
+        await client.aclose()
+    assert kept_err is None
+    assert [r.url for r in kept] == ["https://example.com/0", "https://example.com/1"]
+    assert dropped is None
+    assert dropped_err["error_type"] == "bad_json"
+
+
+@pytest.mark.parametrize(
+    "snippet_chars,expected",
+    [(0, None), (10, "50"), (500, "500"), (20000, "8000")],
+)
+async def test_serpapi_search_index_clamps_snippet_chars(snippet_chars, expected):
+    client = SerpApiClient(
+        api_key=SERPAPI_TEST_KEY, engine="search_index", snippet_chars=snippet_chars
+    )
+
+    def respond(request):
+        assert request.url.params.get("snippet_chars") == expected
+        assert request.url.params.get("num") == "1000"
+        return httpx.Response(200, json={"organic_results": []})
+
+    _mock_serpapi_transport(client, respond)
+    try:
+        assert await client.search("query", num_results=1500) == ([], None)
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.parametrize(
+    "engine,payload,field",
+    [
+        ("search_index", {"organic_results": {"link": "https://example.org"}}, "organic_results"),
+        ("google_news", {"news_results": {"link": "https://example.org"}}, "news_results"),
+    ],
+)
+async def test_serpapi_rejects_non_list_result_collection(engine, payload, field):
+    client = SerpApiClient(api_key=SERPAPI_TEST_KEY, engine=engine)
+    _mock_serpapi_transport(client, lambda request: httpx.Response(200, json=payload))
+    try:
+        results, err = await client.search("query")
+    finally:
+        await client.aclose()
+    assert results is None
+    assert err == {"error_type": "bad_json", "error_message": f"expected {field} to be a list"}
+    assert client.latencies_ms == []
+
+
+@pytest.mark.parametrize(
+    "bad_query,bad_row,error_type",
+    [
+        ("x" * 70_000, {}, "invalid_query"),
+        ("lone surrogate \ud800", {}, "invalid_query"),
+        ("bad snippet", {"snippet": ["text"]}, "bad_json"),
+        ("bad title", {"title": {"text": "Title"}}, "bad_json"),
+        ("bad date", {"date": ["Dec 29"]}, "bad_json"),
+    ],
+)
+async def test_serpapi_bad_query_or_row_fails_without_cancelling_sibling(
+    bad_query, bad_row, error_type
+):
+    client = SerpApiClient(api_key=SERPAPI_TEST_KEY, engine="search_index")
+
+    def respond(request):
+        row = {"link": "https://example.com/ok", "title": "OK"}
+        if request.url.params["q"] == bad_query:
+            row |= bad_row
+        return httpx.Response(200, json={"organic_results": [row]})
+
+    _mock_serpapi_transport(client, respond)
+    try:
+        [[bad], [ordinary]] = await search_all(
+            {"serpapi": client}, [bad_query, "normal query"], num_results=5
+        )
+    finally:
+        await client.aclose()
+    assert bad.results is None
+    assert bad.error is not None
+    assert bad.error["error_type"] == error_type
+    assert SERPAPI_TEST_KEY not in bad.error["error_message"]
+    assert (bad.queried_at is None) == (error_type == "invalid_query")
+    assert ordinary.queried_at is not None
+    assert ordinary.error is None
+    assert ordinary.results == [SearchResult("https://example.com/ok", "OK")]
 
 
 async def test_brave_maps_fields(monkeypatch):

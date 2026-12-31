@@ -21,6 +21,7 @@ from needle.shared.search.parallel import ParallelClient
 from needle.shared.search.perplexity import PerplexityClient
 from needle.shared.search.searchapi import SearchApiClient
 from needle.shared.search.seltz import SeltzClient
+from needle.shared.search.serpapi import SerpApiClient
 from needle.shared.search.serper import SerperClient
 from needle.shared.search.sofya import SofyaClient
 from needle.shared.search.tavily import TavilyClient
@@ -58,6 +59,13 @@ def _build_exa(search_type: str) -> Callable[[str | None, int], SearchClient]:
 def _build_searchapi(engine: str) -> Callable[[str | None, int], SearchClient]:
     def build(api_key: str | None, snippet_chars: int) -> SearchClient:
         return SearchApiClient(api_key=api_key or "", engine=engine)
+
+    return build
+
+
+def _build_serpapi(engine: str) -> Callable[[str | None, int], SearchClient]:
+    def build(api_key: str | None, snippet_chars: int) -> SearchClient:
+        return SerpApiClient(api_key=api_key or "", engine=engine, snippet_chars=snippet_chars)
 
     return build
 
@@ -182,6 +190,18 @@ ENGINES: dict[str, EngineSpec] = {
     "google": EngineSpec(key_env="SERPER_API_KEY", key_required=True, build=_build_serper),
     "bing": EngineSpec(
         key_env="SEARCHAPI_API_KEY", key_required=True, build=_build_searchapi("bing")
+    ),
+    "serpapi": EngineSpec(
+        key_env="SERPAPI_API_KEY", key_required=True, build=_build_serpapi("search_index")
+    ),
+    "serpapi-google": EngineSpec(
+        key_env="SERPAPI_API_KEY", key_required=True, build=_build_serpapi("google_light")
+    ),
+    "serpapi-scholar": EngineSpec(
+        key_env="SERPAPI_API_KEY", key_required=True, build=_build_serpapi("google_scholar")
+    ),
+    "serpapi-news": EngineSpec(
+        key_env="SERPAPI_API_KEY", key_required=True, build=_build_serpapi("google_news")
     ),
     "brave": EngineSpec(key_env="BRAVE_API_KEY", key_required=True, build=_build_brave),
     "brave-llmcontext": EngineSpec(

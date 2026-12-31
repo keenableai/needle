@@ -14,9 +14,9 @@ import httpx
 
 from needle.shared.hf import DEFAULT_DATASET
 from needle.shared.retry import (
-    MAX_ERROR_CHARS,
     RETRY_ATTEMPTS,
     RETRY_BASE_S,
+    error_detail,
     send_with_retry,
 )
 
@@ -207,6 +207,7 @@ class HttpSearchClient:
         if max_concurrency < 1:
             raise ValueError("max_concurrency must be >= 1")
         self.api_key = api_key
+        self._redact_error: Callable[[str], str] | None = None
         if base_url is not None:
             self.base_url = base_url.rstrip("/")
         self.timeout_s = timeout_s
@@ -250,7 +251,7 @@ class HttpSearchClient:
             await asyncio.sleep(wait)
 
     async def _send(
-        self, method: str, url: str, **kwargs: Any
+        self, method: str, url: str | httpx.URL, **kwargs: Any
     ) -> tuple[httpx.Response | None, float | None, dict[str, str] | None]:
         elapsed_ms: float | None = None
 
@@ -278,7 +279,10 @@ class HttpSearchClient:
 
         async with self._sem:
             resp, err = await send_with_retry(
-                send, attempts=self.retry_attempts, base_s=self.retry_base_s
+                send,
+                attempts=self.retry_attempts,
+                base_s=self.retry_base_s,
+                redact_error=self._redact_error,
             )
         if resp is None:
             assert err is not None
@@ -288,9 +292,9 @@ class HttpSearchClient:
     async def _request_json(
         self,
         method: str,
-        url: str,
+        url: str | httpx.URL,
         *,
-        error_field: str | None = None,
+        error_field: str | Callable[[dict[str, Any]], Any] | None = None,
         validate: Callable[[Any], str | None] | None = None,
         **kwargs: Any,
     ) -> tuple[Any, dict[str, str] | None]:
@@ -300,22 +304,27 @@ class HttpSearchClient:
         if resp.status_code != 200:
             return None, {
                 "error_type": "http_error",
-                "error_message": f"{resp.status_code}: {resp.text[:MAX_ERROR_CHARS]}",
+                "error_message": f"{resp.status_code}: {error_detail(resp.text, self._redact_error)}",
             }
         try:
             payload = resp.json()
         except (json.JSONDecodeError, ValueError) as exc:
             return None, {
                 "error_type": "bad_json",
-                "error_message": str(exc)[:MAX_ERROR_CHARS],
+                "error_message": error_detail(str(exc), self._redact_error),
             }
-        if error_field and isinstance(payload, dict) and payload.get(error_field):
-            return None, {
-                "error_type": "api_error",
-                "error_message": str(payload[error_field])[:MAX_ERROR_CHARS],
-            }
+        if error_field and isinstance(payload, dict):
+            problem = error_field(payload) if callable(error_field) else payload.get(error_field)
+            if problem:
+                return None, {
+                    "error_type": "api_error",
+                    "error_message": error_detail(str(problem), self._redact_error),
+                }
         if validate is not None and (problem := validate(payload)) is not None:
-            return None, {"error_type": "bad_json", "error_message": problem[:MAX_ERROR_CHARS]}
+            return None, {
+                "error_type": "bad_json",
+                "error_message": error_detail(problem, self._redact_error),
+            }
         if elapsed_ms is not None:
             self.latencies_ms.append(elapsed_ms)
         return payload, None
@@ -329,7 +338,7 @@ class HttpSearchClient:
         if resp.status_code != 200:
             return None, {
                 "error_type": "http_error",
-                "error_message": f"{resp.status_code}: {resp.text[:MAX_ERROR_CHARS]}",
+                "error_message": f"{resp.status_code}: {error_detail(resp.text, self._redact_error)}",
             }
         return resp.text, None
 

@@ -125,7 +125,13 @@ def test_uniqueness_ignores_same_family_engines():
 
 @pytest.mark.parametrize(
     "engine,variant",
-    [("keenable-realtime", "keenable-lite"), ("octen", "octen-premier")],
+    [
+        ("keenable-realtime", "keenable-lite"),
+        ("octen", "octen-premier"),
+        ("serpapi", "serpapi-google"),
+        ("serpapi", "serpapi-scholar"),
+        ("serpapi", "serpapi-news"),
+    ],
 )
 def test_uniqueness_treats_engine_variants_as_one_family(engine, variant):
     report = _report(

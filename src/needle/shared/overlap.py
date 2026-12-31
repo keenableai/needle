@@ -31,6 +31,9 @@ FAMILIES = {
     "perplexity-fast": "perplexity",
     "brave-llmcontext": "brave",
     "octen-premier": "octen",
+    "serpapi-google": "serpapi",
+    "serpapi-scholar": "serpapi",
+    "serpapi-news": "serpapi",
 }
 
 

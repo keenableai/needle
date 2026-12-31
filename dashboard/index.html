@@ -84,6 +84,10 @@
     --series-28: #B05A00;
     --series-29: #3A4A7A;
     --series-30: #039855;
+    --series-31: #3861CE;
+    --series-32: #A33C48;
+    --series-33: #567735;
+    --series-34: #6E4B6B;
   }
   @media screen {
     [data-theme="dark"] {
@@ -130,6 +134,10 @@
       --series-28: #FFB86C;
       --series-29: #D8B76A;
       --series-30: #039855;
+      --series-31: #7BA6FD;
+      --series-32: #F2808C;
+      --series-33: #9BC66E;
+      --series-34: #C496BF;
     }
   }
   * { box-sizing: border-box; }
@@ -850,7 +858,8 @@
         on the judged verticals, the known-item gold hit on the known-answer
         verticals); the URLs column counts unique relevant URLs / all URLs
         the engine returned; same-family engines (Exa/Exa-instant,
-        Parallel Advanced/Parallel Turbo/Parallel Fast, Octen/Octen Premier) do not count against each other</div>
+        Parallel Advanced/Parallel Turbo/Parallel Fast, Octen/Octen Premier,
+        and the four SerpApi modes) do not count against each other</div>
       <div id="uniqueness-table" class="bar-table"></div>
     </div>
   </div>
@@ -998,6 +1007,10 @@
       <tr><td>Keenable</td><td>Keenable POST /v1/search</td><td>mode=realtime, snippet_max_length=2000; query verbatim with site: kept in the text, after:/before: → published_after:/published_before: tokens; no count parameter — we keep the first k results</td></tr>
       <tr><td>google/serper</td><td>Serper.dev (Google SERP) POST /search</td><td>q = query verbatim (operators kept as text), num=min(k,100), gl=us, hl=en; knowledge-graph and answer-box entries fold into the ranking</td></tr>
       <tr><td>bing/searchapi</td><td>SearchApi.io GET /search</td><td>engine=bing, q = query verbatim (operators kept as text), num=min(k,50); knowledge-graph and answer-box fold in</td></tr>
+      <tr><td>SerpApi Search Index</td><td>SerpApi GET /search.json</td><td>engine=search_index, q = query verbatim, num=min(k,1000), snippet_chars=2000; knowledge-graph and answer-box entries fold into the ranking when they have links</td></tr>
+      <tr><td>SerpApi Google Light</td><td>SerpApi GET /search.json</td><td>engine=google_light, q = query verbatim; when k exceeds the first page, later pages use the start offset from serpapi_pagination.next, and each successful uncached page request counts as one search; knowledge-graph and answer-box entries fold into the ranking when they have links</td></tr>
+      <tr><td>SerpApi Google Scholar</td><td>SerpApi GET /search.json</td><td>engine=google_scholar, num=min(k,20); site: kept in q, after:/before: → as_ylo/as_yhi (inclusive publication years)</td></tr>
+      <tr><td>SerpApi Google News</td><td>SerpApi GET /search.json</td><td>engine=google_news, q = query verbatim; no count parameter — article groups are expanded and we keep the first k results</td></tr>
       <tr><td>brave</td><td>Brave GET /web/search</td><td>q = query text with site: kept, clipped to 75 words / 600 chars; count=min(k,20), country=us, search_lang=en, result_filter=web, text_decorations=false; after:/before: → freshness=YYYY-MM-DDtoYYYY-MM-DD; extra_snippets joined with newlines, falling back to description when absent</td></tr>
       <tr><td>brave-llmcontext</td><td>Brave POST /llm/context</td><td>q = query text clipped to 75 words / 600 chars; country=us, search_lang=en; after:/before: → freshness=YYYY-MM-DDtoYYYY-MM-DD; per-URL snippets joined with newlines and clipped client-side to the 2,000-char budget, published date from the sources map</td></tr>
       <tr><td>exa</td><td>Exa POST /search</td><td>type=auto, numResults=k, contents.highlights.maxCharacters=2000; site: → includeDomains, after:/before: → startPublishedDate/endPublishedDate (full-day UTC bounds)</td></tr>
@@ -1083,9 +1096,10 @@ function registerEngines(names) {
 
 registerEngines(["keenable-realtime", "google", "bing", "brave", "brave-llmcontext",
   "exa", "exa-instant", "exa-lite", "parallel", "parallel-turbo", "perplexity-fast", "perplexity", "tavily", "linkup", "you", "firecrawl",
-  "tinyfish", "kagi", "jina", "context", "deepseek", "octen", "claude-search", "chatgpt-search", "parallel-fast", "seltz", "webiq", "epochal", "yep", "sofya", "octen-premier"]);
+  "tinyfish", "kagi", "jina", "context", "deepseek", "octen", "claude-search", "chatgpt-search", "parallel-fast", "seltz", "webiq", "epochal", "yep", "sofya", "octen-premier",
+  "serpapi", "serpapi-google", "serpapi-scholar", "serpapi-news"]);
 
-const SERIES_COUNT = 30;
+const SERIES_COUNT = 34;
 function colorOf(engine) {
   if (engine === ULTIMATE_ENGINE) return "var(--text-muted)";
   const slot = ENGINE_SLOT.get(engine);
@@ -1115,7 +1129,9 @@ function markHome(node, engine) {
 
 const DISPLAY_NAMES = new Map([["keenable-realtime", "Keenable"],
   ["parallel", "parallel-advanced"],
-  ["google", "google/serper"], ["bing", "bing/searchapi"], ["context", "context.dev"]]);
+  ["google", "google/serper"], ["bing", "bing/searchapi"], ["context", "context.dev"],
+  ["serpapi", "SerpApi Search Index"], ["serpapi-google", "SerpApi Google Light"],
+  ["serpapi-scholar", "SerpApi Google Scholar"], ["serpapi-news", "SerpApi Google News"]]);
 const displayName = (e) => DISPLAY_NAMES.get(e) ?? e;
 
 const VERTICALS = new Map([["news", "News"], ["finance", "Finance"],
@@ -2063,6 +2079,10 @@ const PRICES = new Map([
   ["keenable-realtime", { usd: 1.00, plan: "Dedicated capacity — at 100+ RPS", url: "https://keenable.ai/pricing" }],
   ["google", { usd: 0.30, plan: "Serper Ultimate — $3,750 / 12.5M credits", url: "https://serper.dev/" }],
   ["bing", { usd: 1.00, plan: "SearchApi.io Octo 5M — $5,000/mo", url: "https://www.searchapi.io/pricing" }],
+  ["serpapi", { usd: 1.96, plan: "Cloud 54M — $106,050/mo", url: "https://serpapi.com/pricing" }],
+  ["serpapi-google", { usd: 1.96, plan: "Cloud 54M — $106,050/mo, one page per query", url: "https://serpapi.com/pricing" }],
+  ["serpapi-scholar", { usd: 1.96, plan: "Cloud 54M — $106,050/mo", url: "https://serpapi.com/pricing" }],
+  ["serpapi-news", { usd: 1.96, plan: "Cloud 54M — $106,050/mo", url: "https://serpapi.com/pricing" }],
   ["brave", { usd: 5.00, plan: "flat rate", url: "https://brave.com/search/api/" }],
   ["brave-llmcontext", { usd: 5.00, plan: "flat rate", url: "https://brave.com/search/api/" }],
   ["exa", { usd: 7.00, plan: "pay-as-you-go", url: "https://exa.ai/blog/exa-api-pricing" }],
