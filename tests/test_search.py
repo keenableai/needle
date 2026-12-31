@@ -784,6 +784,37 @@ async def test_serpapi_google_light_reports_a_next_page_that_does_not_advance(ne
     assert calls == 2
 
 
+@pytest.mark.parametrize("rows", [[], [{"title": "No link"}]])
+@pytest.mark.parametrize("next_url,fails", [("?start=x", True), ("?start=2", False), (None, False)])
+async def test_serpapi_google_light_checks_next_on_a_page_without_results(rows, next_url, fails):
+    client = SerpApiClient(api_key=SERPAPI_TEST_KEY, engine="google_light")
+    first = {
+        "organic_results": [{"link": "https://example.com/a"}],
+        "serpapi_pagination": {"next": "?start=1"},
+    }
+    second = {
+        "organic_results": rows,
+        "serpapi_pagination": {} if next_url is None else {"next": next_url},
+    }
+    starts = []
+
+    def respond(request):
+        starts.append(request.url.params.get("start"))
+        return httpx.Response(200, json=second if starts[-1] else first)
+
+    _mock_serpapi_transport(client, respond)
+    try:
+        results, err = await client.search("query", num_results=5)
+    finally:
+        await client.aclose()
+    assert starts == [None, "1"]
+    if fails:
+        assert results is None
+        assert err["error_type"] == "bad_json"
+    else:
+        assert (results, err) == ([SearchResult("https://example.com/a")], None)
+
+
 @pytest.mark.parametrize("engine", ["google_light", "search_index"])
 async def test_serpapi_ignores_malformed_rows_past_the_cutoff(engine):
     client = SerpApiClient(api_key=SERPAPI_TEST_KEY, engine=engine)

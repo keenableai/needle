@@ -270,7 +270,7 @@ class SerpApiClient(HttpSearchClient):
                 collected += page
                 pagination = payload.get("serpapi_pagination")
                 next_url = pagination.get("next") if isinstance(pagination, dict) else None
-                if not page or len(collected) >= num_results or next_url is None:
+                if len(collected) >= num_results or next_url is None:
                     break
                 next_start = _start_offset(next_url)
                 if next_start is None or next_start <= start:
@@ -278,6 +278,8 @@ class SerpApiClient(HttpSearchClient):
                         "error_type": "bad_json",
                         "error_message": "expected serpapi_pagination.next to advance start",
                     }
+                if not page:
+                    break
                 start = next_start
             return collected[:num_results], None
 
