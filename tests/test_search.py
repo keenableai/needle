@@ -412,6 +412,10 @@ async def test_serpapi_engine_dispatch(
             "search_information": {"organic_results_state": "Fully empty"},
             "error": "No matching pages",
         },
+        {
+            "search_information": {"organic_results_state": "Fully empty"},
+            "knowledge_graph": {"website": "https://example.com/entity"},
+        },
     ],
 )
 async def test_serpapi_http_200_empty_results(payload):
@@ -619,6 +623,12 @@ async def test_serpapi_redacts_rotated_api_key(caplog):
             "2021",
             "2024",
         ),
+        (
+            '"using after:2020-01-01 in  searches" before:2024-12-31',
+            '"using after:2020-01-01 in  searches"',
+            None,
+            "2024",
+        ),
     ],
 )
 async def test_serpapi_scholar_preserves_site_paths_and_or_order(
@@ -698,13 +708,15 @@ async def test_serpapi_google_light_paginates_to_k_and_preserves_concurrent_late
         start = request.url.params.get("start")
         seen_starts.setdefault(q, []).append(start)
         offset = int(start or "0")
-        rows = [{"link": f"https://example.com/{q}-{offset + i}"} for i in range(10)]
-        body: dict[str, object] = {"organic_results": rows}
-        if offset == 0:
-            body["serpapi_pagination"] = {
-                "current": 1,
-                "next": "https://serpapi.com/search.json?start=10",
-            }
+        rows = [{"link": f"https://example.com/{q}-{offset + i}"} for i in range(8)]
+        body: dict[str, object] = {
+            "organic_results": rows,
+            "serpapi_pagination": {
+                "next": f"https://serpapi.com/search.json?engine=google_light&start={offset + 8}",
+            },
+        }
+        if offset:
+            body["answer_box"] = {"link": "https://example.com/unused", "snippet": ["unused"]}
         return httpx.Response(200, json=body)
 
     _mock_serpapi_transport(client, respond)
@@ -716,9 +728,46 @@ async def test_serpapi_google_light_paginates_to_k_and_preserves_concurrent_late
         await client.aclose()
     for q, [run] in zip(("q1", "q2", "q3", "q4"), runs, strict=True):
         assert run.error is None
-        assert seen_starts[q] == [None, "10"]
+        assert seen_starts[q] == [None, "8"]
         assert [r.url for r in run.results] == [f"https://example.com/{q}-{i}" for i in range(15)]
-    assert len(client.latencies_ms) == 4
+    assert len(client.latencies_ms) == 8
+
+
+async def test_serpapi_google_light_keeps_duplicate_results():
+    client = SerpApiClient(api_key=SERPAPI_TEST_KEY, engine="google_light")
+    urls = [f"https://example.com/{name}" for name in "aabc"]
+    payload = {"organic_results": [{"link": url} for url in urls]}
+    _mock_serpapi_transport(client, lambda request: httpx.Response(200, json=payload))
+    try:
+        results, err = await client.search("query", num_results=3)
+    finally:
+        await client.aclose()
+    assert err is None
+    assert [r.url for r in results] == urls[:3]
+
+
+@pytest.mark.parametrize("next_url", ["?start=0", "?start=x", "?q=no-start", "http://[", 7])
+async def test_serpapi_google_light_stops_without_an_advancing_page(next_url):
+    client = SerpApiClient(api_key=SERPAPI_TEST_KEY, engine="google_light")
+    calls = 0
+
+    def respond(request):
+        nonlocal calls
+        calls += 1
+        return httpx.Response(
+            200,
+            json={
+                "organic_results": [{"link": "https://example.com/a"}],
+                "serpapi_pagination": {"next": next_url},
+            },
+        )
+
+    _mock_serpapi_transport(client, respond)
+    try:
+        assert await client.search("query") == ([SearchResult("https://example.com/a")], None)
+    finally:
+        await client.aclose()
+    assert calls == 1
 
 
 @pytest.mark.parametrize(
@@ -761,31 +810,40 @@ async def test_serpapi_rejects_non_list_result_collection(engine, payload, field
     assert client.latencies_ms == []
 
 
-async def test_serpapi_oversized_query_fails_without_cancelling_sibling():
+@pytest.mark.parametrize(
+    "bad_query,bad_row,error_type",
+    [
+        ("x" * 70_000, {}, "invalid_query"),
+        ("lone surrogate \ud800", {}, "invalid_query"),
+        ("bad snippet", {"snippet": ["text"]}, "bad_json"),
+        ("bad title", {"title": {"text": "Title"}}, "bad_json"),
+        ("bad date", {"date": ["Dec 29"]}, "bad_json"),
+    ],
+)
+async def test_serpapi_bad_query_or_row_fails_without_cancelling_sibling(
+    bad_query, bad_row, error_type
+):
     client = SerpApiClient(api_key=SERPAPI_TEST_KEY, engine="search_index")
-    calls = 0
 
     def respond(request):
-        nonlocal calls
-        calls += 1
-        return httpx.Response(
-            200, json={"organic_results": [{"link": "https://example.com/ok", "title": "OK"}]}
-        )
+        row = {"link": "https://example.com/ok", "title": "OK"}
+        if request.url.params["q"] == bad_query:
+            row |= bad_row
+        return httpx.Response(200, json={"organic_results": [row]})
 
     _mock_serpapi_transport(client, respond)
     try:
-        [[oversized], [ordinary]] = await search_all(
-            {"serpapi": client}, ["x" * 70_000, "normal query"], num_results=5
+        [[bad], [ordinary]] = await search_all(
+            {"serpapi": client}, [bad_query, "normal query"], num_results=5
         )
     finally:
         await client.aclose()
-    assert oversized.results is None
-    assert oversized.error is not None
-    assert oversized.error["error_type"] == "invalid_query"
-    assert SERPAPI_TEST_KEY not in oversized.error["error_message"]
+    assert bad.results is None
+    assert bad.error is not None
+    assert bad.error["error_type"] == error_type
+    assert SERPAPI_TEST_KEY not in bad.error["error_message"]
     assert ordinary.error is None
     assert ordinary.results == [SearchResult("https://example.com/ok", "OK")]
-    assert calls == 1
 
 
 async def test_brave_maps_fields(monkeypatch):

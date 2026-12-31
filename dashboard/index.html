@@ -1008,7 +1008,7 @@
       <tr><td>google/serper</td><td>Serper.dev (Google SERP) POST /search</td><td>q = query verbatim (operators kept as text), num=min(k,100), gl=us, hl=en; knowledge-graph and answer-box entries fold into the ranking</td></tr>
       <tr><td>bing/searchapi</td><td>SearchApi.io GET /search</td><td>engine=bing, q = query verbatim (operators kept as text), num=min(k,50); knowledge-graph and answer-box fold in</td></tr>
       <tr><td>SerpApi Search Index</td><td>SerpApi GET /search.json</td><td>engine=search_index, q = query verbatim, num=min(k,1000), snippet_chars=2000; knowledge-graph and answer-box entries fold into the ranking when they have links</td></tr>
-      <tr><td>SerpApi Google Light</td><td>SerpApi GET /search.json</td><td>engine=google_light, q = query verbatim; start=0,10,… pagination when k exceeds the first page and serpapi_pagination.next is present; knowledge-graph and answer-box entries fold into the ranking when they have links</td></tr>
+      <tr><td>SerpApi Google Light</td><td>SerpApi GET /search.json</td><td>engine=google_light, q = query verbatim; when k exceeds the first page, later pages use the start offset from serpapi_pagination.next, each billed as one search; knowledge-graph and answer-box entries fold into the ranking when they have links</td></tr>
       <tr><td>SerpApi Google Scholar</td><td>SerpApi GET /search.json</td><td>engine=google_scholar, num=min(k,20); site: kept in q, after:/before: → as_ylo/as_yhi (inclusive publication years)</td></tr>
       <tr><td>SerpApi Google News</td><td>SerpApi GET /search.json</td><td>engine=google_news, q = query verbatim; no count parameter — article groups are expanded and we keep the first k results</td></tr>
       <tr><td>brave</td><td>Brave GET /web/search</td><td>q = query text with site: kept, clipped to 75 words / 600 chars; count=min(k,20), country=us, search_lang=en, result_filter=web, text_decorations=false; after:/before: → freshness=YYYY-MM-DDtoYYYY-MM-DD; extra_snippets joined with newlines, falling back to description when absent</td></tr>
@@ -2080,7 +2080,7 @@ const PRICES = new Map([
   ["google", { usd: 0.30, plan: "Serper Ultimate — $3,750 / 12.5M credits", url: "https://serper.dev/" }],
   ["bing", { usd: 1.00, plan: "SearchApi.io Octo 5M — $5,000/mo", url: "https://www.searchapi.io/pricing" }],
   ["serpapi", { usd: 1.96, plan: "Cloud 54M — $106,050/mo", url: "https://serpapi.com/pricing" }],
-  ["serpapi-google", { usd: 1.96, plan: "Cloud 54M — $106,050/mo", url: "https://serpapi.com/pricing" }],
+  ["serpapi-google", { usd: 1.96, plan: "Cloud 54M — $106,050/mo, one page per query", url: "https://serpapi.com/pricing" }],
   ["serpapi-scholar", { usd: 1.96, plan: "Cloud 54M — $106,050/mo", url: "https://serpapi.com/pricing" }],
   ["serpapi-news", { usd: 1.96, plan: "Cloud 54M — $106,050/mo", url: "https://serpapi.com/pricing" }],
   ["brave", { usd: 5.00, plan: "flat rate", url: "https://brave.com/search/api/" }],

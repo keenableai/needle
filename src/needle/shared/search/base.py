@@ -296,7 +296,6 @@ class HttpSearchClient:
         *,
         error_field: str | Callable[[dict[str, Any]], Any] | None = None,
         validate: Callable[[Any], str | None] | None = None,
-        latency_sink: list[float | None] | None = None,
         **kwargs: Any,
     ) -> tuple[Any, dict[str, str] | None]:
         resp, elapsed_ms, err = await self._send(method, url, **kwargs)
@@ -326,9 +325,7 @@ class HttpSearchClient:
                 "error_type": "bad_json",
                 "error_message": error_detail(problem, self._redact_error),
             }
-        if latency_sink is not None:
-            latency_sink.append(elapsed_ms)
-        elif elapsed_ms is not None:
+        if elapsed_ms is not None:
             self.latencies_ms.append(elapsed_ms)
         return payload, None
 

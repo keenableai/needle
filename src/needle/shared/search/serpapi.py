@@ -4,7 +4,7 @@ from collections.abc import Callable, Iterable, Iterator
 from contextvars import ContextVar
 from itertools import islice
 from typing import Any
-from urllib.parse import quote, quote_plus
+from urllib.parse import parse_qs, quote, quote_plus, urlsplit
 
 import httpx
 
@@ -14,10 +14,10 @@ from needle.shared.search.queryops import parse_iso_date
 
 MAX_SEARCH_INDEX_RESULTS = 1000
 MAX_SCHOLAR_RESULTS = 20
-GOOGLE_LIGHT_PAGE_SIZE = 10
 MAX_GOOGLE_LIGHT_PAGES = 10
 MIN_SNIPPET_CHARS = 50
 MAX_SNIPPET_CHARS = 8000
+_QUERY_WORD = re.compile(r'(?:"[^"]*"|\S)+')
 
 _LOGGERS = (
     "httpx",
@@ -75,7 +75,7 @@ def _extract_scholar_dates(query: str) -> tuple[str, int | None, int | None]:
     kept: list[str] = []
     after_year: int | None = None
     before_year: int | None = None
-    for word in query.split():
+    for word in _QUERY_WORD.findall(query):
         field, sep, value = word.partition(":")
         key = field.lower()
         if sep and value and key in ("after", "before"):
@@ -90,7 +90,7 @@ def _extract_scholar_dates(query: str) -> tuple[str, int | None, int | None]:
     return " ".join(kept), after_year, before_year
 
 
-def _make_validator(engine: str) -> Callable[[Any], str | None]:
+def _make_validator(engine: str, *, include_panels: bool) -> Callable[[Any], str | None]:
     field = "news_results" if engine == "google_news" else "organic_results"
 
     def validate(payload: Any) -> str | None:
@@ -98,6 +98,10 @@ def _make_validator(engine: str) -> Callable[[Any], str | None]:
             return "expected a JSON object"
         if field in payload and not isinstance(payload[field], list):
             return f"expected {field} to be a list"
+        for result in _results(payload, engine, include_panels=include_panels):
+            for value in (result.title, result.snippet, result.published_date):
+                if value is not None and not isinstance(value, str):
+                    return "expected result titles, snippets and dates to be text"
         return None
 
     return validate
@@ -160,6 +164,27 @@ def _news_articles(rows: list[Any]) -> Iterator[Any]:
                     yield story
 
 
+def _results(
+    payload: dict[str, Any], engine: str, *, include_panels: bool = True
+) -> Iterator[SearchResult]:
+    if _empty_results(payload):
+        return iter(())
+    if engine == "google_news":
+        return _serp_results(_news_articles(payload.get("news_results") or []))
+    return _web_results(payload, include_panels=include_panels)
+
+
+def _next_start(payload: dict[str, Any]) -> int | None:
+    pagination = payload.get("serpapi_pagination")
+    url = pagination.get("next") if isinstance(pagination, dict) else None
+    if not isinstance(url, str):
+        return None
+    try:
+        return int(parse_qs(urlsplit(url).query)["start"][0])
+    except (KeyError, ValueError):
+        return None
+
+
 class SerpApiClient(HttpSearchClient):
     base_url = "https://serpapi.com"
 
@@ -175,7 +200,6 @@ class SerpApiClient(HttpSearchClient):
         self.engine = engine
         self.snippet_chars = snippet_chars
         self._redact_error = _redact_active
-        self._validate = _make_validator(engine)
         for name in _LOGGERS:
             logging.getLogger(name).addFilter(_HTTP_LOG_FILTER)
 
@@ -183,28 +207,17 @@ class SerpApiClient(HttpSearchClient):
         self,
         params: dict[str, str | int | None],
         redact: Callable[[str], str] | None,
-        latency_sink: list[float | None] | None = None,
     ) -> tuple[dict[str, Any] | None, dict[str, str] | None]:
-        url = f"{self.base_url}/search.json"
-        clean_params = {k: v for k, v in params.items() if v is not None}
-        try:
-            httpx.URL(url, params=clean_params)
-        except httpx.InvalidURL as exc:
-            detail = error_detail(str(exc), redact)
-            message = f"{type(exc).__name__}: {detail}" if detail else type(exc).__name__
-            return None, {"error_type": "invalid_query", "error_message": message}
-
         token = _REDACT_LOG.set(redact)
         try:
             return await self._request_json(
                 "GET",
-                url,
-                params=clean_params,
+                f"{self.base_url}/search.json",
+                params=params,
                 error_field=_api_error,
-                validate=self._validate,
-                latency_sink=latency_sink,
+                validate=_make_validator(self.engine, include_panels="start" not in params),
             )
-        except httpx.InvalidURL as exc:
+        except (httpx.InvalidURL, UnicodeEncodeError) as exc:
             detail = error_detail(str(exc), redact)
             message = f"{type(exc).__name__}: {detail}" if detail else type(exc).__name__
             return None, {"error_type": "invalid_query", "error_message": message}
@@ -241,43 +254,29 @@ class SerpApiClient(HttpSearchClient):
             params["num"] = min(num_results, 100)
 
         if self.engine == "google_light":
-            page_latencies: list[float | None] = []
             collected: list[SearchResult] = []
-            seen_urls: set[str] = set()
-            for page in range(MAX_GOOGLE_LIGHT_PAGES):
-                page_params = dict(params)
-                if page > 0:
-                    page_params["start"] = page * GOOGLE_LIGHT_PAGE_SIZE
-                payload, err = await self._fetch_page(
-                    page_params, redact, latency_sink=page_latencies
-                )
+            start = 0
+            for _ in range(MAX_GOOGLE_LIGHT_PAGES):
+                page_params = {**params, "start": start} if start else params
+                payload, err = await self._fetch_page(page_params, redact)
                 if err is not None:
                     return None, err
                 assert payload is not None
-                added = 0
-                for item in _web_results(payload, include_panels=(page == 0)):
-                    if item.url not in seen_urls:
-                        seen_urls.add(item.url)
-                        collected.append(item)
-                        added += 1
-                        if len(collected) >= num_results:
-                            break
-                if len(collected) >= num_results or added == 0:
+                page = list(_results(payload, self.engine, include_panels=start == 0))
+                collected += page
+                next_start = _next_start(payload)
+                if (
+                    not page
+                    or len(collected) >= num_results
+                    or next_start is None
+                    or next_start <= start
+                ):
                     break
-                pagination = payload.get("serpapi_pagination")
-                if not (isinstance(pagination, dict) and pagination.get("next")):
-                    break
-            if page_latencies and all(ms is not None for ms in page_latencies):
-                self.latencies_ms.append(sum(ms for ms in page_latencies if ms is not None))
+                start = next_start
             return collected[:num_results], None
 
         payload, err = await self._fetch_page(params, redact)
         if err is not None:
             return None, err
         assert payload is not None
-        if self.engine == "google_news":
-            news = payload.get("news_results")
-            rows = _serp_results(_news_articles(news)) if isinstance(news, list) else iter(())
-        else:
-            rows = _web_results(payload)
-        return list(islice(rows, num_results)), None
+        return list(islice(_results(payload, self.engine), num_results)), None
