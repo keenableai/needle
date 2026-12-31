@@ -251,7 +251,7 @@ class HttpSearchClient:
             await asyncio.sleep(wait)
 
     async def _send(
-        self, method: str, url: str, **kwargs: Any
+        self, method: str, url: str | httpx.URL, **kwargs: Any
     ) -> tuple[httpx.Response | None, float | None, dict[str, str] | None]:
         elapsed_ms: float | None = None
 
@@ -292,7 +292,7 @@ class HttpSearchClient:
     async def _request_json(
         self,
         method: str,
-        url: str,
+        url: str | httpx.URL,
         *,
         error_field: str | Callable[[dict[str, Any]], Any] | None = None,
         validate: Callable[[Any], str | None] | None = None,

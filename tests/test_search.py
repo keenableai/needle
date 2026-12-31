@@ -708,7 +708,11 @@ async def test_serpapi_google_light_paginates_to_k_and_preserves_concurrent_late
         start = request.url.params.get("start")
         seen_starts.setdefault(q, []).append(start)
         offset = int(start or "0")
-        rows = [{"link": f"https://example.com/{q}-{offset + i}"} for i in range(8)]
+        rows: list[dict[str, object]] = [
+            {"link": f"https://example.com/{q}-{offset + i}"} for i in range(8)
+        ]
+        if offset:
+            rows[7]["snippet"] = ["past the cutoff"]
         body: dict[str, object] = {
             "organic_results": rows,
             "serpapi_pagination": {
@@ -747,7 +751,7 @@ async def test_serpapi_google_light_keeps_duplicate_results():
 
 
 @pytest.mark.parametrize("next_url", ["?start=0", "?start=x", "?q=no-start", "http://[", 7])
-async def test_serpapi_google_light_stops_without_an_advancing_page(next_url):
+async def test_serpapi_google_light_reports_a_next_page_that_does_not_advance(next_url):
     client = SerpApiClient(api_key=SERPAPI_TEST_KEY, engine="google_light")
     calls = 0
 
@@ -764,10 +768,39 @@ async def test_serpapi_google_light_stops_without_an_advancing_page(next_url):
 
     _mock_serpapi_transport(client, respond)
     try:
-        assert await client.search("query") == ([SearchResult("https://example.com/a")], None)
+        assert await client.search("query", num_results=1) == (
+            [SearchResult("https://example.com/a")],
+            None,
+        )
+        assert await client.search("query", num_results=2) == (
+            None,
+            {
+                "error_type": "bad_json",
+                "error_message": "expected serpapi_pagination.next to advance start",
+            },
+        )
     finally:
         await client.aclose()
-    assert calls == 1
+    assert calls == 2
+
+
+@pytest.mark.parametrize("engine", ["google_light", "search_index"])
+async def test_serpapi_ignores_malformed_rows_past_the_cutoff(engine):
+    client = SerpApiClient(api_key=SERPAPI_TEST_KEY, engine=engine)
+    rows = [{"link": f"https://example.com/{i}"} for i in range(3)]
+    rows[2]["snippet"] = ["text"]
+    _mock_serpapi_transport(
+        client, lambda request: httpx.Response(200, json={"organic_results": rows})
+    )
+    try:
+        kept, kept_err = await client.search("query", num_results=2)
+        dropped, dropped_err = await client.search("query", num_results=3)
+    finally:
+        await client.aclose()
+    assert kept_err is None
+    assert [r.url for r in kept] == ["https://example.com/0", "https://example.com/1"]
+    assert dropped is None
+    assert dropped_err["error_type"] == "bad_json"
 
 
 @pytest.mark.parametrize(
@@ -842,6 +875,8 @@ async def test_serpapi_bad_query_or_row_fails_without_cancelling_sibling(
     assert bad.error is not None
     assert bad.error["error_type"] == error_type
     assert SERPAPI_TEST_KEY not in bad.error["error_message"]
+    assert (bad.queried_at is None) == (error_type == "invalid_query")
+    assert ordinary.queried_at is not None
     assert ordinary.error is None
     assert ordinary.results == [SearchResult("https://example.com/ok", "OK")]
 

@@ -90,7 +90,9 @@ def _extract_scholar_dates(query: str) -> tuple[str, int | None, int | None]:
     return " ".join(kept), after_year, before_year
 
 
-def _make_validator(engine: str, *, include_panels: bool) -> Callable[[Any], str | None]:
+def _make_validator(
+    engine: str, *, include_panels: bool, limit: int
+) -> Callable[[Any], str | None]:
     field = "news_results" if engine == "google_news" else "organic_results"
 
     def validate(payload: Any) -> str | None:
@@ -98,7 +100,7 @@ def _make_validator(engine: str, *, include_panels: bool) -> Callable[[Any], str
             return "expected a JSON object"
         if field in payload and not isinstance(payload[field], list):
             return f"expected {field} to be a list"
-        for result in _results(payload, engine, include_panels=include_panels):
+        for result in islice(_results(payload, engine, include_panels=include_panels), limit):
             for value in (result.title, result.snippet, result.published_date):
                 if value is not None and not isinstance(value, str):
                     return "expected result titles, snippets and dates to be text"
@@ -174,9 +176,7 @@ def _results(
     return _web_results(payload, include_panels=include_panels)
 
 
-def _next_start(payload: dict[str, Any]) -> int | None:
-    pagination = payload.get("serpapi_pagination")
-    url = pagination.get("next") if isinstance(pagination, dict) else None
+def _start_offset(url: Any) -> int | None:
     if not isinstance(url, str):
         return None
     try:
@@ -207,15 +207,17 @@ class SerpApiClient(HttpSearchClient):
         self,
         params: dict[str, str | int | None],
         redact: Callable[[str], str] | None,
+        limit: int,
     ) -> tuple[dict[str, Any] | None, dict[str, str] | None]:
         token = _REDACT_LOG.set(redact)
         try:
             return await self._request_json(
                 "GET",
-                f"{self.base_url}/search.json",
-                params=params,
+                httpx.URL(f"{self.base_url}/search.json", params=params),
                 error_field=_api_error,
-                validate=_make_validator(self.engine, include_panels="start" not in params),
+                validate=_make_validator(
+                    self.engine, include_panels="start" not in params, limit=limit
+                ),
             )
         except (httpx.InvalidURL, UnicodeEncodeError) as exc:
             detail = error_detail(str(exc), redact)
@@ -258,24 +260,28 @@ class SerpApiClient(HttpSearchClient):
             start = 0
             for _ in range(MAX_GOOGLE_LIGHT_PAGES):
                 page_params = {**params, "start": start} if start else params
-                payload, err = await self._fetch_page(page_params, redact)
+                payload, err = await self._fetch_page(
+                    page_params, redact, num_results - len(collected)
+                )
                 if err is not None:
                     return None, err
                 assert payload is not None
                 page = list(_results(payload, self.engine, include_panels=start == 0))
                 collected += page
-                next_start = _next_start(payload)
-                if (
-                    not page
-                    or len(collected) >= num_results
-                    or next_start is None
-                    or next_start <= start
-                ):
+                pagination = payload.get("serpapi_pagination")
+                next_url = pagination.get("next") if isinstance(pagination, dict) else None
+                if not page or len(collected) >= num_results or next_url is None:
                     break
+                next_start = _start_offset(next_url)
+                if next_start is None or next_start <= start:
+                    return None, {
+                        "error_type": "bad_json",
+                        "error_message": "expected serpapi_pagination.next to advance start",
+                    }
                 start = next_start
             return collected[:num_results], None
 
-        payload, err = await self._fetch_page(params, redact)
+        payload, err = await self._fetch_page(params, redact, num_results)
         if err is not None:
             return None, err
         assert payload is not None
