@@ -48,11 +48,11 @@ STUB = """<!doctype html>
 <meta property="og:description" content="{description}">
 <meta property="og:url" content="{url}">
 {image}<meta name="twitter:card" content="{card}">
-<meta http-equiv="refresh" content="0; url=../#{anchor}">
+<noscript><meta http-equiv="refresh" content="0; url=../#{anchor}"></noscript>
 </head>
 <body>
 <p><a href="../#{anchor}">Continue to {title}</a></p>
-<script>location.replace("../#{anchor}");</script>
+<script>location.replace("../#{anchor}"{query});</script>
 </body>
 </html>
 """
@@ -119,6 +119,7 @@ def main():
             description=html.escape(desc),
             url=f"{BASE}{anchor}/",
             anchor=anchor,
+            query=" + location.search" if anchor == "card-quality-price" else "",
             image=image,
             card=card))
         written += 1

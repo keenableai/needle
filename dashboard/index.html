@@ -467,13 +467,15 @@
   #quality-price svg.qp-hot .qp-node.is-hot { opacity: 1; }
   #quality-price svg.qp-hot .qp-node.is-hot .qp-cap { fill: var(--text-strong); font-weight: 500; }
   .qp-tip { min-width: 186px; max-width: 234px; z-index: 30; }
-  .qp-tip .head { display: flex; align-items: center; font-weight: 500; margin-bottom: 6px; }
+  .qp-tip.qp-group { position: static; max-width: none; margin-top: 8px; }
+  .qp-tip .qp-member + .qp-member { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--grid); }
+  .qp-tip .head { display: flex; align-items: center; font-weight: 500; }
   .qp-tip .head.home-name { color: var(--keenable-blue); }
   .qp-tip .row { justify-content: space-between; gap: 16px; line-height: 1.7; }
   .qp-tip .row .val { font-variant-numeric: tabular-nums; }
   .qp-tip .row.muted-row .name,
   .qp-tip .row.muted-row .val { color: var(--text-muted); font-weight: 400; }
-  .qp-tip .plan { color: var(--text-muted); margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--grid); }
+  .qp-tip .plan { color: var(--text-muted); line-height: 1.4; }
   .prose { color: var(--text-secondary); font-size: 14px; font-weight: 300; line-height: 1.6; }
   .prose p { margin: 0 0 10px; max-width: 90ch; }
   .defn var, .defn .eq { font-family: "STIX Two Text", "STIX Two Math", "Cambria Math", "Times New Roman", serif; font-size: 15px; }
@@ -2249,7 +2251,7 @@ function qpResolveHorizontalTies(items, minX, maxX) {
   const groups = [];
   for (const it of [...items].sort((a, b) => a.px - b.px || a.py - b.py)) {
     const first = groups.at(-1)?.[0];
-    if (!first || it.px !== first.px || it.py - first.py >= gap) groups.push([]);
+    if (!first || it.px !== first.px || it.q !== first.q) groups.push([]);
     groups.at(-1).push(it);
   }
 
@@ -2262,7 +2264,7 @@ function qpResolveHorizontalTies(items, minX, maxX) {
     const width = (nodes.length - 1) * gap;
     const left = Math.max(minX, Math.min(first.px - width / 2, maxX - width));
     for (const [i, it] of nodes.entries()) {
-      const near = placed.filter((p) => Math.abs(it.py - p.py) < gap);
+      const near = placed.filter((p) => (p.cluster ?? [p]).some((m) => Math.abs(it.py - m.py) < gap));
       const ideal = left + i * gap;
       const candidates = [ideal, minX, maxX, ...near.flatMap((p) => [p.cx - gap, p.cx + gap])];
       const x = candidates.sort((a, b) => Math.abs(a - ideal) - Math.abs(b - ideal))
@@ -2415,6 +2417,28 @@ function renderQualityPrice(rows) {
   const tip = el("div", { class: "tooltip qp-tip" });
   card.appendChild(tip);
 
+  function priceDetails(p) {
+    const block = el("div", { class: "qp-member" });
+    const head = el("div", { class: "head" + (p.e === HOME_ENGINE ? " home-name" : "") });
+    head.append(engineKey(p.e), document.createTextNode(displayName(p.e)));
+    const quality = el("div", { class: "row" });
+    quality.append(head, el("span", { class: "val" }, `${fmtPct1(p.q)} of ultimate`));
+    block.appendChild(quality);
+    const rate = (label, usd, plan, muted) => {
+      const row = el("div", { class: muted ? "row muted-row" : "row" });
+      row.append(el("span", { class: "name" }, label),
+        el("span", { class: "val" }, usd === 0 ? "free" : `${fmtUsd(usd)} / 1k`));
+      block.append(row, el("div", { class: "plan" }, plan));
+    };
+    if (p.hasVol) {
+      rate("entry", p.entry, p.entryPlan, qpBasis === "vol");
+      rate("lowest tier", p.vol, p.volPlan, qpBasis === "entry");
+    } else {
+      rate("price", p.entry, p.entryPlan, false);
+    }
+    return block;
+  }
+
   const prevCoords = new Map();
 
   function draw(animate) {
@@ -2545,8 +2569,10 @@ function renderQualityPrice(rows) {
 
     for (const it of drawOrder) {
       const prev = prevCoords.get(it.e);
+      const members = it.cluster ?? [it];
+      const scores = [...new Map(members.map((p) => [p.q, p.py])).values()];
       const g = el("g", { class: "qp-node", "data-engine": it.e, tabindex: "0",
-        "aria-label": (it.cluster ?? [it]).map((p) =>
+        "aria-label": members.map((p) =>
           `${displayName(p.e)}: ${fmtPct1(p.q)}, ${fmtUsd(p.usd)} per 1k`).join(", ") });
 
       const hoverRing = el("circle", {
@@ -2557,7 +2583,12 @@ function renderQualityPrice(rows) {
       g.appendChild(hoverRing);
 
       const logoSrc = engineLogo(it.e);
-      if (it.cluster) {
+      if (scores.length > 1) {
+        scores.forEach((py, i) => {
+          g.appendChild(el("circle", { cx: it.cx - 6 + 12 * i / (scores.length - 1), cy: py,
+            r: Math.min(3, 6 / (scores.length - 1)), fill: "var(--text-primary)" }));
+        });
+      } else if (it.cluster) {
         g.appendChild(el("circle", { cx: it.cx, cy: it.py, r: 9, fill: "var(--text-primary)" }));
         g.appendChild(el("text", { x: it.cx, y: it.py, "text-anchor": "middle",
           "dominant-baseline": "central", "font-size": 11, fill: "var(--surface-1)" }, it.cluster.length));
@@ -2581,7 +2612,13 @@ function renderQualityPrice(rows) {
         }, QP_SHORT_NAMES.get(it.e) ?? displayName(it.e)));
       }
 
-      g.appendChild(el("circle", { class: "qp-hit", cx: it.cx, cy: it.py, r: 10 }));
+      if (scores.length > 1) {
+        const top = Math.min(...scores);
+        g.appendChild(el("rect", { class: "qp-hit", x: it.cx - 10, y: top - 10,
+          width: 20, height: Math.max(...scores) - top + 20 }));
+      } else {
+        g.appendChild(el("circle", { class: "qp-hit", cx: it.cx, cy: it.py, r: 10 }));
+      }
 
       if (animate && prev && (Math.abs(prev.cx - it.cx) > 0.5 || Math.abs(prev.py - it.py) > 0.5)) {
         const dx = prev.cx - it.cx, dy = prev.py - it.py;
@@ -2639,29 +2676,10 @@ function renderQualityPrice(rows) {
           hoverBridgeG.style.display = "none";
         }
 
-        const head = el("div", { class: "head" + (it.e === HOME_ENGINE ? " home-name" : "") });
-        head.append(engineKey(it.e), document.createTextNode(displayName(it.e)));
-        const tipRow = (name, val, cls = "") => {
-          const row = el("div", { class: "row" + (cls ? " " + cls : "") });
-          row.append(el("span", { class: "name" }, name), el("span", { class: "val" }, val));
-          return row;
-        };
-        const qKey = qpSliceIdx < 0 ? "quality" : verticalName(STANDINGS_BENCHES[qpSliceIdx][0]).toLowerCase();
-        const rowsOut = [head, tipRow(qKey, `${fmtPct1(it.q)} of ultimate`)];
-        if (it.hasVol) {
-          rowsOut.push(tipRow(it.entryLabel, `${fmtUsd(it.entry)} / 1k`, qpBasis === "vol" ? "muted-row" : ""));
-          rowsOut.push(tipRow(`lowest (${it.volNote})`, `${fmtUsd(it.vol)} / 1k`, qpBasis === "entry" ? "muted-row" : ""));
-        } else {
-          rowsOut.push(tipRow("price", it.entry === 0 ? "free" : `${fmtUsd(it.entry)} / 1k queries`));
-        }
-        rowsOut.push(el("div", { class: "plan" }, qpBasis === "vol" ? it.volPlan : it.entryPlan));
-        if (it.cluster) {
-          tip.replaceChildren(...it.cluster.map((p) =>
-            tipRow(displayName(p.e), `${fmtPct1(p.q)} · ${fmtUsd(p.usd)}`)));
-        } else {
-          tip.replaceChildren(...rowsOut);
-        }
+        tip.classList.toggle("qp-group", !!it.cluster);
+        tip.replaceChildren(...members.map(priceDetails));
         tip.style.display = "block";
+        if (it.cluster) return;
 
         const scale = svg.getBoundingClientRect().width / W;
         const uX0 = Math.min(it.cx - 13, !narrow && it.lbl ? it.lbl.x0 - 4 : it.cx - 13);
@@ -2671,7 +2689,7 @@ function renderQualityPrice(rows) {
         const yPx = holder.offsetTop + it.py * scale;
         const tw = tip.offsetWidth, th = tip.offsetHeight;
 
-        const altUsd = it.hasVol && !it.cluster ? (qpBasis === "vol" ? it.entry : it.vol) : null;
+        const altUsd = it.hasVol ? (qpBasis === "vol" ? it.entry : it.vol) : null;
         const bridgeLeft = altUsd != null && X(altUsd) < it.cx;
         const bridgeRight = altUsd != null && X(altUsd) > it.cx;
 
@@ -3877,9 +3895,9 @@ function initChartTools() {
       const id = activePanel(card).id;
       const params = card._linkParams?.();
       window.history.replaceState(null, "", params ? `#${id}?${params}` : `#${id}`);
-      const url = params ? new URL(location.pathname + location.hash, location.origin).href
-                         : new URL(`${id}/`, location.href).href;
-      navigator.clipboard?.writeText(url).catch(() => {});
+      const url = new URL(`${id}/`, location.href);
+      if (params) url.search = params;
+      navigator.clipboard?.writeText(url.href).catch(() => {});
       link.replaceChildren(toolIcon(ICON_CHECK));
       setTimeout(() => link.replaceChildren(toolIcon(ICON_LINK)), 1200);
     });
