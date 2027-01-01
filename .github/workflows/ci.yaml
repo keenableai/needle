@@ -38,6 +38,10 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Pytest
         run: uv run pytest
+      - name: Dashboard
+        run: |
+          npm install --no-save --no-audit --no-fund playwright-core
+          node --test tests/*.test.mjs
 
   judge-integration:
     name: Judge integration

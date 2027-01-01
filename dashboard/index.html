@@ -2106,10 +2106,10 @@ function renderStandings(rows) {
 
 const PRICES_ASOF = "2026-12-28";
 const PRICES = new Map([
-  ["keenable", { usd: 1.00, plan: "Dedicated capacity — at 100+ RPS", payg: 4.00, paygPlan: "pay-as-you-go — $4 / 1k (after 100k free/mo)", volNote: "100+ RPS", url: "https://keenable.ai/pricing" }],
-  ["keenable-realtime", { usd: 1.00, plan: "Dedicated capacity — at 100+ RPS", payg: 4.00, paygPlan: "pay-as-you-go — $4 / 1k (after 100k free/mo)", volNote: "100+ RPS", url: "https://keenable.ai/pricing" }],
-  ["google", { usd: 0.30, plan: "Serper Ultimate — $3,750 / 12.5M credits", payg: 1.00, paygPlan: "Serper Starter — $50 / 50k credits", volNote: "$3,750 pack", url: "https://serper.dev/" }],
-  ["bing", { usd: 1.00, plan: "SearchApi.io Octo 5M — $5,000/mo", payg: 4.00, paygPlan: "SearchApi.io Developer — $40/mo", volNote: "$5,000/mo", url: "https://www.searchapi.io/pricing" }],
+  ["keenable", { usd: 1.00, plan: "Dedicated capacity — at 100+ RPS", entry: 4.00, entryPlan: "pay-as-you-go — $4 / 1k (after 100k free/mo)", volNote: "100+ RPS", url: "https://keenable.ai/pricing" }],
+  ["keenable-realtime", { usd: 1.00, plan: "Dedicated capacity — at 100+ RPS", entry: 4.00, entryPlan: "pay-as-you-go — $4 / 1k (after 100k free/mo)", volNote: "100+ RPS", url: "https://keenable.ai/pricing" }],
+  ["google", { usd: 0.30, plan: "Serper Ultimate — $3,750 / 12.5M credits", entry: 1.00, entryPlan: "Serper Starter — $50 / 50k credits", volNote: "$3,750 pack", url: "https://serper.dev/" }],
+  ["bing", { usd: 1.00, plan: "SearchApi.io Octo 5M — $5,000/mo", entry: 4.00, entryPlan: "SearchApi.io Developer — $40/mo", volNote: "$5,000/mo", url: "https://www.searchapi.io/pricing" }],
   ["brave", { usd: 5.00, plan: "flat rate", url: "https://brave.com/search/api/" }],
   ["brave-llmcontext", { usd: 5.00, plan: "flat rate", url: "https://brave.com/search/api/" }],
   ["exa", { usd: 7.00, plan: "pay-as-you-go", url: "https://exa.ai/blog/exa-api-pricing" }],
@@ -2120,13 +2120,13 @@ const PRICES = new Map([
   ["parallel-fast", { usd: 1.00, plan: "pay-as-you-go", url: "https://docs.parallel.ai/getting-started/pricing" }],
   ["perplexity", { usd: 5.00, plan: "flat rate", url: "https://docs.perplexity.ai/docs/getting-started/pricing" }],
   ["perplexity-fast", { usd: 1.00, plan: "fast search — $1 / 1k requests", url: "https://docs.perplexity.ai/docs/getting-started/pricing" }],
-  ["tavily", { usd: 5.00, plan: "Growth — $500/mo / 100k credits", payg: 8.00, paygPlan: "pay-as-you-go — $0.008 / credit", volNote: "$500/mo", url: "https://docs.tavily.com/documentation/api-credits" }],
+  ["tavily", { usd: 5.00, plan: "Growth — $500/mo / 100k credits", entry: 8.00, entryPlan: "pay-as-you-go — $0.008 / credit", volNote: "$500/mo", url: "https://docs.tavily.com/documentation/api-credits" }],
   ["linkup", { usd: 5.00, plan: "pay-as-you-go — standard depth, searchResults", url: "https://www.linkup.so/pricing" }],
   ["you", { usd: 5.00, plan: "Web Search API plan", url: "https://you.com/pricing" }],
-  ["firecrawl", { usd: 1.20, plan: "Scale — $599/mo / 1M credits, 2 credits per search", payg: 4.00, paygPlan: "pay-as-you-go — 2 credits per search", volNote: "$599/mo", url: "https://www.firecrawl.dev/pricing" }],
+  ["firecrawl", { usd: 1.20, plan: "Scale — $599/mo / 1M credits, 2 credits per search", entry: 4.00, entryPlan: "pay-as-you-go — 2 credits per search", volNote: "$599/mo", url: "https://www.firecrawl.dev/pricing" }],
   ["kagi", { usd: 12.00, plan: "pay-as-you-go", url: "https://kagi.com/api/pricing" }],
   ["jina", { usd: 3.40, plan: "$0.05 / 1M tokens, ≈68k tokens per search", url: "https://jina.ai/api-dashboard/pricing/" }],
-  ["context", { usd: 0.65, plan: "Scale — $650/mo / 1M credits, 1 credit per 10 results", payg: 2.00, paygPlan: "pay-as-you-go — $2 / 1k credits", volNote: "$650/mo", url: "https://www.context.dev/pricing" }],
+  ["context", { usd: 0.65, plan: "Scale — $650/mo / 1M credits, 1 credit per 10 results", entry: 2.00, entryPlan: "pay-as-you-go — $2 / 1k credits", volNote: "$650/mo", url: "https://www.context.dev/pricing" }],
   ["deepseek", { usd: 0.75, plan: "pay-as-you-go — $0.75 / 1k requests", url: "https://api-docs.deepseek.com/quick_start/pricing/" }],
   ["seltz", { usd: 3.00, plan: "pay-as-you-go — $3 / 1k requests (pro tier)", url: "https://docs.seltz.ai/pricing" }],
   ["yep", { usd: 1.00, plan: "Balanced — $1 / 1k completed requests", url: "https://platform.yep.com/en/docs/errors-and-limits/#billing" }],
@@ -2173,12 +2173,14 @@ function renderPriceTable() {
   holder.appendChild(table);
 }
 
-function measuredSpan(rows, engines) {
+function measuredSpan(rows, points, slice) {
   let lo = Infinity, hi = -Infinity;
-  for (const [bench] of STANDINGS_BENCHES) {
+  for (const [i, [bench, metric]] of STANDINGS_BENCHES.entries()) {
+    if (slice !== -1 && slice !== i) continue;
+    const engines = new Set(points.filter((p) => p.shares[i]).map((p) => p.e));
     for (const r of ciWindowed(rows, bench)) {
-      if (!engines.has(r.engine)) continue;
-      const t = new Date(r.ts).getTime();
+      if (!engines.has(r.engine) || r[metric] == null || !Number.isFinite(r.num_scored) || r.num_scored <= 0) continue;
+      const t = Date.parse(r.ts);
       if (t < lo) lo = t;
       if (t > hi) hi = t;
     }
@@ -2226,7 +2228,8 @@ const QP_CAPTIONED = new Set([
 ]);
 
 let qpSliceIdx = -1;
-let qpBasis = "payg";
+let qpBasis = "entry";
+const QP_ENTRY = "entry price (PAYG or starter)";
 
 function qpParetoFront(pts) {
   const sorted = [...pts].sort((a, b) => a.usd - b.usd || b.q - a.q);
@@ -2242,49 +2245,39 @@ function qpParetoFront(pts) {
 }
 
 function qpResolveHorizontalTies(items, minX, maxX) {
-  const MIN_DIST = 18.5;
-  const order = [...items].sort((a, b) => a.py - b.py || a.px - b.px);
-  const placed = [];
-  let idx = 0;
-  while (idx < order.length) {
-    if (
-      idx + 1 < order.length &&
-      Math.abs(order[idx].px - order[idx + 1].px) < 1 &&
-      Math.abs(order[idx].py - order[idx + 1].py) < MIN_DIST &&
-      (idx + 2 >= order.length || Math.hypot(order[idx + 2].px - order[idx].px, order[idx + 2].py - order[idx + 1].py) >= MIN_DIST)
-    ) {
-      const a = order[idx], b = order[idx + 1];
-      const ca = Math.max(minX, a.px - 9.25), cb = Math.min(maxX, b.px + 9.25);
-      if (
-        placed.every((o) => Math.hypot(ca - o.cx, a.py - o.py) >= MIN_DIST) &&
-        placed.every((o) => Math.hypot(cb - o.cx, b.py - o.py) >= MIN_DIST)
-      ) {
-        a.cx = ca;
-        b.cx = cb;
-        placed.push(a, b);
-        idx += 2;
-        continue;
-      }
-    }
-    const it = order[idx];
-    it.cx = it.px;
-    for (let step = 0; step <= 48; step += 2) {
-      const tries = step === 0 ? [0] : [-step, step];
-      let ok = false;
-      for (const dx of tries) {
-        const cand = it.px + dx;
-        if (cand < minX || cand > maxX) continue;
-        if (placed.every((o) => Math.hypot(cand - o.cx, it.py - o.py) >= MIN_DIST)) {
-          it.cx = cand;
-          ok = true;
-          break;
-        }
-      }
-      if (ok) break;
-    }
-    placed.push(it);
-    idx++;
+  const gap = 20;
+  const groups = [];
+  for (const it of [...items].sort((a, b) => a.px - b.px || a.py - b.py)) {
+    const first = groups.at(-1)?.[0];
+    if (!first || it.px !== first.px || it.py - first.py >= gap) groups.push([]);
+    groups.at(-1).push(it);
   }
+
+  const placed = [];
+  const capacity = Math.floor((maxX - minX) / gap) + 1;
+  for (const group of groups) {
+    const first = group[0];
+    const crowded = group.length > 1 && items.filter((p) => Math.abs(p.py - first.py) < gap).length > capacity;
+    const nodes = crowded ? [{ ...first, cluster: group, captioned: false }] : group;
+    const width = (nodes.length - 1) * gap;
+    const left = Math.max(minX, Math.min(first.px - width / 2, maxX - width));
+    for (const [i, it] of nodes.entries()) {
+      const near = placed.filter((p) => Math.abs(it.py - p.py) < gap);
+      const ideal = left + i * gap;
+      const candidates = [ideal, minX, maxX, ...near.flatMap((p) => [p.cx - gap, p.cx + gap])];
+      const x = candidates.sort((a, b) => Math.abs(a - ideal) - Math.abs(b - ideal))
+        .find((x) => x >= minX && x <= maxX && near.every((p) => Math.abs(x - p.cx) >= gap - 1e-6));
+      if (x != null) {
+        it.cx = x;
+        placed.push(it);
+      } else {
+        const closest = near.sort((a, b) => Math.abs(a.cx - it.px) - Math.abs(b.cx - it.px))[0];
+        closest.cluster = [...(closest.cluster ?? [{ ...closest }]), ...(it.cluster ?? [it])];
+        closest.captioned = false;
+      }
+    }
+  }
+  return placed;
 }
 
 function qpPlaceCaptions(items, bounds) {
@@ -2351,18 +2344,19 @@ function renderQualityPrice(rows) {
   const rawPts = shareEntries(rows).entries.flatMap((x) => {
     const p = PRICES.get(x.e);
     if (!p) return [];
-    const payg = p.payg ?? p.usd;
+    const entry = p.entry ?? p.usd;
+    const entryPlan = p.entryPlan ?? p.plan;
     return [{
       e: x.e,
       fam: engineFamily(x.e),
       overall: x.overall,
       shares: x.shares,
-      payg,
-      paygPlan: p.paygPlan ?? p.plan,
+      entry, entryPlan,
+      entryLabel: entryPlan.split(" — ")[0],
       vol: p.usd,
       volPlan: p.plan,
       volNote: p.volNote || null,
-      hasVol: Math.abs(payg - p.usd) > 1e-6,
+      hasVol: Math.abs(entry - p.usd) > 1e-6,
     }];
   });
   if (!rawPts.length) {
@@ -2370,7 +2364,6 @@ function renderQualityPrice(rows) {
     return;
   }
 
-  const span = measuredSpan(rows, new Set(rawPts.map((p) => p.e)));
   const sub = document.getElementById("quality-price-sub");
   const h2 = card.querySelector("h2");
   const fmtPct = (v) => `${Math.round(v * 100)}%`;
@@ -2400,9 +2393,9 @@ function renderQualityPrice(rows) {
   };
 
   const tierSw = el("div", { class: "qp-tier-switch", role: "group", "aria-label": "Pricing basis" });
-  const btnPayg = el("button", { type: "button", "aria-pressed": String(qpBasis === "payg") }, "pay-as-you-go");
+  const btnEntry = el("button", { type: "button", "aria-pressed": String(qpBasis === "entry") }, QP_ENTRY);
   const btnVol = el("button", { type: "button", "aria-pressed": String(qpBasis === "vol") }, "lowest tier");
-  tierSw.append(btnPayg, el("span", { "aria-hidden": "true" }, "/"), btnVol);
+  tierSw.append(btnEntry, el("span", { "aria-hidden": "true" }, "/"), btnVol);
 
   bar.append(slices, tierSw);
   card.insertBefore(bar, holder);
@@ -2419,8 +2412,6 @@ function renderQualityPrice(rows) {
 
   const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img",
     "aria-label": "Quality as share of ultimate vs price per 1,000 queries" });
-  holder.appendChild(svg);
-
   const tip = el("div", { class: "tooltip qp-tip" });
   card.appendChild(tip);
 
@@ -2428,26 +2419,38 @@ function renderQualityPrice(rows) {
 
   function draw(animate) {
     const getQ = (p) => qpSliceIdx < 0 ? p.overall : p.shares[qpSliceIdx]?.share;
-    const activeRaw = rawPts.filter((p) => getQ(p) != null);
-    const qs = activeRaw.map(getQ);
-    const yLo = Math.max(0, Math.floor((Math.min(...qs) - 0.03) * 20) / 20);
-    const yHi = Math.min(1, Math.ceil((Math.max(...qs) + 0.03) * 20) / 20);
-    const yStep = yHi - yLo <= 0.35 ? 0.05 : 0.1;
-    const Y = (v) => M.top + yPadT + (1 - (v - yLo) / (yHi - yLo)) * (ih - yPadT - yPadB);
-
+    const activeRaw = rawPts.filter((p) => Number.isFinite(getQ(p)));
     const vLabel = qpSliceIdx < 0 ? "Overall" : verticalName(STANDINGS_BENCHES[qpSliceIdx][0]);
     const metricLabel = qpSliceIdx < 0 ? "mean share of ultimate" : `${STANDINGS_BENCHES[qpSliceIdx][2]} share of ultimate`;
     if (h2) h2.textContent = `${vLabel} quality vs price`;
-    sub.textContent = `7-day ${metricLabel} vs ${qpBasis === "vol" ? "lowest public" : "pay-as-you-go"} price per 1,000 queries`
+    tip.style.display = "none";
+    svg.classList.remove("qp-hot");
+    if (!activeRaw.length) {
+      card._mdRows = null;
+      sub.textContent = "";
+      prevCoords.clear();
+      holder.replaceChildren(el("div", { class: "empty" }, `No ${vLabel} scores in the last 7 days.`));
+      return;
+    }
+    holder.replaceChildren(svg);
+    const span = measuredSpan(rows, activeRaw, qpSliceIdx);
+    const basis = qpBasis === "vol" ? "lowest public tier" : QP_ENTRY;
+    sub.textContent = `7-day ${metricLabel} vs ${basis} per 1,000 queries`
       + (span ? `; ${fmtTime(span[0])} – ${fmtTime(span[1])} UTC` : "");
 
     card._mdRows = () => [
-      ["engine", "$ / 1k (pay-as-you-go)", "$ / 1k (lowest tier)", vLabel.toLowerCase()],
-      ...activeRaw.map((p) => [displayName(p.e), fmtUsd(p.payg), fmtUsd(p.vol), fmtPct(getQ(p))]),
+      ["engine", `${QP_ENTRY}, $ / 1k`, "entry plan", "$ / 1k (lowest tier)", vLabel.toLowerCase()],
+      ...activeRaw.map((p) => [displayName(p.e), fmtUsd(p.entry), p.entryPlan, fmtUsd(p.vol), fmtPct(getQ(p))]),
     ];
 
+    const qs = activeRaw.map(getQ);
+    const yLo = Math.max(0, Math.floor((Math.min(...qs) - 0.03) * 20) / 20);
+    const yHi = Math.max(yLo + 0.05, Math.ceil((Math.max(...qs) + 0.03) * 20) / 20);
+    const yStep = yHi - yLo <= 0.35 ? 0.05 : Math.ceil((yHi - yLo) / 1.2) / 10;
+    const Y = (v) => M.top + yPadT + (1 - (v - yLo) / (yHi - yLo)) * (ih - yPadT - yPadB);
+
     const items = activeRaw.map((p) => {
-      const usd = qpBasis === "vol" ? p.vol : p.payg;
+      const usd = qpBasis === "vol" ? p.vol : p.entry;
       const q = getQ(p);
       return {
         ...p, usd, q, px: X(usd), cx: X(usd), py: Y(q),
@@ -2461,14 +2464,14 @@ function renderQualityPrice(rows) {
       p.captioned = true;
     }
 
-    qpResolveHorizontalTies(items, M.left + xPadL - 6, M.left + iw - 12);
+    const nodes = qpResolveHorizontalTies(items, M.left + xPadL - 6, M.left + iw - 12);
 
     const sortedQs = [...qs].sort((a, b) => a - b);
     const medQ = sortedQs[Math.floor(sortedQs.length / 2)];
     const qSplitX = X(4.5);
     const qSplitY = Y(medQ);
 
-    qpPlaceCaptions(items, { x0: M.left + 34, x1: M.left + iw - 6, y0: M.top + 5, y1: M.top + ih - 20 });
+    qpPlaceCaptions(nodes, { x0: M.left + 34, x1: M.left + iw - 6, y0: M.top + 5, y1: M.top + ih - 20 });
 
     svg.replaceChildren();
 
@@ -2479,7 +2482,7 @@ function renderQualityPrice(rows) {
 
     const mask = el("mask", { id: "qp-pareto-mask" });
     mask.appendChild(el("rect", { x: 0, y: 0, width: W, height: H, fill: "white" }));
-    for (const it of items) {
+    for (const it of nodes) {
       mask.appendChild(el("circle", { cx: it.cx, cy: it.py, r: 11.5, fill: "black" }));
       if (it.captioned && it.lbl && !narrow) {
         mask.appendChild(el("rect", {
@@ -2502,7 +2505,7 @@ function renderQualityPrice(rows) {
     svg.appendChild(el("rect", { x: M.left, y: M.top, width: iw, height: ih, fill: "none", stroke: "var(--grid)", "stroke-width": 1 }));
 
     for (let gv = Math.ceil(yLo / yStep) * yStep; gv <= yHi + 1e-9; gv += yStep) {
-      svg.appendChild(el("text", { x: M.left + 8, y: Y(gv) + 3.5, class: "qp-tick" }, fmtPct(gv)));
+      svg.appendChild(el("text", { x: M.left + 8, y: Y(gv), "dominant-baseline": "central", class: "qp-tick" }, fmtPct(gv)));
     }
 
     const xTicks = narrow
@@ -2521,11 +2524,11 @@ function renderQualityPrice(rows) {
 
     const xT = el("text", { x: M.left + iw / 2, y: H - 10, "text-anchor": "middle", class: "qp-axis" });
     xT.appendChild(el("tspan", {}, "Price, $ per 1k queries"));
-    xT.appendChild(el("tspan", { class: "dim" }, qpBasis === "vol" ? " — lowest public tier (log scale)" : " — pay-as-you-go (log scale)"));
+    xT.appendChild(el("tspan", { class: "dim" }, ` — ${basis} (log scale)`));
     svg.appendChild(xT);
 
     if (pareto.length >= 2) {
-      const dPath = pareto.map((p, i) => `${i === 0 ? "M" : "L"}${p.cx.toFixed(1)},${p.py.toFixed(1)}`).join(" ");
+      const dPath = pareto.map((p, i) => `${i === 0 ? "M" : "L"}${p.px.toFixed(1)},${p.py.toFixed(1)}`).join(" ");
       svg.appendChild(el("path", {
         d: dPath, fill: "none", stroke: "var(--text-muted)", "stroke-opacity": 0.55,
         "stroke-width": 1.15, "stroke-dasharray": "3 3.5", "stroke-linecap": "round",
@@ -2538,11 +2541,13 @@ function renderQualityPrice(rows) {
 
     const ICON = narrow ? 15 : 17;
     const nodeMap = new Map();
-    const drawOrder = [...items].sort((a, b) => (a.captioned - b.captioned) || (a.q - b.q));
+    const drawOrder = [...nodes].sort((a, b) => (a.captioned - b.captioned) || (a.q - b.q));
 
     for (const it of drawOrder) {
       const prev = prevCoords.get(it.e);
-      const g = el("g", { class: "qp-node", "data-engine": it.e, tabindex: "0" });
+      const g = el("g", { class: "qp-node", "data-engine": it.e, tabindex: "0",
+        "aria-label": (it.cluster ?? [it]).map((p) =>
+          `${displayName(p.e)}: ${fmtPct1(p.q)}, ${fmtUsd(p.usd)} per 1k`).join(", ") });
 
       const hoverRing = el("circle", {
         cx: it.cx, cy: it.py, r: 13.5,
@@ -2552,7 +2557,11 @@ function renderQualityPrice(rows) {
       g.appendChild(hoverRing);
 
       const logoSrc = engineLogo(it.e);
-      if (logoSrc) {
+      if (it.cluster) {
+        g.appendChild(el("circle", { cx: it.cx, cy: it.py, r: 9, fill: "var(--text-primary)" }));
+        g.appendChild(el("text", { x: it.cx, y: it.py, "text-anchor": "middle",
+          "dominant-baseline": "central", "font-size": 11, fill: "var(--surface-1)" }, it.cluster.length));
+      } else if (logoSrc) {
         g.appendChild(el("image", {
           href: logoSrc, x: it.cx - ICON / 2, y: it.py - ICON / 2, width: ICON, height: ICON,
         }));
@@ -2572,7 +2581,7 @@ function renderQualityPrice(rows) {
         }, QP_SHORT_NAMES.get(it.e) ?? displayName(it.e)));
       }
 
-      g.appendChild(el("circle", { class: "qp-hit", cx: it.cx, cy: it.py, r: 13 }));
+      g.appendChild(el("circle", { class: "qp-hit", cx: it.cx, cy: it.py, r: 10 }));
 
       if (animate && prev && (Math.abs(prev.cx - it.cx) > 0.5 || Math.abs(prev.py - it.py) > 0.5)) {
         const dx = prev.cx - it.cx, dy = prev.py - it.py;
@@ -2596,8 +2605,8 @@ function renderQualityPrice(rows) {
         }
 
         hoverBridgeG.replaceChildren();
-        if (it.hasVol) {
-          const altUsd = qpBasis === "vol" ? it.payg : it.vol;
+        if (it.hasVol && !it.cluster) {
+          const altUsd = qpBasis === "vol" ? it.entry : it.vol;
           const ax = X(altUsd);
           const dir = ax < it.cx ? -1 : 1;
           const bCol = it.e === HOME_ENGINE ? "var(--keenable-blue)" : "var(--text-secondary)";
@@ -2617,9 +2626,9 @@ function renderQualityPrice(rows) {
             "stroke-width": 1.5, "stroke-dasharray": "2.2 1.4",
           }));
           const tag = qpBasis === "vol"
-            ? `${fmtUsd(it.payg)} pay-as-you-go`
+            ? `${fmtUsd(it.entry)} ${it.entryLabel}`
             : `${fmtUsd(it.vol)} (${it.volNote})`;
-          const hasAbove = items.some((o) => Math.abs(o.cx - ax) < 18 && o.py < it.py && it.py - o.py < 26);
+          const hasAbove = nodes.some((o) => Math.abs(o.cx - ax) < 18 && o.py < it.py && it.py - o.py < 26);
           hoverBridgeG.appendChild(el("text", {
             x: ax, y: hasAbove ? it.py + 18 : it.py - 10, "text-anchor": "middle",
             "paint-order": "stroke",
@@ -2640,13 +2649,18 @@ function renderQualityPrice(rows) {
         const qKey = qpSliceIdx < 0 ? "quality" : verticalName(STANDINGS_BENCHES[qpSliceIdx][0]).toLowerCase();
         const rowsOut = [head, tipRow(qKey, `${fmtPct1(it.q)} of ultimate`)];
         if (it.hasVol) {
-          rowsOut.push(tipRow("pay-as-you-go", `${fmtUsd(it.payg)} / 1k`, qpBasis === "vol" ? "muted-row" : ""));
-          rowsOut.push(tipRow(`lowest (${it.volNote})`, `${fmtUsd(it.vol)} / 1k`, qpBasis === "payg" ? "muted-row" : ""));
+          rowsOut.push(tipRow(it.entryLabel, `${fmtUsd(it.entry)} / 1k`, qpBasis === "vol" ? "muted-row" : ""));
+          rowsOut.push(tipRow(`lowest (${it.volNote})`, `${fmtUsd(it.vol)} / 1k`, qpBasis === "entry" ? "muted-row" : ""));
         } else {
-          rowsOut.push(tipRow("price", it.payg === 0 ? "free" : `${fmtUsd(it.payg)} / 1k queries`));
+          rowsOut.push(tipRow("price", it.entry === 0 ? "free" : `${fmtUsd(it.entry)} / 1k queries`));
         }
-        rowsOut.push(el("div", { class: "plan" }, qpBasis === "vol" ? it.volPlan : it.paygPlan));
-        tip.replaceChildren(...rowsOut);
+        rowsOut.push(el("div", { class: "plan" }, qpBasis === "vol" ? it.volPlan : it.entryPlan));
+        if (it.cluster) {
+          tip.replaceChildren(...it.cluster.map((p) =>
+            tipRow(displayName(p.e), `${fmtPct1(p.q)} · ${fmtUsd(p.usd)}`)));
+        } else {
+          tip.replaceChildren(...rowsOut);
+        }
         tip.style.display = "block";
 
         const scale = svg.getBoundingClientRect().width / W;
@@ -2657,7 +2671,7 @@ function renderQualityPrice(rows) {
         const yPx = holder.offsetTop + it.py * scale;
         const tw = tip.offsetWidth, th = tip.offsetHeight;
 
-        const altUsd = it.hasVol ? (qpBasis === "vol" ? it.payg : it.vol) : null;
+        const altUsd = it.hasVol && !it.cluster ? (qpBasis === "vol" ? it.entry : it.vol) : null;
         const bridgeLeft = altUsd != null && X(altUsd) < it.cx;
         const bridgeRight = altUsd != null && X(altUsd) > it.cx;
 
@@ -2695,37 +2709,36 @@ function renderQualityPrice(rows) {
     }
   }
 
-  for (const b of tabBtns) {
-    b.addEventListener("click", () => {
-      const next = Number(b.dataset.slice);
-      if (next === qpSliceIdx) return;
-      qpSliceIdx = next;
-      for (const x of tabBtns) {
-        x.classList.toggle("active", x === b);
-        x.setAttribute("aria-selected", String(x === b));
-      }
-      moveInd();
-      tip.style.display = "none";
-      draw(true);
-    });
+  function select(slice, basis, animate) {
+    if (slice === qpSliceIdx && basis === qpBasis) return;
+    qpSliceIdx = slice;
+    qpBasis = basis;
+    for (const b of tabBtns) {
+      const active = Number(b.dataset.slice) === slice;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-selected", String(active));
+    }
+    moveInd();
+    btnEntry.setAttribute("aria-pressed", String(basis === "entry"));
+    btnVol.setAttribute("aria-pressed", String(basis === "vol"));
+    draw(animate);
   }
 
-  btnPayg.addEventListener("click", () => {
-    if (qpBasis === "payg") return;
-    qpBasis = "payg";
-    btnPayg.setAttribute("aria-pressed", "true");
-    btnVol.setAttribute("aria-pressed", "false");
-    tip.style.display = "none";
-    draw(true);
-  });
-  btnVol.addEventListener("click", () => {
-    if (qpBasis === "vol") return;
-    qpBasis = "vol";
-    btnPayg.setAttribute("aria-pressed", "false");
-    btnVol.setAttribute("aria-pressed", "true");
-    tip.style.display = "none";
-    draw(true);
-  });
+  for (const b of tabBtns) {
+    b.addEventListener("click", () => select(Number(b.dataset.slice), qpBasis, true));
+  }
+  btnEntry.addEventListener("click", () => select(qpSliceIdx, "entry", true));
+  btnVol.addEventListener("click", () => select(qpSliceIdx, "vol", true));
+  card._linkParams = () => {
+    const params = new URLSearchParams();
+    if (qpSliceIdx >= 0) params.set("vertical", STANDINGS_BENCHES[qpSliceIdx][0]);
+    if (qpBasis === "vol") params.set("basis", "lowest");
+    return params.toString();
+  };
+  card._restoreLink = (params) => {
+    const slice = STANDINGS_BENCHES.findIndex(([bench]) => bench === params.get("vertical"));
+    select(slice, params.get("basis") === "lowest" ? "vol" : "entry", false);
+  };
 
   draw(false);
 }
@@ -3862,8 +3875,11 @@ function initChartTools() {
     link.appendChild(toolIcon(ICON_LINK));
     link.addEventListener("click", () => {
       const id = activePanel(card).id;
-      window.history.replaceState(null, "", `#${id}`);
-      navigator.clipboard?.writeText(new URL(`${id}/`, location.href).href).catch(() => {});
+      const params = card._linkParams?.();
+      window.history.replaceState(null, "", params ? `#${id}?${params}` : `#${id}`);
+      const url = params ? new URL(location.pathname + location.hash, location.origin).href
+                         : new URL(`${id}/`, location.href).href;
+      navigator.clipboard?.writeText(url).catch(() => {});
       link.replaceChildren(toolIcon(ICON_CHECK));
       setTimeout(() => link.replaceChildren(toolIcon(ICON_LINK)), 1200);
     });
@@ -3879,8 +3895,10 @@ function initChartTools() {
 }
 
 function revealHash() {
-  const target = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
+  const [id, query] = location.hash.slice(1).split("?");
+  const target = id && document.getElementById(id);
   if (!target) return;
+  target._restoreLink?.(new URLSearchParams(query));
   for (let p = target.closest(".lb-panel:not(.active)"); p;
        p = target.closest(".lb-panel:not(.active)")) {
     const btn = document.querySelector(`[data-panel="${p.id}"]`);
