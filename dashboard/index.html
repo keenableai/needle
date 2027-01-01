@@ -195,14 +195,14 @@
   [data-theme="dark"] #theme-toggle .sun { display: block; }
 
   .chart-tools { display: flex; gap: 6px; position: absolute; top: 14px; right: 18px; }
-  .chart-tools button {
+  .chart-tools button, .qp-group button {
     display: flex; align-items: center; justify-content: center;
     background: var(--surface-1); border: 1px solid var(--grid); border-radius: 0;
     color: var(--text-muted); cursor: pointer; padding: 4px 7px;
     transition: color 0.12s var(--ease), border-color 0.12s var(--ease);
   }
   .chart-tools button svg { display: block; }
-  .chart-tools button:hover { color: var(--text-primary); border-color: var(--baseline); }
+  .chart-tools button:hover, .qp-group button:hover { color: var(--text-primary); border-color: var(--baseline); }
   .card, .lb-panel { scroll-margin-top: 54px; }
 
   td .key {
@@ -467,7 +467,8 @@
   #quality-price svg.qp-hot .qp-node.is-hot { opacity: 1; }
   #quality-price svg.qp-hot .qp-node.is-hot .qp-cap { fill: var(--text-strong); font-weight: 500; }
   .qp-tip { min-width: 186px; max-width: 234px; z-index: 30; }
-  .qp-tip.qp-group { position: static; max-width: none; margin-top: 8px; }
+  .qp-tip.qp-group { position: static; max-width: none; margin-top: 8px; pointer-events: auto; }
+  .qp-group .qp-action { margin-top: 8px; color: var(--text-muted); }
   .qp-tip .qp-member + .qp-member { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--grid); }
   .qp-tip .head { display: flex; align-items: center; font-weight: 500; }
   .qp-tip .head.home-name { color: var(--keenable-blue); }
@@ -2412,9 +2413,9 @@ function renderQualityPrice(rows) {
   const L_OFF = 1.75, X_MAX = 12.6;
   const X = (v) => M.left + xPadL + ((Math.log(v + L_OFF) - Math.log(L_OFF)) / (Math.log(X_MAX + L_OFF) - Math.log(L_OFF))) * (iw - xPadL - xPadR);
 
-  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img",
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "group",
     "aria-label": "Quality as share of ultimate vs price per 1,000 queries" });
-  const tip = el("div", { class: "tooltip qp-tip" });
+  const tip = el("div", { id: "qp-details", class: "tooltip qp-tip" });
   card.appendChild(tip);
 
   function priceDetails(p) {
@@ -2565,6 +2566,19 @@ function renderQualityPrice(rows) {
 
     const ICON = narrow ? 15 : 17;
     const nodeMap = new Map();
+    let pinned = null;
+    const dismiss = () => {
+      pinned?.setAttribute("aria-pressed", "false");
+      pinned = null;
+      svg.classList.remove("qp-hot");
+      hoverBridgeG.style.display = "none";
+      for (const { g, hoverRing } of nodeMap.values()) {
+        g.classList.remove("is-hot", "is-sib");
+        hoverRing.setAttribute("visibility", "hidden");
+      }
+      tip.style.display = "none";
+    };
+
     const drawOrder = [...nodes].sort((a, b) => (a.captioned - b.captioned) || (a.q - b.q));
 
     for (const it of drawOrder) {
@@ -2634,9 +2648,10 @@ function renderQualityPrice(rows) {
       prevCoords.set(it.e, { cx: it.cx, py: it.py });
 
       const showTip = () => {
+        if (pinned && pinned !== g) dismiss();
         svg.classList.add("qp-hot");
-        hoverRing.setAttribute("visibility", "visible");
         for (const [ek, entry] of nodeMap) {
+          entry.hoverRing.setAttribute("visibility", ek === it.e ? "visible" : "hidden");
           entry.g.classList.toggle("is-hot", ek === it.e);
           entry.g.classList.toggle("is-sib", entry.fam === it.fam && ek !== it.e);
         }
@@ -2679,7 +2694,19 @@ function renderQualityPrice(rows) {
         tip.classList.toggle("qp-group", !!it.cluster);
         tip.replaceChildren(...members.map(priceDetails));
         tip.style.display = "block";
-        if (it.cluster) return;
+        if (it.cluster) {
+          if (pinned) {
+            const close = el("button", { class: "qp-action", type: "button" }, "Close details");
+            close.addEventListener("click", () => {
+              g.focus();
+              dismiss();
+            });
+            tip.appendChild(close);
+          } else {
+            tip.appendChild(el("div", { class: "qp-action" }, "Select the badge to keep details open."));
+          }
+          return;
+        }
 
         const scale = svg.getBoundingClientRect().width / W;
         const uX0 = Math.min(it.cx - 13, !narrow && it.lbl ? it.lbl.x0 - 4 : it.cx - 13);
@@ -2709,20 +2736,37 @@ function renderQualityPrice(rows) {
         tip.style.top = top + "px";
       };
 
-      const hideTip = () => {
-        svg.classList.remove("qp-hot");
-        hoverRing.setAttribute("visibility", "hidden");
-        hoverBridgeG.style.display = "none";
-        for (const entry of nodeMap.values()) entry.g.classList.remove("is-hot", "is-sib");
-        tip.style.display = "none";
+      const leave = () => {
+        if (!pinned && g.classList.contains("is-hot")) dismiss();
       };
-
-      g.addEventListener("pointerenter", showTip);
+      g.addEventListener("pointerenter", () => { if (!pinned) showTip(); });
       g.addEventListener("focus", showTip);
-      g.addEventListener("pointerleave", hideTip);
-      g.addEventListener("blur", hideTip);
+      g.addEventListener("pointerleave", leave);
+      g.addEventListener("blur", leave);
 
-      nodeMap.set(it.e, { g, fam: it.fam });
+      if (it.cluster) {
+        g.setAttribute("role", "button");
+        g.setAttribute("aria-controls", tip.id);
+        g.setAttribute("aria-pressed", "false");
+        const toggle = () => {
+          const wasPinned = pinned === g;
+          dismiss();
+          if (wasPinned) return;
+          pinned = g;
+          g.setAttribute("aria-pressed", "true");
+          showTip();
+        };
+        g.addEventListener("click", toggle);
+        g.addEventListener("keydown", (event) => {
+          if (event.key === "Escape") dismiss();
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            if (!event.repeat) toggle();
+          }
+        });
+      }
+
+      nodeMap.set(it.e, { g, fam: it.fam, hoverRing });
       svg.appendChild(g);
     }
   }
@@ -3753,7 +3797,7 @@ function sideTableFo(table, x, y) {
 }
 
 function chartExportSvg(panel) {
-  const src = panel.querySelector("svg[role=img]");
+  const src = panel.querySelector("svg[role=img], svg[role=group]");
   if (!src) return null;
   const vb = src.viewBox.baseVal;
   const clone = src.cloneNode(true);

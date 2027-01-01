@@ -27,13 +27,13 @@ const rows = [
   }))),
 ];
 
-async function dashboard(t, use) {
+async function dashboard(t, use, options = {}) {
   const site = await mkdtemp(join(tmpdir(), "needle-"));
   t.after(() => rm(site, { recursive: true, force: true }));
   await copyFile(new URL("../dashboard/index.html", import.meta.url), join(site, "index.html"));
   await mkdir(join(site, "data"));
   await writeFile(join(site, "data/history.jsonl"), rows.map((r) => JSON.stringify(r)).join("\n"));
-  await withDashboard(site, { now: "2027-01-01T13:00:00Z" }, async (page) => {
+  await withDashboard(site, { ...options, now: "2027-01-01T13:00:00Z" }, async (page) => {
     const card = page.locator("#card-quality-price");
     await card.getByRole("tab", { name: "Legal" }).click();
     await use(page, card, site);
@@ -65,7 +65,7 @@ test("the selected vertical controls dates, bounds and empty exports", (t) =>
     await card.getByRole("tab", { name: "Finance" }).click();
     assert.match(await card.innerText(), /no .*finance/i);
     assert.equal(await card.evaluate((c) => cardRows(c)), null);
-    assert.equal(await card.locator("svg[role=img]").count(), 0);
+    assert.equal(await card.locator("#quality-price > svg").count(), 0);
     await card.getByRole("tab", { name: "News" }).click();
     assert.equal(await card.locator(".qp-node").count(), news.length - 1);
   }));
@@ -84,6 +84,39 @@ test("a full phone row still exposes every tied engine", (t) =>
     const almost = await card.locator('[data-engine="you"] .qp-hit').getAttribute("cy");
     assert.ok(Math.abs(Number(almost) - full - (await tick("80%") - full) / 100) < 0.01);
   }));
+
+test("a pinned cluster stays open while scrolling and can be switched or dismissed", (t) =>
+  dashboard(t, async (page, card) => {
+    await card.getByRole("tab", { name: "News" }).click();
+    const cluster = card.getByLabel(/brave-llmcontext/);
+    const other = card.getByLabel(/bing\/searchapi/);
+    const tip = card.locator(".qp-tip");
+    await cluster.click();
+    const last = tip.locator(".qp-member").last();
+    await last.scrollIntoViewIfNeeded();
+    await page.mouse.move(5, 5);
+    assert.ok(await last.isVisible());
+    assert.ok((await last.boundingBox()).y < page.viewportSize().height);
+    await other.hover();
+    assert.equal(await tip.locator(".qp-member").count(), 5);
+    await other.click();
+    assert.match(await tip.innerText(), /bing\/searchapi/);
+    await card.getByRole("button", { name: "Close details" }).click();
+    assert.ok(await tip.isHidden());
+    await cluster.press("Enter");
+    await page.mouse.move(5, 5);
+    assert.equal(await cluster.getAttribute("aria-pressed"), "true");
+    await cluster.press("Escape");
+    assert.ok(await tip.isHidden());
+    await cluster.tap();
+    assert.equal(await cluster.getAttribute("aria-pressed"), "true");
+    await cluster.tap();
+    assert.ok(await tip.isHidden());
+    await card.locator('[data-engine="you"]').hover();
+    assert.ok(await tip.isVisible());
+    await page.mouse.move(5, 5);
+    assert.ok(await tip.isHidden());
+  }, { viewport: { width: 390, height: 460 }, hasTouch: true }));
 
 test("distinct scores keep their marks when they must share a hit target", (t) =>
   dashboard(t, async (page, card) => {
