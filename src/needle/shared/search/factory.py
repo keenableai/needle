@@ -19,6 +19,7 @@ from needle.shared.search.linkup import LinkupClient
 from needle.shared.search.octen import OctenClient, OctenPremierClient
 from needle.shared.search.parallel import ParallelClient
 from needle.shared.search.perplexity import PerplexityClient
+from needle.shared.search.purili import PuriliClient
 from needle.shared.search.searchapi import SearchApiClient
 from needle.shared.search.seltz import SeltzClient
 from needle.shared.search.serper import SerperClient
@@ -110,6 +111,10 @@ def _build_linkup(api_key: str | None, snippet_chars: int) -> SearchClient:
 
 def _build_tinyfish(api_key: str | None, snippet_chars: int) -> SearchClient:
     return TinyFishClient(api_key=api_key or "")
+
+
+def _build_purili(api_key: str | None, snippet_chars: int) -> SearchClient:
+    return PuriliClient()
 
 
 def _build_yep(api_key: str | None, snippet_chars: int) -> SearchClient:
@@ -210,6 +215,7 @@ ENGINES: dict[str, EngineSpec] = {
         key_env="OCTEN_API_KEY", key_required=True, build=_build_octen_premier
     ),
     "ceramic": EngineSpec(key_env="CERAMIC_API_KEY", key_required=True, build=_build_ceramic),
+    "purili": EngineSpec(key_env="PURILI_API_KEY", key_required=False, build=_build_purili),
     "yep": EngineSpec(key_env="YEP_API_KEY", key_required=True, build=_build_yep),
     "you": EngineSpec(key_env="YOU_API_KEY", key_required=True, build=_build_you),
     "firecrawl": EngineSpec(key_env="FIRECRAWL_API_KEY", key_required=True, build=_build_firecrawl),

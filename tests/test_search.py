@@ -29,6 +29,7 @@ from needle.shared.search import (
     OctenPremierClient,
     ParallelClient,
     PerplexityClient,
+    PuriliClient,
     SearchApiClient,
     SearchResult,
     SeltzClient,
@@ -3242,3 +3243,126 @@ async def test_queried_at_is_none_when_a_client_issues_no_request():
     engines, _ = _counting_engines()
     rows = await search_all(engines, ["a"], num_results=5)
     assert [run.queried_at for run in rows[0]] == [None, None]
+
+
+async def test_purili_results():
+    client = build_search_clients(["purili"])["purili"]
+    assert isinstance(client, PuriliClient)
+
+    def respond(request):
+        assert request.method == "POST"
+        assert str(request.url) == "https://puri.li/api/search"
+        assert json.loads(request.content) == {
+            "q": "acme filing site:sec.gov",
+            "page": 1,
+            "exact": True,
+        }
+        assert "Authorization" not in request.headers
+        return httpx.Response(
+            200,
+            json={
+                "results": [
+                    {"url": "https://a.example", "title": "Title", "description": "A snippet"},
+                    {"url": None},
+                    {"url": "https://b.example"},
+                ]
+            },
+        )
+
+    client._client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+    try:
+        results, err = await client.search(OPS_QUERY, num_results=1)
+        assert err is None
+        assert results == [
+            SearchResult(url="https://a.example", title="Title", snippet="A snippet")
+        ]
+        assert await client.search("ignored", num_results=0) == ([], None)
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.parametrize(
+    "query,expected",
+    [
+        (
+            '"issued after:2024-01-01 in print" before:2026-06-01',
+            '"issued after:2024-01-01 in print"',
+        ),
+        (
+            'site:example.com "literal site:foo.example" after:2026-01-01',
+            'site:example.com "literal site:foo.example"',
+        ),
+        ('after:bad_date "exact phrase" before:2026-01-01', 'after:bad_date "exact phrase"'),
+        ('27" monitor after:2026-01-01', '27" monitor'),
+        (r'"escaped \" before:2026-01-01" AFTER:2026-01-01', r'"escaped \" before:2026-01-01"'),
+        (r"escaped \" before:2026-01-01", r"escaped \""),
+        (
+            '"one before:2026-01-01" "two after:2026-01-01" before:2026-01-01',
+            '"one before:2026-01-01" "two after:2026-01-01"',
+        ),
+        (r"\"" * 8000 + chr(92), r"\"" * 8000 + chr(92)),
+        ("query before:20260101", "query"),
+        ("query after:2026-02-30", "query after:2026-02-30"),
+        ('query before:2026-01-01"phrase"', 'query before:2026-01-01"phrase"'),
+        ("漢" * 8000, "漢" * 8000),
+    ],
+)
+async def test_purili_preserves_query_and_uses_post(query, expected):
+    client = PuriliClient()
+
+    def respond(request):
+        assert request.method == "POST"
+        assert not request.url.query
+        assert json.loads(request.content)["q"] == expected
+        return httpx.Response(200, json={"results": []})
+
+    client._client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+    try:
+        assert await client.search(query) == ([], None)
+    finally:
+        await client.aclose()
+
+
+async def test_purili_preserves_tokens_around_removed_date():
+    client = PuriliClient()
+
+    def respond(request):
+        assert json.loads(request.content)["q"].split() == ["monitor", "site:example.com"]
+        return httpx.Response(200, json={"results": []})
+
+    client._client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+    try:
+        assert await client.search("monitor before:2026-01-01 site:example.com") == ([], None)
+    finally:
+        await client.aclose()
+
+
+async def test_purili_validation_and_latency():
+    client = PuriliClient()
+    responses = iter(
+        [
+            {"results": None},
+            {"results": [{"url": None}]},
+            {"results": [{"url": " "}, {}]},
+            {"results": []},
+            {"results": [{"url": None}, {"url": "https://example.com"}]},
+        ]
+    )
+
+    def respond(request):
+        return httpx.Response(200, json=next(responses))
+
+    client._client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+    client._warm = True
+    try:
+        for _ in range(3):
+            results, err = await client.search("example")
+            assert results is None
+            assert err["error_type"] == "bad_json"
+            assert client.latencies_ms == []
+        assert await client.search("example") == ([], None)
+        assert len(client.latencies_ms) == 1
+        assert await client.search("example") == ([SearchResult(url="https://example.com")], None)
+        assert len(client.latencies_ms) == 2
+    finally:
+        await client.aclose()
