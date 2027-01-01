@@ -9,7 +9,7 @@ const MIME = { ".html": "text/html", ".json": "application/json",
 function serveSite(root) {
   return createServer(async (req, res) => {
     const path = decodeURIComponent(req.url.split("?")[0]);
-    const file = resolve(root, `.${path === "/" ? "/index.html" : path}`);
+    const file = resolve(root, `.${path.endsWith("/") ? path + "index.html" : path}`);
     try {
       if (!file.startsWith(root + sep)) throw new Error(`outside the site: ${path}`);
       const data = await readFile(file);

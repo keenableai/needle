@@ -195,14 +195,14 @@
   [data-theme="dark"] #theme-toggle .sun { display: block; }
 
   .chart-tools { display: flex; gap: 6px; position: absolute; top: 14px; right: 18px; }
-  .chart-tools button {
+  .chart-tools button, .qp-group button {
     display: flex; align-items: center; justify-content: center;
     background: var(--surface-1); border: 1px solid var(--grid); border-radius: 0;
     color: var(--text-muted); cursor: pointer; padding: 4px 7px;
     transition: color 0.12s var(--ease), border-color 0.12s var(--ease);
   }
   .chart-tools button svg { display: block; }
-  .chart-tools button:hover { color: var(--text-primary); border-color: var(--baseline); }
+  .chart-tools button:hover, .qp-group button:hover { color: var(--text-primary); border-color: var(--baseline); }
   .card, .lb-panel { scroll-margin-top: 54px; }
 
   td .key {
@@ -411,22 +411,72 @@
   }
   #standings .st-col { fill: var(--text-secondary); font-size: 12px; font-weight: 500; text-anchor: middle; }
   #standings .st-gap { fill: var(--expressive-text); font-family: var(--font-utility); font-size: 10px; font-weight: 600; letter-spacing: -0.004em; text-anchor: middle; font-variant-numeric: tabular-nums; }
-  #card-quality-price { width: fit-content; max-width: 100%; margin-left: auto; margin-right: auto; }
-  #quality-price { padding: 4px 0 8px; overflow-x: auto; }
-  #quality-price svg { height: auto; }
-  #quality-price .qp-tick { fill: var(--text-primary); fill-opacity: 0.32; font-family: var(--font-utility); font-size: 11px; letter-spacing: -0.004em; font-variant-numeric: tabular-nums; }
+  #card-quality-price { width: 100%; max-width: 100%; margin-left: auto; margin-right: auto; }
+  .qp-bar {
+    display: flex; flex-wrap: wrap; align-items: stretch; justify-content: space-between;
+    gap: 0 16px; border-bottom: 1px solid var(--grid); margin: 8px 0 12px; position: relative;
+  }
+  .qp-slices { display: inline-flex; flex-wrap: wrap; gap: 0; position: relative; }
+  .qp-slices button {
+    appearance: none; background: transparent; border: 0; border-radius: 0;
+    padding: 8px 12px; font: 400 13px/1.2 var(--font-body); color: var(--text-secondary);
+    cursor: pointer; transition: color 0.14s var(--ease);
+  }
+  .qp-slices button:hover { color: var(--text-primary); }
+  .qp-slices button.active { color: var(--text-strong); font-weight: 500; }
+  .qp-slices .tab-ind {
+    position: absolute; left: 0; top: 0; height: 2px; background: var(--keenable-blue);
+    pointer-events: none; transition: transform 0.22s var(--ease), width 0.22s var(--ease);
+  }
+  .qp-tier-switch {
+    display: inline-flex; align-items: center; gap: 3px; margin-left: auto; padding: 4px 0;
+    font: 400 12px/1 var(--font-body); color: var(--baseline);
+  }
+  .qp-tier-switch button {
+    appearance: none; background: transparent; border: 0; border-radius: 0;
+    padding: 4px 5px; font: inherit; color: var(--text-muted); cursor: pointer;
+    transition: color 0.14s var(--ease);
+  }
+  .qp-tier-switch button:hover { color: var(--text-primary); }
+  .qp-tier-switch button[aria-pressed="true"] { color: var(--text-strong); font-weight: 500; }
+  #quality-price { padding: 2px 0 0; overflow: visible; }
+  #quality-price > svg { width: 100%; height: auto; display: block; overflow: visible; }
+  #quality-price .qp-quad-good { fill: var(--keenable-blue); fill-opacity: 0.05; }
+  [data-theme="dark"] #quality-price .qp-quad-good { fill-opacity: 0.08; }
+  #quality-price .qp-quad-low { fill: #FF7E38; fill-opacity: 0.06; }
+  [data-theme="dark"] #quality-price .qp-quad-low { fill-opacity: 0.065; }
+  #quality-price .qp-tick { fill: var(--text-primary); fill-opacity: 0.34; font-family: var(--font-utility); font-size: 11px; letter-spacing: -0.004em; font-variant-numeric: tabular-nums; }
   #quality-price .qp-axis { fill: var(--text-primary); font-family: var(--font-utility); font-size: 12px; letter-spacing: -0.004em; }
   #quality-price .qp-axis .dim { fill: var(--text-muted); }
   #quality-price .qp-hit { fill: none; pointer-events: all; }
-  #quality-price .qp-mark { transition: opacity 0.12s var(--ease); }
-  #quality-price svg.qp-hot .qp-mark { opacity: 0.4; }
-  #quality-price svg.qp-hot .qp-mark.is-hot { opacity: 1; }
-  .qp-tip { min-width: 172px; }
-  .qp-tip .head { display: flex; align-items: center; font-weight: 500; margin-bottom: 6px; }
+  #quality-price .qp-node {
+    cursor: pointer; outline: none;
+    transition: opacity 0.15s var(--ease), transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  #quality-price .qp-cap {
+    font-family: var(--font-body); font-size: 10.5px; font-weight: 400;
+    fill: var(--text-secondary); stroke: var(--surface-1); stroke-width: 2.5px; stroke-opacity: 0.85;
+    stroke-linejoin: round; stroke-linecap: round; user-select: none; pointer-events: none;
+    transition: fill 0.14s var(--ease), opacity 0.14s var(--ease);
+  }
+  #quality-price .qp-cap.in-blue { stroke: color-mix(in srgb, var(--keenable-blue) 5%, var(--surface-1)); }
+  [data-theme="dark"] #quality-price .qp-cap.in-blue { stroke: color-mix(in srgb, var(--keenable-blue) 9%, var(--surface-1)); }
+  #quality-price svg.qp-hot .qp-node { opacity: 0.22; }
+  #quality-price svg.qp-hot .qp-pareto { opacity: 0.2; }
+  #quality-price svg.qp-hot .qp-node.is-sib { opacity: 0.78; }
+  #quality-price svg.qp-hot .qp-node.is-hot { opacity: 1; }
+  #quality-price svg.qp-hot .qp-node.is-hot .qp-cap { fill: var(--text-strong); font-weight: 500; }
+  .qp-tip { min-width: 186px; max-width: 234px; z-index: 30; }
+  .qp-tip.qp-group { position: static; max-width: none; margin-top: 8px; pointer-events: auto; }
+  .qp-group .qp-action { margin-top: 8px; color: var(--text-muted); }
+  .qp-tip .qp-member + .qp-member { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--grid); }
+  .qp-tip .head { display: flex; align-items: center; font-weight: 500; }
   .qp-tip .head.home-name { color: var(--keenable-blue); }
   .qp-tip .row { justify-content: space-between; gap: 16px; line-height: 1.7; }
   .qp-tip .row .val { font-variant-numeric: tabular-nums; }
-  .qp-tip .plan { color: var(--text-muted); margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--grid); }
+  .qp-tip .row.muted-row .name,
+  .qp-tip .row.muted-row .val { color: var(--text-muted); font-weight: 400; }
+  .qp-tip .plan { color: var(--text-muted); line-height: 1.4; }
   .prose { color: var(--text-secondary); font-size: 14px; font-weight: 300; line-height: 1.6; }
   .prose p { margin: 0 0 10px; max-width: 90ch; }
   .defn var, .defn .eq { font-family: "STIX Two Text", "STIX Two Math", "Cambria Math", "Times New Roman", serif; font-size: 15px; }
@@ -506,7 +556,7 @@
   }
 
   @media print {
-    .header-actions, .chart-tools, #toc, .runbar, #run-detail, #history-details, .lb-tabs { display: none; }
+    .header-actions, .chart-tools, #toc, .runbar, #run-detail, #history-details, .lb-tabs, .qp-bar { display: none; }
     .topbar { position: static; }
     #card-runs .sub a::after { content: " (" attr(href) ")"; }
     .lb-panel { display: block; }
@@ -2059,10 +2109,10 @@ function renderStandings(rows) {
 
 const PRICES_ASOF = "2026-12-28";
 const PRICES = new Map([
-  ["keenable", { usd: 1.00, plan: "Dedicated capacity — at 100+ RPS", url: "https://keenable.ai/pricing" }],
-  ["keenable-realtime", { usd: 1.00, plan: "Dedicated capacity — at 100+ RPS", url: "https://keenable.ai/pricing" }],
-  ["google", { usd: 0.30, plan: "Serper Ultimate — $3,750 / 12.5M credits", url: "https://serper.dev/" }],
-  ["bing", { usd: 1.00, plan: "SearchApi.io Octo 5M — $5,000/mo", url: "https://www.searchapi.io/pricing" }],
+  ["keenable", { usd: 1.00, plan: "Dedicated capacity — at 100+ RPS", entry: 4.00, entryPlan: "pay-as-you-go — $4 / 1k (after 100k free/mo)", volNote: "100+ RPS", url: "https://keenable.ai/pricing" }],
+  ["keenable-realtime", { usd: 1.00, plan: "Dedicated capacity — at 100+ RPS", entry: 4.00, entryPlan: "pay-as-you-go — $4 / 1k (after 100k free/mo)", volNote: "100+ RPS", url: "https://keenable.ai/pricing" }],
+  ["google", { usd: 0.30, plan: "Serper Ultimate — $3,750 / 12.5M credits", entry: 1.00, entryPlan: "Serper Starter — $50 / 50k credits", volNote: "$3,750 pack", url: "https://serper.dev/" }],
+  ["bing", { usd: 1.00, plan: "SearchApi.io Octo 5M — $5,000/mo", entry: 4.00, entryPlan: "SearchApi.io Developer — $40/mo", volNote: "$5,000/mo", url: "https://www.searchapi.io/pricing" }],
   ["brave", { usd: 5.00, plan: "flat rate", url: "https://brave.com/search/api/" }],
   ["brave-llmcontext", { usd: 5.00, plan: "flat rate", url: "https://brave.com/search/api/" }],
   ["exa", { usd: 7.00, plan: "pay-as-you-go", url: "https://exa.ai/blog/exa-api-pricing" }],
@@ -2073,13 +2123,13 @@ const PRICES = new Map([
   ["parallel-fast", { usd: 1.00, plan: "pay-as-you-go", url: "https://docs.parallel.ai/getting-started/pricing" }],
   ["perplexity", { usd: 5.00, plan: "flat rate", url: "https://docs.perplexity.ai/docs/getting-started/pricing" }],
   ["perplexity-fast", { usd: 1.00, plan: "fast search — $1 / 1k requests", url: "https://docs.perplexity.ai/docs/getting-started/pricing" }],
-  ["tavily", { usd: 5.00, plan: "Growth — $500/mo / 100k credits", url: "https://docs.tavily.com/documentation/api-credits" }],
+  ["tavily", { usd: 5.00, plan: "Growth — $500/mo / 100k credits", entry: 8.00, entryPlan: "pay-as-you-go — $0.008 / credit", volNote: "$500/mo", url: "https://docs.tavily.com/documentation/api-credits" }],
   ["linkup", { usd: 5.00, plan: "pay-as-you-go — standard depth, searchResults", url: "https://www.linkup.so/pricing" }],
   ["you", { usd: 5.00, plan: "Web Search API plan", url: "https://you.com/pricing" }],
-  ["firecrawl", { usd: 1.20, plan: "Scale — $599/mo / 1M credits, 2 credits per search", url: "https://www.firecrawl.dev/pricing" }],
+  ["firecrawl", { usd: 1.20, plan: "Scale — $599/mo / 1M credits, 2 credits per search", entry: 4.00, entryPlan: "pay-as-you-go — 2 credits per search", volNote: "$599/mo", url: "https://www.firecrawl.dev/pricing" }],
   ["kagi", { usd: 12.00, plan: "pay-as-you-go", url: "https://kagi.com/api/pricing" }],
   ["jina", { usd: 3.40, plan: "$0.05 / 1M tokens, ≈68k tokens per search", url: "https://jina.ai/api-dashboard/pricing/" }],
-  ["context", { usd: 0.65, plan: "Scale — $650/mo / 1M credits, 1 credit per 10 results", url: "https://www.context.dev/pricing" }],
+  ["context", { usd: 0.65, plan: "Scale — $650/mo / 1M credits, 1 credit per 10 results", entry: 2.00, entryPlan: "pay-as-you-go — $2 / 1k credits", volNote: "$650/mo", url: "https://www.context.dev/pricing" }],
   ["deepseek", { usd: 0.75, plan: "pay-as-you-go — $0.75 / 1k requests", url: "https://api-docs.deepseek.com/quick_start/pricing/" }],
   ["seltz", { usd: 3.00, plan: "pay-as-you-go — $3 / 1k requests (pro tier)", url: "https://docs.seltz.ai/pricing" }],
   ["yep", { usd: 1.00, plan: "Balanced — $1 / 1k completed requests", url: "https://platform.yep.com/en/docs/errors-and-limits/#billing" }],
@@ -2126,15 +2176,14 @@ function renderPriceTable() {
   holder.appendChild(table);
 }
 
-const QUALITY_PRICE_SUB =
-  "7-day mean share of ultimate vs lowest public price per 1,000 queries";
-
-function measuredSpan(rows, engines) {
+function measuredSpan(rows, points, slice) {
   let lo = Infinity, hi = -Infinity;
-  for (const [bench] of STANDINGS_BENCHES) {
+  for (const [i, [bench, metric]] of STANDINGS_BENCHES.entries()) {
+    if (slice !== -1 && slice !== i) continue;
+    const engines = new Set(points.filter((p) => p.shares[i]).map((p) => p.e));
     for (const r of ciWindowed(rows, bench)) {
-      if (!engines.has(r.engine)) continue;
-      const t = new Date(r.ts).getTime();
+      if (!engines.has(r.engine) || r[metric] == null || !Number.isFinite(r.num_scored) || r.num_scored <= 0) continue;
+      const t = Date.parse(r.ts);
       if (t < lo) lo = t;
       if (t > hi) hi = t;
     }
@@ -2142,155 +2191,618 @@ function measuredSpan(rows, engines) {
   return hi < lo ? null : [new Date(lo), new Date(hi)];
 }
 
+const QP_SHORT_NAMES = new Map([
+  ["keenable-realtime", "Keenable"],
+  ["perplexity-fast", "Perplexity Fast"],
+  ["perplexity", "Perplexity"],
+  ["exa", "Exa"],
+  ["exa-lite", "Exa Lite"],
+  ["parallel", "Parallel"],
+  ["parallel-fast", "Parallel Fast"],
+  ["parallel-turbo", "Parallel Turbo"],
+  ["brave", "Brave"],
+  ["brave-llmcontext", "Brave LLM"],
+  ["epochal", "Epochal"],
+  ["octen", "Octen"],
+  ["octen-premier", "Octen Premier"],
+  ["kagi", "Kagi"],
+  ["linkup", "Linkup"],
+  ["you", "You.com"],
+  ["context", "Context"],
+  ["deepseek", "DeepSeek"],
+  ["tinyfish", "TinyFish"],
+  ["webiq", "WebIQ"],
+  ["sofya", "Sofya"],
+  ["tavily", "Tavily"],
+  ["claude-search", "Claude"],
+  ["seltz", "Seltz"],
+  ["yep", "Yep"],
+  ["chatgpt-search", "ChatGPT"],
+  ["google", "Serper"],
+  ["bing", "SearchApi"],
+  ["jina", "Jina"],
+  ["firecrawl", "Firecrawl"],
+]);
+
+const QP_CAPTIONED = new Set([
+  "epochal", "perplexity-fast", "perplexity", "keenable-realtime",
+  "exa", "exa-lite", "brave-llmcontext", "parallel", "parallel-fast",
+  "kagi", "claude-search", "chatgpt-search", "deepseek", "tinyfish",
+]);
+
+let qpSliceIdx = -1;
+let qpBasis = "entry";
+const QP_ENTRY = "entry price (PAYG or starter)";
+
+function qpParetoFront(pts) {
+  const sorted = [...pts].sort((a, b) => a.usd - b.usd || b.q - a.q);
+  const out = [];
+  let best = -Infinity;
+  for (const p of sorted) {
+    if (p.q > best + 1e-6) {
+      out.push(p);
+      best = p.q;
+    }
+  }
+  return out;
+}
+
+function qpResolveHorizontalTies(items, minX, maxX) {
+  const gap = 20;
+  const groups = [];
+  for (const it of [...items].sort((a, b) => a.px - b.px || a.py - b.py)) {
+    const first = groups.at(-1)?.[0];
+    if (!first || it.px !== first.px || it.q !== first.q) groups.push([]);
+    groups.at(-1).push(it);
+  }
+
+  const placed = [];
+  const capacity = Math.floor((maxX - minX) / gap) + 1;
+  for (const group of groups) {
+    const first = group[0];
+    const crowded = group.length > 1 && items.filter((p) => Math.abs(p.py - first.py) < gap).length > capacity;
+    const nodes = crowded ? [{ ...first, cluster: group, captioned: false }] : group;
+    const width = (nodes.length - 1) * gap;
+    const left = Math.max(minX, Math.min(first.px - width / 2, maxX - width));
+    for (const [i, it] of nodes.entries()) {
+      const near = placed.filter((p) => (p.cluster ?? [p]).some((m) => Math.abs(it.py - m.py) < gap));
+      const ideal = left + i * gap;
+      const candidates = [ideal, minX, maxX, ...near.flatMap((p) => [p.cx - gap, p.cx + gap])];
+      const x = candidates.sort((a, b) => Math.abs(a - ideal) - Math.abs(b - ideal))
+        .find((x) => x >= minX && x <= maxX && near.every((p) => Math.abs(x - p.cx) >= gap - 1e-6));
+      if (x != null) {
+        it.cx = x;
+        placed.push(it);
+      } else {
+        const closest = near.sort((a, b) => Math.abs(a.cx - it.px) - Math.abs(b.cx - it.px))[0];
+        closest.cluster = [...(closest.cluster ?? [{ ...closest }]), ...(it.cluster ?? [it])];
+        closest.captioned = false;
+      }
+    }
+  }
+  return placed;
+}
+
+function qpPlaceCaptions(items, bounds) {
+  const H_BOX = 13;
+  const iconBoxes = items.map((it) => ({
+    e: it.e, cx: it.cx, py: it.py,
+    x0: it.cx - 12, x1: it.cx + 12, y0: it.py - 11, y1: it.py + 11, weight: 7500,
+  }));
+  const placed = [];
+  const order = [...items].filter((it) => it.captioned).sort((a, b) => b.q - a.q);
+  const cands = [
+    [12, 0, "start"], [-12, 0, "end"], [0, -14, "middle"], [0, 15, "middle"],
+    [11.5, -11, "start"], [11.5, 11, "start"], [-11.5, -11, "end"], [-11.5, 11, "end"],
+    [14, -15, "start"], [14, 15, "start"], [-14, -15, "end"], [-14, 15, "end"],
+  ];
+  for (const it of order) {
+    const txt = QP_SHORT_NAMES.get(it.e) ?? displayName(it.e);
+    const caps = (txt.match(/[A-Z]/g) || []).length;
+    const narrow = (txt.match(/[iltfrj. ]/g) || []).length;
+    const w = txt.length * 5.55 + caps * 0.9 - narrow * 1.15 + 4;
+    let best = null, bestScore = Infinity;
+    for (const [dx, dy, anchor] of cands) {
+      const lx = it.cx + dx, ly = it.py + dy;
+      const x0 = anchor === "start" ? lx : anchor === "end" ? lx - w : lx - w / 2;
+      const x1 = x0 + w, y0 = ly - H_BOX / 2, y1 = ly + H_BOX / 2;
+      if (x0 < bounds.x0 || x1 > bounds.x1 || y0 < bounds.y0 || y1 > bounds.y1) continue;
+      let pen = Math.hypot(dx, dy) * 0.45 + Math.abs(dy) * 0.55;
+      if (it.cx < it.px - 2 && anchor !== "end") pen += 45;
+      if (it.cx > it.px + 2 && anchor !== "start") pen += 45;
+      const anchorPtX = anchor === "start" ? x0 + 6 : anchor === "end" ? x1 - 6 : (x0 + x1) / 2;
+      const ownDist = Math.hypot(anchorPtX - it.cx, ly - it.py);
+      for (const b of iconBoxes) {
+        if (b.e !== it.e) {
+          const otherDist = Math.hypot(anchorPtX - b.cx, ly - b.py);
+          if (otherDist < ownDist + 3) pen += 3500;
+        }
+        const ox = Math.min(x1, b.x1) - Math.max(x0, b.x0);
+        const oy = Math.min(y1, b.y1) - Math.max(y0, b.y0);
+        if (ox > 0 && oy > 0) pen += b.weight + ox * oy * 18;
+      }
+      for (const p of placed) {
+        const ox = Math.min(x1 + 5, p.x1) - Math.max(x0 - 5, p.x0);
+        const oy = Math.min(y1 + 2.5, p.y1) - Math.max(y0 - 2.5, p.y0);
+        if (ox > 0 && oy > 0) pen += 9000 + ox * oy * 30;
+      }
+      if (pen < bestScore) {
+        bestScore = pen;
+        best = { lx, ly, anchor, x0, x1, y0, y1, w };
+        if (pen < 7) break;
+      }
+    }
+    it.lbl = best;
+    if (best) placed.push(best);
+  }
+}
+
 function renderQualityPrice(rows) {
   const card = document.getElementById("card-quality-price");
   const holder = document.getElementById("quality-price");
   holder.replaceChildren();
-  card.querySelectorAll(".tooltip").forEach((n) => n.remove());
+  card.querySelectorAll(".tooltip, .qp-bar").forEach((n) => n.remove());
   card._mdRows = null;
-  const fmtPct = (v) => `${Math.round(v * 100)}%`;
-  const sub = document.getElementById("quality-price-sub");
-  sub.textContent = QUALITY_PRICE_SUB;
-  const pts = shareEntries(rows).entries.flatMap((x) => {
+
+  const rawPts = shareEntries(rows).entries.flatMap((x) => {
     const p = PRICES.get(x.e);
-    return p ? [{ e: x.e, usd: p.usd, q: x.overall, plan: p.plan }] : [];
+    if (!p) return [];
+    const entry = p.entry ?? p.usd;
+    const entryPlan = p.entryPlan ?? p.plan;
+    return [{
+      e: x.e,
+      fam: engineFamily(x.e),
+      overall: x.overall,
+      shares: x.shares,
+      entry, entryPlan,
+      entryLabel: entryPlan.split(" — ")[0],
+      vol: p.usd,
+      volPlan: p.plan,
+      volNote: p.volNote || null,
+      hasVol: Math.abs(entry - p.usd) > 1e-6,
+    }];
   });
-  if (!pts.length) {
+  if (!rawPts.length) {
     holder.appendChild(el("div", { class: "empty" }, "No data in the last 7 days."));
     return;
   }
-  const span = measuredSpan(rows, new Set(pts.map((p) => p.e)));
-  if (span) sub.textContent += `; ${fmtTime(span[0])} – ${fmtTime(span[1])} UTC`;
-  card._mdRows = () => [
-    ["engine", "$ / 1k queries", "overall"],
-    ...pts.map((p) => [displayName(p.e), fmtUsd(p.usd), fmtPct(p.q)]),
-  ];
+
+  const sub = document.getElementById("quality-price-sub");
+  const h2 = card.querySelector("h2");
+  const fmtPct = (v) => `${Math.round(v * 100)}%`;
+  const fmtPct1 = (v) => `${(v * 100).toFixed(1)}%`;
+
+  const bar = el("div", { class: "qp-bar" });
+  const slices = el("div", { class: "qp-slices", role: "tablist", "aria-label": "Benchmark vertical" });
+  const tabSpecs = [["-1", "Overall"], ...STANDINGS_BENCHES.map(([b], i) => [String(i), verticalName(b)])];
+  const tabBtns = tabSpecs.map(([val, label]) => {
+    const active = Number(val) === qpSliceIdx;
+    const b = el("button", {
+      type: "button", role: "tab",
+      "aria-selected": String(active),
+      class: active ? "active" : "",
+      "data-slice": val,
+    }, label);
+    slices.appendChild(b);
+    return b;
+  });
+  const tabInd = el("div", { class: "tab-ind", "aria-hidden": "true" });
+  slices.appendChild(tabInd);
+  const moveInd = () => {
+    const act = slices.querySelector("button.active");
+    if (!act) return;
+    tabInd.style.width = `${act.offsetWidth}px`;
+    tabInd.style.transform = `translate(${act.offsetLeft}px, ${act.offsetTop + act.offsetHeight - 1}px)`;
+  };
+
+  const tierSw = el("div", { class: "qp-tier-switch", role: "group", "aria-label": "Pricing basis" });
+  const btnEntry = el("button", { type: "button", "aria-pressed": String(qpBasis === "entry") }, QP_ENTRY);
+  const btnVol = el("button", { type: "button", "aria-pressed": String(qpBasis === "vol") }, "lowest tier");
+  tierSw.append(btnEntry, el("span", { "aria-hidden": "true" }, "/"), btnVol);
+
+  bar.append(slices, tierSw);
+  card.insertBefore(bar, holder);
+  requestAnimationFrame(moveInd);
+  new ResizeObserver(moveInd).observe(slices);
+
   const narrow = matchMedia("(max-width: 640px)").matches;
-  const W = narrow ? 560 : 860, H = narrow ? 440 : 460;
-  const M = { top: 16, right: 24, bottom: 56, left: 60 };
+  const W = narrow ? 560 : 860, H = narrow ? 430 : 460;
+  const M = { top: 14, right: 24, bottom: 52, left: 56 };
   const iw = W - M.left - M.right, ih = H - M.top - M.bottom;
-  const xTop = Math.ceil(Math.max(...pts.map((p) => p.usd))) + 1;
-  const qs = pts.map((p) => p.q);
-  const yLo = Math.max(0, Math.floor((Math.min(...qs) - 0.04) * 20) / 20);
-  const yHi = Math.min(1, Math.ceil((Math.max(...qs) + 0.04) * 20) / 20);
-  const yStep = yHi - yLo <= 0.3 ? 0.05 : 0.1;
-  const xPad = 30;
-  const X = (v) => M.left + xPad + (v / xTop) * (iw - xPad);
-  const Y = (v) => M.top + (1 - (v - yLo) / (yHi - yLo)) * ih;
-  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img",
-    "aria-label": "Overall quality as share of ultimate vs price per 1,000 queries" });
-  const mx = X(xTop / 2), my = Y((yLo + yHi) / 2);
-  const defs = el("defs", {});
-  const dots = el("pattern", { id: "qp-dots", width: 24, height: 24,
-    patternUnits: "userSpaceOnUse", x: M.left + 8, y: M.top + 8 });
-  dots.appendChild(el("circle", { cx: 2, cy: 2, r: 1.4,
-    fill: "var(--text-primary)", "fill-opacity": 0.16 }));
-  defs.appendChild(dots);
-  svg.appendChild(defs);
-  svg.appendChild(el("rect", { x: M.left, y: M.top, width: mx - M.left, height: my - M.top,
-    fill: "var(--keenable-blue)", "fill-opacity": 0.05 }));
-  svg.appendChild(el("rect", { x: mx, y: my, width: M.left + iw - mx, height: M.top + ih - my,
-    fill: "#FF7E38", "fill-opacity": 0.08 }));
-  svg.appendChild(el("rect", { x: M.left, y: M.top, width: iw, height: ih, fill: "url(#qp-dots)" }));
-  svg.appendChild(el("rect", { x: M.left, y: M.top, width: iw, height: ih,
-    fill: "none", stroke: "var(--grid)", "stroke-width": 1 }));
-  for (let gv = Math.ceil(yLo / yStep) * yStep; gv <= yHi + 1e-9; gv += yStep) {
-    svg.appendChild(el("text", { x: M.left + 6, y: Math.min(Y(gv) + 14, M.top + ih - 22),
-      class: "qp-tick" }, fmtPct(gv)));
+  const xPadL = 42, xPadR = 26, yPadT = 22, yPadB = 26;
+  const L_OFF = 1.75, X_MAX = 12.6;
+  const X = (v) => M.left + xPadL + ((Math.log(v + L_OFF) - Math.log(L_OFF)) / (Math.log(X_MAX + L_OFF) - Math.log(L_OFF))) * (iw - xPadL - xPadR);
+
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "group",
+    "aria-label": "Quality as share of ultimate vs price per 1,000 queries" });
+  const tip = el("div", { id: "qp-details", class: "tooltip qp-tip" });
+  card.appendChild(tip);
+
+  function priceDetails(p) {
+    const block = el("div", { class: "qp-member" });
+    const head = el("div", { class: "head" + (p.e === HOME_ENGINE ? " home-name" : "") });
+    head.append(engineKey(p.e), document.createTextNode(displayName(p.e)));
+    const quality = el("div", { class: "row" });
+    quality.append(head, el("span", { class: "val" }, `${fmtPct1(p.q)} of ultimate`));
+    block.appendChild(quality);
+    const rate = (label, usd, plan, muted) => {
+      const row = el("div", { class: muted ? "row muted-row" : "row" });
+      row.append(el("span", { class: "name" }, label),
+        el("span", { class: "val" }, usd === 0 ? "free" : `${fmtUsd(usd)} / 1k`));
+      block.append(row, el("div", { class: "plan" }, plan));
+    };
+    if (p.hasVol) {
+      rate("entry", p.entry, p.entryPlan, qpBasis === "vol");
+      rate("lowest tier", p.vol, p.volPlan, qpBasis === "entry");
+    } else {
+      rate("price", p.entry, p.entryPlan, false);
+    }
+    return block;
   }
-  const xTicks = [0];
-  for (let v = 1; v < xTop; v++) {
-    if (X(v) - X(xTicks[xTicks.length - 1]) >= 48) xTicks.push(v);
-  }
-  if (X(xTop) - X(xTicks[xTicks.length - 1]) < 40) xTicks.pop();
-  xTicks.push(xTop);
-  for (const v of xTicks) {
-    const edge = v === xTop;
-    svg.appendChild(el("text", { x: X(v) + (edge ? -3 : 3), y: M.top + ih - 7,
-      "text-anchor": edge ? "end" : "start", class: "qp-tick" }, `$${v}`));
-  }
-  const yT = el("text", { x: 16, y: M.top + ih / 2, "text-anchor": "middle",
-    transform: `rotate(-90 16 ${M.top + ih / 2})`, class: "qp-axis" });
-  yT.appendChild(el("tspan", {}, "Overall quality"));
-  yT.appendChild(el("tspan", { class: "dim" }, " — 7-day mean share of ultimate"));
-  svg.appendChild(yT);
-  const xT = el("text", { x: M.left + iw / 2, y: H - 12, "text-anchor": "middle", class: "qp-axis" });
-  xT.appendChild(el("tspan", {}, "Price, $ per 1k queries"));
-  xT.appendChild(el("tspan", { class: "dim" }, " — lowest public tier"));
-  svg.appendChild(xT);
-  const items = pts.map((p) => ({ ...p, px: X(p.usd), yPos: Y(p.q) }));
-  const order = [...items].sort((a, b) => a.yPos - b.yPos || a.px - b.px);
-  const placed = [];
-  for (const it of order) {
-    it.cy = it.yPos;
-    for (let k = 0; k <= 20; k++) {
-      const cand = it.yPos + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 5;
-      if (cand < M.top + 10 || cand > M.top + ih - 10) continue;
-      if (placed.every((o) => Math.abs(o.px - it.px) >= 17 || Math.abs(o.cy - cand) >= 17)) {
-        it.cy = cand;
-        break;
+
+  const prevCoords = new Map();
+
+  function draw(animate) {
+    const getQ = (p) => qpSliceIdx < 0 ? p.overall : p.shares[qpSliceIdx]?.share;
+    const activeRaw = rawPts.filter((p) => Number.isFinite(getQ(p)));
+    const vLabel = qpSliceIdx < 0 ? "Overall" : verticalName(STANDINGS_BENCHES[qpSliceIdx][0]);
+    const metricLabel = qpSliceIdx < 0 ? "mean share of ultimate" : `${STANDINGS_BENCHES[qpSliceIdx][2]} share of ultimate`;
+    if (h2) h2.textContent = `${vLabel} quality vs price`;
+    tip.style.display = "none";
+    svg.classList.remove("qp-hot");
+    if (!activeRaw.length) {
+      card._mdRows = null;
+      sub.textContent = "";
+      prevCoords.clear();
+      holder.replaceChildren(el("div", { class: "empty" }, `No ${vLabel} scores in the last 7 days.`));
+      return;
+    }
+    holder.replaceChildren(svg);
+    const span = measuredSpan(rows, activeRaw, qpSliceIdx);
+    const basis = qpBasis === "vol" ? "lowest public tier" : QP_ENTRY;
+    sub.textContent = `7-day ${metricLabel} vs ${basis} per 1,000 queries`
+      + (span ? `; ${fmtTime(span[0])} – ${fmtTime(span[1])} UTC` : "");
+
+    card._mdRows = () => [
+      ["engine", `${QP_ENTRY}, $ / 1k`, "entry plan", "$ / 1k (lowest tier)", vLabel.toLowerCase()],
+      ...activeRaw.map((p) => [displayName(p.e), fmtUsd(p.entry), p.entryPlan, fmtUsd(p.vol), fmtPct(getQ(p))]),
+    ];
+
+    const qs = activeRaw.map(getQ);
+    const yLo = Math.max(0, Math.floor((Math.min(...qs) - 0.03) * 20) / 20);
+    const yHi = Math.max(yLo + 0.05, Math.ceil((Math.max(...qs) + 0.03) * 20) / 20);
+    const yStep = yHi - yLo <= 0.35 ? 0.05 : Math.ceil((yHi - yLo) / 1.2) / 10;
+    const Y = (v) => M.top + yPadT + (1 - (v - yLo) / (yHi - yLo)) * (ih - yPadT - yPadB);
+
+    const items = activeRaw.map((p) => {
+      const usd = qpBasis === "vol" ? p.vol : p.entry;
+      const q = getQ(p);
+      return {
+        ...p, usd, q, px: X(usd), cx: X(usd), py: Y(q),
+        captioned: QP_CAPTIONED.has(p.e), isPareto: false, lbl: null,
+      };
+    });
+
+    const pareto = qpParetoFront(items);
+    for (const p of pareto) {
+      p.isPareto = true;
+      p.captioned = true;
+    }
+
+    const nodes = qpResolveHorizontalTies(items, M.left + xPadL - 6, M.left + iw - 12);
+
+    const sortedQs = [...qs].sort((a, b) => a - b);
+    const medQ = sortedQs[Math.floor(sortedQs.length / 2)];
+    const qSplitX = X(4.5);
+    const qSplitY = Y(medQ);
+
+    qpPlaceCaptions(nodes, { x0: M.left + 34, x1: M.left + iw - 6, y0: M.top + 5, y1: M.top + ih - 20 });
+
+    svg.replaceChildren();
+
+    const defs = el("defs", {});
+    const dotsPat = el("pattern", { id: "qp-dots", width: 24, height: 24, patternUnits: "userSpaceOnUse", x: M.left + 12, y: M.top + 12 });
+    dotsPat.appendChild(el("circle", { cx: 2, cy: 2, r: 1.25, fill: "var(--text-primary)", "fill-opacity": 0.12 }));
+    defs.appendChild(dotsPat);
+
+    const mask = el("mask", { id: "qp-pareto-mask" });
+    mask.appendChild(el("rect", { x: 0, y: 0, width: W, height: H, fill: "white" }));
+    for (const it of nodes) {
+      mask.appendChild(el("circle", { cx: it.cx, cy: it.py, r: 11.5, fill: "black" }));
+      if (it.captioned && it.lbl && !narrow) {
+        mask.appendChild(el("rect", {
+          x: it.lbl.x0 - 4, y: it.lbl.y0 - 2, width: it.lbl.w + 8, height: 16, rx: 2, fill: "black",
+        }));
       }
     }
-    placed.push(it);
-  }
-  for (const it of items) {
-    const g = el("g", { class: "qp-mark" });
-    const home = it.e === HOME_ENGINE;
-    const logo = engineLogo(it.e);
-    if (home) {
-      g.appendChild(el("circle", { cx: it.px, cy: it.cy, r: 14,
-        fill: "none", stroke: "var(--keenable-blue)", "stroke-width": 1.5 }));
-    }
-    if (logo) {
-      g.appendChild(el("image", { href: logo, x: it.px - 9, y: it.cy - 9,
-        width: 18, height: 18 }));
-    } else {
-      g.appendChild(el("circle", { cx: it.px, cy: it.cy, r: 5,
-        fill: home ? "var(--keenable-blue)" : "var(--text-primary)" }));
-    }
-    it.g = g;
-    svg.appendChild(g);
-  }
-  const halo = el("circle", { r: 14, fill: "none", stroke: "var(--keenable-blue)",
-    "stroke-width": 1.5, "stroke-opacity": 0.6, visibility: "hidden" });
-  svg.appendChild(halo);
-  holder.appendChild(svg);
+    defs.appendChild(mask);
+    svg.appendChild(defs);
 
-  const tip = el("div", { class: "tooltip qp-tip" });
-  card.appendChild(tip);
-  const tipRow = (name, val) => {
-    const row = el("div", { class: "row" });
-    row.append(el("span", { class: "name" }, name), el("span", { class: "val" }, val));
-    return row;
+    svg.appendChild(el("rect", {
+      x: M.left, y: M.top, width: qSplitX - M.left, height: qSplitY - M.top,
+      class: "qp-quad-good",
+    }));
+    svg.appendChild(el("rect", {
+      x: qSplitX, y: qSplitY, width: M.left + iw - qSplitX, height: M.top + ih - qSplitY,
+      class: "qp-quad-low",
+    }));
+    svg.appendChild(el("rect", { x: M.left, y: M.top, width: iw, height: ih, fill: "url(#qp-dots)" }));
+    svg.appendChild(el("rect", { x: M.left, y: M.top, width: iw, height: ih, fill: "none", stroke: "var(--grid)", "stroke-width": 1 }));
+
+    for (let gv = Math.ceil(yLo / yStep) * yStep; gv <= yHi + 1e-9; gv += yStep) {
+      svg.appendChild(el("text", { x: M.left + 8, y: Y(gv), "dominant-baseline": "central", class: "qp-tick" }, fmtPct(gv)));
+    }
+
+    const xTicks = narrow
+      ? [[0, "$0"], [1, "$1"], [2, "$2"], [4, "$4"], [7, "$7"], [12, "$12"]]
+      : qpBasis === "vol"
+      ? [[0, "$0"], [0.5, "$0.50"], [1, "$1"], [2, "$2"], [3, "$3"], [4, "$4"], [5, "$5"], [7, "$7"], [10, "$10"], [12, "$12"]]
+      : [[0, "$0"], [1, "$1"], [2, "$2"], [3, "$3"], [4, "$4"], [5, "$5"], [7, "$7"], [10, "$10"], [12, "$12"]];
+    for (const [v, lbl] of xTicks) {
+      svg.appendChild(el("text", { x: X(v), y: M.top + ih - 7, "text-anchor": "middle", class: "qp-tick" }, lbl));
+    }
+
+    const yT = el("text", { x: 18, y: M.top + ih / 2, "text-anchor": "middle", transform: `rotate(-90 18 ${M.top + ih / 2})`, class: "qp-axis" });
+    yT.appendChild(el("tspan", {}, `${vLabel} quality`));
+    yT.appendChild(el("tspan", { class: "dim" }, ` — 7-day ${metricLabel}`));
+    svg.appendChild(yT);
+
+    const xT = el("text", { x: M.left + iw / 2, y: H - 10, "text-anchor": "middle", class: "qp-axis" });
+    xT.appendChild(el("tspan", {}, "Price, $ per 1k queries"));
+    xT.appendChild(el("tspan", { class: "dim" }, ` — ${basis} (log scale)`));
+    svg.appendChild(xT);
+
+    if (pareto.length >= 2) {
+      const dPath = pareto.map((p, i) => `${i === 0 ? "M" : "L"}${p.px.toFixed(1)},${p.py.toFixed(1)}`).join(" ");
+      svg.appendChild(el("path", {
+        d: dPath, fill: "none", stroke: "var(--text-muted)", "stroke-opacity": 0.55,
+        "stroke-width": 1.15, "stroke-dasharray": "3 3.5", "stroke-linecap": "round",
+        mask: "url(#qp-pareto-mask)", class: "qp-pareto",
+      }));
+    }
+
+    const hoverBridgeG = el("g", { style: "pointer-events:none;display:none" });
+    svg.appendChild(hoverBridgeG);
+
+    const ICON = narrow ? 15 : 17;
+    const nodeMap = new Map();
+    let pinned = null;
+    const dismiss = () => {
+      pinned?.setAttribute("aria-pressed", "false");
+      pinned = null;
+      svg.classList.remove("qp-hot");
+      hoverBridgeG.style.display = "none";
+      for (const { g, hoverRing } of nodeMap.values()) {
+        g.classList.remove("is-hot", "is-sib");
+        hoverRing.setAttribute("visibility", "hidden");
+      }
+      tip.style.display = "none";
+    };
+
+    const drawOrder = [...nodes].sort((a, b) => (a.captioned - b.captioned) || (a.q - b.q));
+
+    for (const it of drawOrder) {
+      const prev = prevCoords.get(it.e);
+      const members = it.cluster ?? [it];
+      const scores = [...new Map(members.map((p) => [p.q, p.py])).values()];
+      const g = el("g", { class: "qp-node", "data-engine": it.e, tabindex: "0",
+        "aria-label": members.map((p) =>
+          `${displayName(p.e)}: ${fmtPct1(p.q)}, ${fmtUsd(p.usd)} per 1k`).join(", ") });
+
+      const hoverRing = el("circle", {
+        cx: it.cx, cy: it.py, r: 13.5,
+        fill: "none", stroke: "var(--keenable-blue)", "stroke-width": 1.5, "stroke-opacity": 0.85,
+        visibility: "hidden",
+      });
+      g.appendChild(hoverRing);
+
+      const logoSrc = engineLogo(it.e);
+      if (scores.length > 1) {
+        scores.forEach((py, i) => {
+          g.appendChild(el("circle", { cx: it.cx - 6 + 12 * i / (scores.length - 1), cy: py,
+            r: Math.min(3, 6 / (scores.length - 1)), fill: "var(--text-primary)" }));
+        });
+      } else if (it.cluster) {
+        g.appendChild(el("circle", { cx: it.cx, cy: it.py, r: 9, fill: "var(--text-primary)" }));
+        g.appendChild(el("text", { x: it.cx, y: it.py, "text-anchor": "middle",
+          "dominant-baseline": "central", "font-size": 11, fill: "var(--surface-1)" }, it.cluster.length));
+      } else if (logoSrc) {
+        g.appendChild(el("image", {
+          href: logoSrc, x: it.cx - ICON / 2, y: it.py - ICON / 2, width: ICON, height: ICON,
+        }));
+      } else {
+        g.appendChild(el("circle", {
+          cx: it.cx, cy: it.py, r: 5,
+          fill: it.e === HOME_ENGINE ? "var(--keenable-blue)" : "var(--text-primary)",
+        }));
+      }
+
+      if (it.captioned && it.lbl && !narrow) {
+        const inBlue = it.lbl.lx < qSplitX && it.lbl.ly < qSplitY;
+        g.appendChild(el("text", {
+          x: it.lbl.lx, y: it.lbl.ly + 3.6, "text-anchor": it.lbl.anchor,
+          "paint-order": "stroke",
+          class: "qp-cap" + (inBlue ? " in-blue" : ""),
+        }, QP_SHORT_NAMES.get(it.e) ?? displayName(it.e)));
+      }
+
+      if (scores.length > 1) {
+        const top = Math.min(...scores);
+        g.appendChild(el("rect", { class: "qp-hit", x: it.cx - 10, y: top - 10,
+          width: 20, height: Math.max(...scores) - top + 20 }));
+      } else {
+        g.appendChild(el("circle", { class: "qp-hit", cx: it.cx, cy: it.py, r: 10 }));
+      }
+
+      if (animate && prev && (Math.abs(prev.cx - it.cx) > 0.5 || Math.abs(prev.py - it.py) > 0.5)) {
+        const dx = prev.cx - it.cx, dy = prev.py - it.py;
+        g.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+        g.style.transition = "none";
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            g.style.transition = "transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.15s var(--ease)";
+            g.style.transform = "translate(0px, 0px)";
+          });
+        });
+      }
+      prevCoords.set(it.e, { cx: it.cx, py: it.py });
+
+      const showTip = () => {
+        if (pinned && pinned !== g) dismiss();
+        svg.classList.add("qp-hot");
+        for (const [ek, entry] of nodeMap) {
+          entry.hoverRing.setAttribute("visibility", ek === it.e ? "visible" : "hidden");
+          entry.g.classList.toggle("is-hot", ek === it.e);
+          entry.g.classList.toggle("is-sib", entry.fam === it.fam && ek !== it.e);
+        }
+
+        hoverBridgeG.replaceChildren();
+        if (it.hasVol && !it.cluster) {
+          const altUsd = qpBasis === "vol" ? it.entry : it.vol;
+          const ax = X(altUsd);
+          const dir = ax < it.cx ? -1 : 1;
+          const bCol = it.e === HOME_ENGINE ? "var(--keenable-blue)" : "var(--text-secondary)";
+          let startX = it.cx + dir * 13.5;
+          if (!narrow && it.lbl && Math.abs(it.lbl.ly - it.py) < 8) {
+            if (dir < 0 && it.lbl.x0 < it.cx) startX = it.lbl.x0 - 5;
+            if (dir > 0 && it.lbl.x1 > it.cx) startX = it.lbl.x1 + 5;
+          }
+          if (Math.abs(ax - startX) > 12) {
+            hoverBridgeG.appendChild(el("line", {
+              x1: startX, y1: it.py, x2: ax - dir * 6.5, y2: it.py,
+              stroke: bCol, "stroke-width": 1.2, "stroke-dasharray": "3 2.5",
+            }));
+          }
+          hoverBridgeG.appendChild(el("circle", {
+            cx: ax, cy: it.py, r: 4.5, fill: "var(--surface-1)", stroke: bCol,
+            "stroke-width": 1.5, "stroke-dasharray": "2.2 1.4",
+          }));
+          const tag = qpBasis === "vol"
+            ? `${fmtUsd(it.entry)} ${it.entryLabel}`
+            : `${fmtUsd(it.vol)} (${it.volNote})`;
+          const hasAbove = nodes.some((o) => Math.abs(o.cx - ax) < 18 && o.py < it.py && it.py - o.py < 26);
+          hoverBridgeG.appendChild(el("text", {
+            x: ax, y: hasAbove ? it.py + 18 : it.py - 10, "text-anchor": "middle",
+            "paint-order": "stroke",
+            class: "qp-tick", style: "fill:var(--text-primary);fill-opacity:0.9;stroke:var(--surface-1);stroke-width:2.5px",
+          }, tag));
+          hoverBridgeG.style.display = "block";
+        } else {
+          hoverBridgeG.style.display = "none";
+        }
+
+        tip.classList.toggle("qp-group", !!it.cluster);
+        tip.replaceChildren(...members.map(priceDetails));
+        tip.style.display = "block";
+        if (it.cluster) {
+          if (pinned) {
+            const close = el("button", { class: "qp-action", type: "button" }, "Close details");
+            close.addEventListener("click", () => {
+              g.focus();
+              dismiss();
+            });
+            tip.appendChild(close);
+          } else {
+            tip.appendChild(el("div", { class: "qp-action" }, "Select the badge to keep details open."));
+          }
+          return;
+        }
+
+        const scale = svg.getBoundingClientRect().width / W;
+        const uX0 = Math.min(it.cx - 13, !narrow && it.lbl ? it.lbl.x0 - 4 : it.cx - 13);
+        const uX1 = Math.max(it.cx + 13, !narrow && it.lbl ? it.lbl.x1 + 4 : it.cx + 13);
+        const rightEdge = holder.offsetLeft + uX1 * scale;
+        const leftEdge = holder.offsetLeft + uX0 * scale;
+        const yPx = holder.offsetTop + it.py * scale;
+        const tw = tip.offsetWidth, th = tip.offsetHeight;
+
+        const altUsd = it.hasVol ? (qpBasis === "vol" ? it.entry : it.vol) : null;
+        const bridgeLeft = altUsd != null && X(altUsd) < it.cx;
+        const bridgeRight = altUsd != null && X(altUsd) > it.cx;
+
+        let left, top = yPx - th / 2;
+        if (!bridgeRight && rightEdge + 12 + tw <= card.clientWidth - 6) {
+          left = rightEdge + 12;
+        } else if (!bridgeLeft && leftEdge - 12 - tw >= 6) {
+          left = leftEdge - 12 - tw;
+        } else {
+          left = Math.max(8, Math.min(holder.offsetLeft + it.cx * scale - tw / 2, card.clientWidth - tw - 8));
+          const belowY = yPx + 20;
+          top = (belowY + th <= holder.offsetTop + holder.clientHeight - 6) ? belowY : (yPx - th - 20);
+        }
+        left = Math.max(8, Math.min(left, card.clientWidth - tw - 8));
+        top = Math.max(holder.offsetTop + 6, Math.min(top, holder.offsetTop + holder.clientHeight - th - 6));
+        tip.style.left = left + "px";
+        tip.style.top = top + "px";
+      };
+
+      const leave = () => {
+        if (!pinned && g.classList.contains("is-hot")) dismiss();
+      };
+      g.addEventListener("pointerenter", () => { if (!pinned) showTip(); });
+      g.addEventListener("focus", showTip);
+      g.addEventListener("pointerleave", leave);
+      g.addEventListener("blur", leave);
+
+      if (it.cluster) {
+        g.setAttribute("role", "button");
+        g.setAttribute("aria-controls", tip.id);
+        g.setAttribute("aria-pressed", "false");
+        const toggle = () => {
+          const wasPinned = pinned === g;
+          dismiss();
+          if (wasPinned) return;
+          pinned = g;
+          g.setAttribute("aria-pressed", "true");
+          showTip();
+        };
+        g.addEventListener("click", toggle);
+        g.addEventListener("keydown", (event) => {
+          if (event.key === "Escape") dismiss();
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            if (!event.repeat) toggle();
+          }
+        });
+      }
+
+      nodeMap.set(it.e, { g, fam: it.fam, hoverRing });
+      svg.appendChild(g);
+    }
+  }
+
+  function select(slice, basis, animate) {
+    if (slice === qpSliceIdx && basis === qpBasis) return;
+    qpSliceIdx = slice;
+    qpBasis = basis;
+    for (const b of tabBtns) {
+      const active = Number(b.dataset.slice) === slice;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-selected", String(active));
+    }
+    moveInd();
+    btnEntry.setAttribute("aria-pressed", String(basis === "entry"));
+    btnVol.setAttribute("aria-pressed", String(basis === "vol"));
+    draw(animate);
+  }
+
+  for (const b of tabBtns) {
+    b.addEventListener("click", () => select(Number(b.dataset.slice), qpBasis, true));
+  }
+  btnEntry.addEventListener("click", () => select(qpSliceIdx, "entry", true));
+  btnVol.addEventListener("click", () => select(qpSliceIdx, "vol", true));
+  card._linkParams = () => {
+    const params = new URLSearchParams();
+    if (qpSliceIdx >= 0) params.set("vertical", STANDINGS_BENCHES[qpSliceIdx][0]);
+    if (qpBasis === "vol") params.set("basis", "lowest");
+    return params.toString();
   };
-  function showTip(it) {
-    const head = el("div", { class: "head" + (it.e === HOME_ENGINE ? " home-name" : "") });
-    head.append(engineKey(it.e), document.createTextNode(displayName(it.e)));
-    tip.replaceChildren(head, tipRow("quality", `${fmtPct(it.q)} of ultimate`),
-      tipRow("price", `${fmtUsd(it.usd)} / 1k queries`), el("div", { class: "plan" }, it.plan));
-    tip.style.display = "block";
-    halo.setAttribute("cx", it.px);
-    halo.setAttribute("cy", it.cy);
-    halo.setAttribute("visibility", "visible");
-    svg.classList.add("qp-hot");
-    for (const other of items) other.g.classList.toggle("is-hot", other === it);
-    const scale = svg.getBoundingClientRect().width / W;
-    const left = holder.offsetLeft - holder.scrollLeft + it.px * scale + 16;
-    tip.style.left = Math.max(8, Math.min(left, card.clientWidth - tip.offsetWidth - 8)) + "px";
-    tip.style.top = holder.offsetTop + it.yPos * scale + 14 + "px";
-  }
-  function hideTip() {
-    tip.style.display = "none";
-    halo.setAttribute("visibility", "hidden");
-    svg.classList.remove("qp-hot");
-    for (const it of items) it.g.classList.remove("is-hot");
-  }
-  for (const it of items) {
-    it.g.appendChild(el("circle", { class: "qp-hit", cx: it.px, cy: it.cy, r: 12 }));
-    it.g.addEventListener("pointerenter", () => showTip(it));
-    it.g.addEventListener("pointerleave", hideTip);
-  }
-  svg.addEventListener("pointerleave", hideTip);
+  card._restoreLink = (params) => {
+    const slice = STANDINGS_BENCHES.findIndex(([bench]) => bench === params.get("vertical"));
+    select(slice, params.get("basis") === "lowest" ? "vol" : "entry", false);
+  };
+
+  draw(false);
 }
 
 function latencyStats(rows) {
@@ -3285,7 +3797,7 @@ function sideTableFo(table, x, y) {
 }
 
 function chartExportSvg(panel) {
-  const src = panel.querySelector("svg[role=img]");
+  const src = panel.querySelector("svg[role=img], svg[role=group]");
   if (!src) return null;
   const vb = src.viewBox.baseVal;
   const clone = src.cloneNode(true);
@@ -3425,8 +3937,11 @@ function initChartTools() {
     link.appendChild(toolIcon(ICON_LINK));
     link.addEventListener("click", () => {
       const id = activePanel(card).id;
-      window.history.replaceState(null, "", `#${id}`);
-      navigator.clipboard?.writeText(new URL(`${id}/`, location.href).href).catch(() => {});
+      const params = card._linkParams?.();
+      window.history.replaceState(null, "", params ? `#${id}?${params}` : `#${id}`);
+      const url = new URL(`${id}/`, location.href);
+      if (params) url.search = params;
+      navigator.clipboard?.writeText(url.href).catch(() => {});
       link.replaceChildren(toolIcon(ICON_CHECK));
       setTimeout(() => link.replaceChildren(toolIcon(ICON_LINK)), 1200);
     });
@@ -3442,8 +3957,10 @@ function initChartTools() {
 }
 
 function revealHash() {
-  const target = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
+  const [id, query] = location.hash.slice(1).split("?");
+  const target = id && document.getElementById(id);
   if (!target) return;
+  target._restoreLink?.(new URLSearchParams(query));
   for (let p = target.closest(".lb-panel:not(.active)"); p;
        p = target.closest(".lb-panel:not(.active)")) {
     const btn = document.querySelector(`[data-panel="${p.id}"]`);
@@ -3547,8 +4064,10 @@ async function main() {
     for (const b of ev.currentTarget.querySelectorAll("button")) b.setAttribute("aria-pressed", b === btn);
     renderIndependence(btn.dataset.range);
   });
-  matchMedia("(max-width: 640px)").addEventListener("change", () =>
-    renderIndependence(document.querySelector('#independence-range [aria-pressed="true"]').dataset.range));
+  matchMedia("(max-width: 640px)").addEventListener("change", () => {
+    renderQualityPrice(history);
+    renderIndependence(document.querySelector('#independence-range [aria-pressed="true"]').dataset.range);
+  });
   initRunBrowser();
   initChartTools();
   revealHash();
