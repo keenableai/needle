@@ -39049,5 +39049,13 @@
       "fresh.jsonl",
       "ndcg.json"
     ]
+  },
+  {
+    "id": "2027-01-02T0833Z",
+    "ts": "2027-01-02T08:33Z",
+    "artifacts": [
+      "scholar.json",
+      "scholar.jsonl"
+    ]
   }
 ]
