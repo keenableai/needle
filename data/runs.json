@@ -38985,5 +38985,13 @@
       "gold.jsonl",
       "recall.json"
     ]
+  },
+  {
+    "id": "2027-01-02T0203Z",
+    "ts": "2027-01-02T02:03Z",
+    "artifacts": [
+      "fresh.jsonl",
+      "ndcg.json"
+    ]
   }
 ]
