@@ -38977,5 +38977,13 @@
       "fresh.jsonl",
       "ndcg.json"
     ]
+  },
+  {
+    "id": "2027-01-02T0158Z",
+    "ts": "2027-01-02T01:58Z",
+    "artifacts": [
+      "gold.jsonl",
+      "recall.json"
+    ]
   }
 ]
