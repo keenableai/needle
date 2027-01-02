@@ -39073,5 +39073,13 @@
       "fresh.jsonl",
       "ndcg.json"
     ]
+  },
+  {
+    "id": "2027-01-02T1031Z",
+    "ts": "2027-01-02T10:31Z",
+    "artifacts": [
+      "legal.json",
+      "legal.jsonl"
+    ]
   }
 ]
